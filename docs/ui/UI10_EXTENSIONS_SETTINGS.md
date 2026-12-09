@@ -1,0 +1,6 @@
+# UI10 — Extensions & Settings v0.1
+2026-12-09 | APPROVED UNDER DELEGATED DESIGN AUTHORITY. Owner authorized completion and approval through UI12; individual future designs were not separately reviewed by owner. Specification v0.2, architecture v0.1 and UI01–UI04 remain authoritative. Design only; no implementation authorization. All validation pending.
+
+Settings grouped AI/models, appearance/language, project/privacy, storage/backup, system/update, help/about/donate. Search and scope global/project; reset preview, destructive changes confirm. Extension manager add repo/file, inspect provenance/version/license/compatibility, permission diff, install approval, disable/revoke/uninstall and rollback where supported. Never execute arbitrary repo or DLL; trusted built-ins first, Rust WASM/WASI sandbox conditional F12; deny filesystem/network/host calls by default, quotas. Incompatible repo explain boundary and seek approval before exceptions. Signed update manifest, channels stable/beta/nightly, compatibility and rollback; no silent data/model changes. Donate voluntary no feature locks or writing interruption. MVP settings and built-in modules; SDK/ecosystem later. Test permission escalation, revocation, incompatible extension, update failure, settings scope and no telemetry default.
+
+Shared constraints: see [UI/UX index](README.md#shared-constraints).

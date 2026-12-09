@@ -1,0 +1,6 @@
+# UI09 — QA & Publishing v0.1
+2026-12-09 | APPROVED UNDER DELEGATED DESIGN AUTHORITY. Owner authorized completion and approval through UI12; individual future designs were not separately reviewed by owner. Specification v0.2, architecture v0.1 and UI01–UI04 remain authoritative. Design only; no implementation authorization. All validation pending.
+
+QA workspace seven layers language/style/character/plot/continuity/originality/final. Findings list filter severity/status/chapter, evidence and suggested fix; accept/edit/reject/intentional with revision check, no auto rewrite. Critical unresolved not hidden by aggregate score; similarity is not legal conclusion. Publishing flow choose approved branch/version, QA review, metadata, cover/layout, profile, preview, export/archive. TXT/Markdown MVP; DOCX/PDF/EPUB conditional format validation; warn unsupported formatting, no silent overwrite, staged export and integrity check. Direct publishing later explicit destination/permission. Empty, partial QA, stale finding, export failure, missing assets and unsupported format states. Test critical gating, stale revision, intentional exception, export collision, Unicode and roundtrip where supported.
+
+Shared constraints: see [UI/UX index](README.md#shared-constraints).
