@@ -1,0 +1,128 @@
+# INERT draft; not authorized.
+name: R02A Windows Offline Validation
+on:
+  workflow_dispatch:
+permissions: {}
+jobs:
+  validate:
+    if: ${{ false }}
+    runs-on: windows-2025
+    timeout-minutes: 5
+    steps:
+      - shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          throw 'WINDOWS VALIDATION NOT AUTHORIZED'
+          if ($env:GITHUB_REPOSITORY -cne 'TRIMIHI/ai-writing-studio' -or $env:GITHUB_REF -cne 'refs/heads/main' -or $env:GITHUB_RUN_ATTEMPT -ne '1' -or $env:GITHUB_RUN_NUMBER -ne '1') { throw 'Run guard' }
+          $event = Get-Content -Raw $env:GITHUB_EVENT_PATH | ConvertFrom-Json
+          if ($event.repository.private -ne $false -or $event.repository.visibility -cne 'public') { throw 'Public repository required' }
+          $PSVersionTable.PSVersion.ToString()
+          function Parse-Fixture($lock) {
+          $blocks = [regex]::Split($lock,'(?m)^\[\[package\]\][ \t]*\r?$')
+          if ($blocks.Count -lt 2 -or $blocks[0] -notmatch '(?m)^version = 4\r?$') { throw 'Lock format' }
+          $locked = @{}
+          $seen = @{}
+          $roots = 0
+          foreach ($block in $blocks[1..($blocks.Count-1)]) {
+            $f = @{}
+            $deps = $false
+            $seenDeps = $false
+            foreach ($line in ($block -split '\r?\n')) {
+              if ($line -match '^\s*$') { continue }
+              if ($deps) {
+                if ($line -ceq ']') { $deps = $false; continue }
+                if ($line -notmatch '^ "[A-Za-z0-9_.+ ():/#-]+",$') { throw 'Dependency syntax' }
+                continue
+              }
+              if ($line -ceq 'dependencies = [') { if ($seenDeps) { throw 'Duplicate dependencies' }; $seenDeps = $true; $deps = $true; continue }
+              if ($line -cnotmatch '^(name|version|source|checksum) = "([^"]+)"$') { throw 'Lock field' }
+              if ($f.ContainsKey($Matches[1])) { throw 'Duplicate field' }
+              $f[$Matches[1]] = $Matches[2]
+            }
+            if (!$f.ContainsKey('name') -or !$f.ContainsKey('version')) { throw 'Missing identity' }
+            if ($deps -or $f.name -cnotmatch '^[A-Za-z0-9_-]+$' -or $f.version -cnotmatch '^[0-9]+\.[0-9]+\.[0-9]+([+-][A-Za-z0-9.+-]+)?$') { throw 'Identity' }
+            $identity = "$($f.name)@$($f.version)"
+            if ($seen.ContainsKey($identity)) { throw 'Duplicate identity' }
+            $seen[$identity] = $true
+            if (!$f.ContainsKey('source')) {
+              if ($f.name -cne 'r02-resolution' -or $f.version -cne '0.0.0' -or $f.ContainsKey('checksum')) { throw 'Local source' }
+              $roots++; continue
+            }
+            if ($f.source -cne 'registry+https://github.com/rust-lang/crates.io-index' -or $f.checksum -cnotmatch '^[0-9a-f]{64}$') { throw 'Registry/checksum' }
+            $key = "$($f.name)@$($f.version)"
+            if ($locked.ContainsKey($key)) { throw 'Duplicate identity' }
+            $locked[$key] = $f.checksum
+          }
+          if ($roots -ne 1) { throw 'Root count' }
+          $expected = @{
+            'eframe@0.38.0' = '3b97e2e4b2c3b6322927d71869d13046eccaf0e7c8dd6f41da503a4d5aca5278'
+            'egui@0.38.0' = 'e31ec8afef9124ff0d878187fc02023e61af8823e328bbefd4a4c2b112ca438b'
+            'wgpu@30.0.0' = '6d8f4bd44d92da5270f03409dba9f952dab24f128e05d6a554926101d1bf9114'
+          }
+          foreach ($key in $expected.Keys) { if ($locked[$key] -cne $expected[$key]) { throw 'Reference mismatch' } }
+          foreach ($name in @('eframe','egui','egui-wgpu','wgpu')) {
+            $v = if ($name -eq 'wgpu') { '30.0.0' } else { '0.38.0' }
+            $keys = @($locked.Keys | Where-Object { $_.StartsWith("$name@",[StringComparison]::Ordinal) })
+            if ($keys.Count -ne 1 -or $keys[0] -cne "$name@$v") { throw 'Renderer drift' }
+          }
+          }
+          $base = @'
+          version = 4
+          [[package]]
+          name = "r02-resolution"
+          version = "0.0.0"
+          [[package]]
+          name = "eframe"
+          version = "0.38.0"
+          source = "registry+https://github.com/rust-lang/crates.io-index"
+          checksum = "3b97e2e4b2c3b6322927d71869d13046eccaf0e7c8dd6f41da503a4d5aca5278"
+          [[package]]
+          name = "egui"
+          version = "0.38.0"
+          source = "registry+https://github.com/rust-lang/crates.io-index"
+          checksum = "e31ec8afef9124ff0d878187fc02023e61af8823e328bbefd4a4c2b112ca438b"
+          [[package]]
+          name = "wgpu"
+          version = "30.0.0"
+          source = "registry+https://github.com/rust-lang/crates.io-index"
+          checksum = "6d8f4bd44d92da5270f03409dba9f952dab24f128e05d6a554926101d1bf9114"
+          [[package]]
+          name = "egui-wgpu"
+          version = "0.38.0"
+          source = "registry+https://github.com/rust-lang/crates.io-index"
+          checksum = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          '@
+          foreach ($case in @(
+           @{name='valid';value=$base;accept=$true},
+           @{name='wrong version';value=$base.Replace('version = 4','version = 3');accept=$false},
+           @{name='wrong registry';value=$base.Replace('registry+https','git+https');accept=$false},
+           @{name='wrong checksum';value=$base.Replace('3b97e2e4','00000000');accept=$false},
+           @{name='missing name';value=$base.Replace('name = "egui"','');accept=$false}
+          )) {
+           $ok = $true
+           try { Parse-Fixture $case.value } catch { $ok = $false }
+           if ($ok -ne $case.accept) { throw "Unexpected parser result: $($case.name)" }
+           Write-Output "PASS parser $($case.name)"
+          }
+          $abc = [Text.Encoding]::UTF8.GetBytes('abc')
+          $hash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($abc))
+          if ($hash -cne 'BA7816BF8F01CFEA414140DE5DAE2223B00361A396177A9CB410FF61F20015AD') { throw 'SHA256' }
+          $raw = [byte[]](0..255)
+          $b64 = [Convert]::ToBase64String($raw)
+          $decoded = [Convert]::FromBase64String($b64)
+          if ([Convert]::ToHexString($raw) -cne [Convert]::ToHexString($decoded)) { throw 'Roundtrip' }
+          Write-Output 'PASS SHA256 and Base64'
+          # Only a directly spawned, bounded, harmless child; no system-wide process search.
+          $exe = Join-Path $PSHOME 'pwsh.exe'
+          if (!(Test-Path -LiteralPath $exe -PathType Leaf)) { throw 'Missing existing PowerShell' }
+          $p = Start-Process -FilePath $exe -ArgumentList '-NoProfile -NonInteractive -Command "Start-Sleep -Seconds 20"' -PassThru -NoNewWindow
+          try {
+           if ($p.HasExited) { throw 'Child exited before test' }
+           $p.Kill($true)
+           if (!$p.WaitForExit(5000)) { throw 'Child termination timeout' }
+           Write-Output 'PASS direct child termination'
+          } finally {
+           if (!$p.HasExited) { $p.Kill($true); $null = $p.WaitForExit(5000) }
+           $p.Dispose()
+          }
+          Write-Output 'WINDOWS FIXTURE COLLECTION ONLY'
