@@ -1,0 +1,51 @@
+# INERT DRAFT. Integration fixtures; no automatic invocation.
+throw 'RC1 INTEGRATION FIXTURES NOT AUTHORIZED'
+Set-StrictMode -Version Latest
+$ErrorActionPreference = 'Stop'
+
+function Test-Rc1IntegrationPredicates {
+    # F19-F20 raw Git blob known answer and changed byte rejection.
+    $empty = [byte[]]::new(0)
+    Assert-Rc1Blob $empty 'e69de29bb2d1d6434b8b29ae775ad8c2e48c5391'
+    Assert-Rc1Throws { Assert-Rc1Blob ([byte[]]@(1)) 'e69de29bb2d1d6434b8b29ae775ad8c2e48c5391' } 'RC1_BLOB_DRIFT'
+    # F21-F22 path prefix confusion and parent traversal (Windows lexical paths).
+    Assert-Rc1Inside 'C:\rc1' 'C:\rc1\source'
+    Assert-Rc1Throws { Assert-Rc1Inside 'C:\rc1' 'C:\rc10\source' } 'RC1_PATH_ESCAPE'
+    Assert-Rc1Throws { Assert-Rc1Inside 'C:\rc1' 'C:\rc1\..\other' } 'RC1_PATH_ESCAPE'
+    # F23-F28 synthetic Cargo metadata shape, dependency, ID, target, path, missing array.
+    $source='C:\rc1\source'; $target='C:\rc1\target'
+    $m=@{version=1;workspace_root=$source;target_directory=$target;workspace_members=@('root')
+        packages=@(@{name='ai-writing-studio';version='0.0.0';edition='2024';rust_version='1.95';source=$null;id='root';dependencies=@()
+            manifest_path=(Join-Path $source 'Cargo.toml');targets=@(@{name='ai_writing_studio';kind=@('lib');src_path=(Join-Path $source 'src\lib.rs')})})
+        resolve=@{root='root';nodes=@(@{id='root';dependencies=@();deps=@()})}}
+    Assert-Rc1Metadata ($m | ConvertTo-Json -Depth 12 -Compress) $source $target
+    $m.packages[0].dependencies=@(@{name='unexpected'})
+    Assert-Rc1Throws { Assert-Rc1Metadata ($m | ConvertTo-Json -Depth 12 -Compress) $source $target } 'RC1_METADATA_GRAPH'
+    $m.packages[0].dependencies=@()
+    $m.resolve.root='other'
+    Assert-Rc1Throws { Assert-Rc1Metadata ($m | ConvertTo-Json -Depth 12 -Compress) $source $target } 'RC1_METADATA_ID'
+    $m.resolve.root='root'
+    $m.packages[0].targets[0].kind=@('custom-build')
+    Assert-Rc1Throws { Assert-Rc1Metadata ($m | ConvertTo-Json -Depth 12 -Compress) $source $target } 'RC1_METADATA_TARGET'
+    $m.packages[0].targets[0].kind=@('lib')
+    $m.target_directory='C:\outside'
+    Assert-Rc1Throws { Assert-Rc1Metadata ($m | ConvertTo-Json -Depth 12 -Compress) $source $target } 'RC1_METADATA_PATH'
+    $m.target_directory=$target
+    $m.resolve.nodes[0].deps=$null
+    Assert-Rc1Throws { Assert-Rc1Metadata ($m | ConvertTo-Json -Depth 12 -Compress) $source $target } 'RC1_METADATA_GRAPH'
+}
+# Future OS integration fixture bodies: use the verified preinstalled pwsh path
+# and Invoke-Rc1Monitored, no external programs or network.
+function Get-Rc1ChildFixturePlan {
+    @(
+        @{Id='W01';Code='[Console]::Out.Write("ok"); [Console]::Error.Write("err"); exit 0';Expected='exit 0, exact bytes'}
+        @{Id='W02';Code='exit 7';Expected='RC1_CHILD_EXIT'}
+        @{Id='W03';Code='for($i=0;$i -lt 128;$i++){[Console]::Out.Write("o"*4096);[Console]::Error.Write("e"*4096)}';Expected='RC1_LIMIT_OutputBytes'}
+        @{Id='W04';Code='Start-Sleep -Seconds 5';Expected='RC1_LIMIT_ElapsedMs with scaled limit'}
+    )
+}
+# W05-W12 require reviewed owned-child/fixture setup, not supplied executable code:
+# W05 scaled RAM threshold; W06 scaled workspace threshold; W07 stale/missing CIM;
+# W08 parent-child-grandchild termination; W09 parent exits before child;
+# W10 reparse/scan failure; W11 source/lock drift; W12 evidence aggregate overflow.
+# All W01-W12 NOT RUN. Do not run fixture code strings or remove interlocks.
