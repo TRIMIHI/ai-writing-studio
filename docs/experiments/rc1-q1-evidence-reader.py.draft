@@ -1,5 +1,6 @@
 # INERT DRAFT. Independent evidence reader, NOT the Harness or app code.
-# Do not execute until separate authorization. Standard-library only.
+# Synthetic validation authorized 2026-12-09; real evidence review requires separate approval.
+# Development-only Python 3.13+ standard library; no app dependency.
 # Input: complete decoded GitHub job log bytes on stdin, not a runner-supplied summary.
 # Output: structural evidence only; metadata, file pins, Billing and human review separate.
 import base64
@@ -7,7 +8,7 @@ import hashlib
 import json
 import ntpath
 import re
-import sys
+from datetime import datetime
 
 AST = (
     ("rc1-monitor", "4302ba467bdbad227077e2eb76cda9ab528cefac3bd19082473c581e55575aa6", 7958),
@@ -25,7 +26,7 @@ PREFIX = [f"RC1Q1 AST {name} {digest} {size} 0" for name, digest, size in AST] +
 ]
 MAX_LOG = 2 * 1024 * 1024
 HEX = re.compile(r"[0-9a-f]{64}")
-STAMP = re.compile(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,9})?Z (.*)")
+STAMP = re.compile(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,9})?Z (.*)", re.ASCII)
 
 def require(condition, reason):
     if not condition:
@@ -51,11 +52,14 @@ def markers(raw):
     for line in text[:-1].split("\n"):
         match = STAMP.fullmatch(line)
         require(match is not None, "timestamp format")
+        datetime.fromisoformat(line[:19])  # validate calendar and clock, preserve 7-digit fractions
         payload = match.group(1)
         if payload.startswith("##[group]"):
             require(group is None, "nested log group")
             group = payload[len("##[group]"):]
-        elif payload == "##[endgroup]":
+            require(bool(group.strip()) and all(32 <= ord(c) <= 126 for c in group), "group label")
+        elif payload.startswith("##[endgroup]"):
+            require(payload == "##[endgroup]", "malformed endgroup")
             require(group is not None, "unmatched endgroup")
             group = None
         elif "RC1Q1" in payload:
@@ -80,6 +84,9 @@ def decode(line):
     value = json.loads(raw.decode("utf-8", errors="strict"),
                        object_pairs_hook=unique_object, parse_constant=bad_constant)
     require(type(value) is dict, "record type")
+    for field in value.values():
+        if type(field) is str:
+            field.encode("utf-8", errors="strict")  # reject escaped lone surrogates
     return value
 
 def review(raw):
@@ -114,7 +121,8 @@ def review(raw):
         path = rec["path"]
         require(re.fullmatch(r"[A-Za-z]:\\[^:\x00-\x1f/]+", path) is not None
                 and ntpath.normpath(path).casefold() == path.casefold()
-                and not path.endswith("\\"), "lexical path")
+                and not path.endswith("\\")
+                and not ntpath.isreserved(path), "lexical path")
         key = (rec["kind"].casefold(), path.casefold())
         require(key not in seen, "duplicate kind/path")
         seen.add(key)

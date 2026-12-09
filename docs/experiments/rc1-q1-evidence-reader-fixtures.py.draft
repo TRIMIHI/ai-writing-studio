@@ -1,0 +1,176 @@
+# Development-only synthetic tests. Run explicitly with the reader draft path.
+# No workflow, Harness, actual job log, network or Windows filesystem access.
+import base64
+import hashlib
+import json
+import runpy
+import sys
+
+review = runpy.run_path(sys.argv[1])["review"]
+STAMP = "2026-12-09T03:35:47.4379827Z "
+AST = [
+    "rc1-monitor 4302ba467bdbad227077e2eb76cda9ab528cefac3bd19082473c581e55575aa6 7958",
+    "rc1-monitor-fixtures ef83777588af91cb1b182ee9e672fd651e91bae98988ef0c8445dfe99e32c152 4263",
+    "rc1-integration 4b00f2f5c34a71db71cea3f3a46ed19b9a62b3d4c76349f34ecd9cde4c6668b8 20018",
+    "rc1-integration-fixtures 2dc29030487a06616578a5b75fb1eb0ef95586aae2033932b00f4af06f744cbe 6776",
+    "rc1-hardening bfa583703863f83263f37d50b576de9aac7d794c1f9058b976080c9dfe77e43a 6863",
+    "rc1-authorization 387d99f0004fd0436a0441300a3228f9c90da0c33a64584435b36d7fc72b3815 2881",
+]
+PREFIX = ["RC1Q1 AST " + x + " 0" for x in AST] + [
+    "RC1Q1 GROUP F01-F18 RETURNED", "RC1Q1 GROUP F19-F28 RETURNED",
+    "RC1Q1 GROUP F29-F35 RETURNED",
+]
+KINDS = "Pwsh Git Cargo Rustc RustStd Linker LibcmtLib Kernel32Lib UcrtLib WindowsHeader".split()
+RUNNER = dict(type="runner", image="20261129.326.1", os="Windows", arch="X64",
+              pwsh="7.5.0", dotnet="9.0.0", osVersion="10.0.26100")
+FILES = [dict(type="file", seq=i, kind=k, path=f"C:\\Synthetic\\{k}.bin",
+              bytes=i, sha256="a" * 64, fileVersion="") for i, k in enumerate(KINDS, 1)]
+
+def json_bytes(obj):
+    return json.dumps(obj, ensure_ascii=True, separators=(",", ":")).encode("ascii")
+
+def envelope(raw):
+    return "RC1Q1 INV " + hashlib.sha256(raw).hexdigest() + " " + base64.b64encode(raw).decode("ascii")
+
+def lines(files=FILES, runner=RUNNER):
+    return PREFIX + [envelope(json_bytes(runner))] + [envelope(json_bytes(f)) for f in files] + [
+        f"RC1Q1 INVENTORY_END {len(files)} {sum(f['bytes'] for f in files)}", "RC1Q1 END REVIEW_REQUIRED"]
+
+def log(items):
+    return "".join(STAMP + line + "\n" for line in items).encode("utf-8")
+
+def changed(items, index, value):
+    copy = list(items)
+    copy[index] = value
+    return copy
+
+def file_change(**fields):
+    return log(changed(lines(), 10, envelope(json_bytes(dict(FILES[0], **fields)))))
+
+def runner_change(**fields):
+    return log(changed(lines(), 9, envelope(json_bytes(dict(RUNNER, **fields)))))
+
+def record(raw):
+    return log(changed(lines(), 10, envelope(raw)))
+
+base = lines()
+valid = log(base)
+cases = []
+
+def yes(name, raw, count=10, total=55):
+    cases.append((name, raw, (count, total)))
+
+def no(name, raw):
+    cases.append((name, raw, None))
+
+yes("valid", valid)
+yes("bom-crlf", b"\xef\xbb\xbf" + valid.replace(b"\n", b"\r\n"))
+yes("echo-ignored", log(["##[group]Run synthetic", "\x1b[36m" + PREFIX[0] + "\x1b[0m", "##[endgroup]"] + base))
+yes("provisioner-group", log(["##[group]Runner Image", "ordinary text", "##[endgroup]"] + base))
+yes("ordinary-ansi", log(["\x1b[36mordinary text\x1b[0m"] + base))
+yes("unicode-path", file_change(path="C:\\Synthetic\\Tiếng Việt.bin"))
+yes("same-kind-distinct-path", log(lines(FILES + [dict(FILES[0], seq=11, path="D:\\Other\\pwsh.exe")])), 11, 56)
+yes("exact-log-limit", valid + STAMP.encode() + b"x" * (2*1024*1024-len(valid)-len(STAMP)-1) + b"\n")
+raw = json_bytes(FILES[0]); pad = 2048-len(raw)
+yes("exact-record-limit", record(json_bytes(dict(FILES[0], fileVersion="x"*pad))))
+large = [dict(f, bytes=1) for f in FILES]
+large[0]["bytes"] = 256*1024*1024
+large[1]["bytes"] = 256*1024*1024-9
+# 8 remaining one-byte files: exactly 512 MiB - 1.
+yes("file-and-aggregate-boundary", log(lines(large)), 10, 512*1024*1024-1)
+forty = [dict(FILES[i%10], seq=i+1, path=f"C:\\Synthetic\\file{i}.bin", bytes=1) for i in range(40)]
+yes("40-files", log(lines(forty)), 40, 40)
+for name, items in [
+    ("missing-ast", base[1:]), ("duplicate-ast", base[:1]+base),
+    ("wrong-ast-digest", changed(base, 0, PREFIX[0].replace(AST[0].split()[1], "0"*64))),
+    ("ast-errors", changed(base, 0, PREFIX[0][:-1]+"1")),
+    ("ast-order", [base[1],base[0]]+base[2:]), ("missing-group", base[:7]+base[8:]),
+    ("unknown-marker", base[:9]+["RC1Q1 UNKNOWN"]+base[9:]),
+    ("ansi-marker", changed(base,0,"\x1b[36m"+base[0])),
+    ("tab-marker", changed(base,0,base[0]+"\t")),
+    ("marker-in-other-group", ["##[group]Runner Image"]+base+["##[endgroup]"]),
+    ("nested-group", ["##[group]Run x","##[group]Run y","##[endgroup]","##[endgroup]"]+base),
+    ("unclosed-group", base+["##[group]Run x"]), ("unmatched-endgroup", ["##[endgroup]"]+base),
+    ("malformed-endgroup", base+["##[endgroup]junk"]),
+    ("empty-group", ["##[group]","##[endgroup]"]+base),
+    ("group-control", ["##[group]Run x\x1b","##[endgroup]"]+base),
+    ("missing-end", base[:-1]), ("wrong-end-count", changed(base,-2,"RC1Q1 INVENTORY_END 11 55")),
+    ("wrong-end-total", changed(base,-2,"RC1Q1 INVENTORY_END 10 56")),
+    ("extra-end", base+[base[-1]]), ("trailing-marker", base+["RC1Q1 EXTRA"]),
+    ("no-inventory", PREFIX+base[-2:]), ("runner-after-file", base[:9]+[base[10],base[9]]+base[11:]),
+]:
+    no(name, log(items))
+no("invalid-timestamp", valid.replace(STAMP.encode(),b"bad ",1))
+no("impossible-date", valid.replace(b"2026-12-09",b"2026-02-30",1))
+no("impossible-time", valid.replace(b"T03:35:47",b"T25:35:47",1))
+no("unicode-timestamp", valid.replace(b"2026", "２０２６".encode(),1))
+no("missing-newline", valid[:-1])
+no("bare-cr", valid.replace(b"\n",b"\r",1))
+no("nul", valid+b"\x00")
+no("invalid-log-utf8", valid+b"\xff")
+no("log-over-limit", valid+b"x"*(2*1024*1024-len(valid)+1))
+no("bad-digest", log(changed(base,10,base[10][:10]+"0"*64+base[10][74:])))
+no("bad-base64", log(changed(base,10,base[10][:-1]+"!")))
+# Alter unused pad bits while retaining the same decoded bytes and digest.
+raw = json_bytes(FILES[0])
+while len(raw)%3 == 0:
+    raw += b" "
+encoded = base64.b64encode(raw).decode("ascii")
+index = len(encoded.rstrip("="))-1
+alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
+noncanonical = encoded[:index]+alphabet[alphabet.index(encoded[index])+1]+encoded[index+1:]
+assert base64.b64decode(noncanonical) == raw and noncanonical != encoded
+no("noncanonical-base64", log(changed(base,10,"RC1Q1 INV "+hashlib.sha256(raw).hexdigest()+" "+noncanonical)))
+no("invalid-record-utf8", record(b"\xff"))
+no("invalid-json", record(b"{"))
+no("json-array", record(b"[]"))
+no("duplicate-json-key", record(json_bytes(FILES[0])[:-1]+b',"seq":1}'))
+no("nonfinite-json", record(b'{"x":NaN}'))
+no("record-over-limit", record(b" "*2049))
+no("decoded-record-over-limit-same-encoding", record(b" "*2047+b"{}"))
+no("missing-file-field", record(json_bytes({k:v for k,v in FILES[0].items() if k!="path"})))
+no("extra-file-field", file_change(extra="x"))
+for name, fields in [
+    ("wrong-type",dict(type="runner")), ("bool-seq",dict(seq=True)), ("wrong-seq",dict(seq=2)),
+    ("unknown-kind",dict(kind="Other")), ("nonstring-kind",dict(kind=1)),
+    ("bool-bytes",dict(bytes=True)), ("float-bytes",dict(bytes=1.0)), ("zero-bytes",dict(bytes=0)),
+    ("negative-bytes",dict(bytes=-1)), ("file-over-limit",dict(bytes=256*1024*1024+1)),
+    ("bad-file-hash",dict(sha256="A"*64)), ("nonstring-version",dict(fileVersion=None)),
+    ("surrogate-version",dict(fileVersion="\ud800")), ("surrogate-path",dict(path="C:\\x\\\ud800")),
+    ("relative-path",dict(path="x\\file")), ("drive-relative",dict(path="C:file")),
+    ("unc-path",dict(path="\\\\host\\share\\file")), ("device-path",dict(path="\\\\?\\C:\\file")),
+    ("path-traversal",dict(path="C:\\x\\..\\file")), ("path-dot",dict(path="C:\\.\\file")),
+    ("path-stream",dict(path="C:\\file:stream")), ("path-slash",dict(path="C:/file")),
+    ("path-control",dict(path="C:\\x\tfile")), ("path-trailing-slash",dict(path="C:\\file\\")),
+    ("path-reserved-device",dict(path="C:\\NUL.txt")), ("path-reserved-char",dict(path="C:\\x?file")),
+    ("path-trailing-dot",dict(path="C:\\file.")), ("path-trailing-space",dict(path="C:\\file ")),
+]:
+    no(name,file_change(**fields))
+for name, fields in [("runner-os",dict(os="Linux")), ("runner-arch",dict(arch="ARM64")),
+                     ("runner-image",dict(image="abc")), ("runner-empty",dict(pwsh="")),
+                     ("runner-bool",dict(dotnet=True)), ("runner-extra",dict(extra="x")),
+                     ("runner-surrogate",dict(pwsh="\ud800"))]:
+    no(name,runner_change(**fields))
+no("missing-kind", log(lines(FILES[:-1])))
+no("duplicate-kind-path", log(lines(FILES+[dict(FILES[0],seq=11,path=FILES[0]["path"].lower())])))
+no("41-files", log(lines(forty+[dict(forty[0],seq=41,path="C:\\extra.bin")])))
+large[1]["bytes"] += 1
+no("aggregate-at-limit", log(lines(large)))
+no("inventory-envelope-limit", log(PREFIX+["RC1Q1 INV "+"a"*3500]*41+base[-2:]))
+
+failures = []
+for name, raw, expected in cases:
+    try:
+        result = review(raw)
+    except ValueError as error:
+        if expected is not None:
+            failures.append((name, "unexpected rejection: "+str(error)))
+    else:
+        if expected is None:
+            failures.append((name, "unexpected acceptance"))
+        elif (result["status"],len(result["files"]),result["totalBytes"],result["astMarkers"],result["groupMarkers"]) != ("STRUCTURE_REVIEW_REQUIRED",*expected,6,3):
+            failures.append((name,"wrong structural result"))
+for name, reason in failures:
+    print("FAIL",name,reason)
+print(f"{len(cases)-len(failures)}/{len(cases)} expected outcomes; {sum(e is not None for _,_,e in cases)} positive, {sum(e is None for _,_,e in cases)} negative; {len(failures)} failures")
+sys.exit(bool(failures))
