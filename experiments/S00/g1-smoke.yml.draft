@@ -1,8 +1,7 @@
-# INERT DRAFT. Do not publish until placeholders and approval are resolved.
+# INERT DRAFT. Separate approval and budget confirmation required.
 name: S00 Rust smoke
 on: workflow_dispatch
-permissions:
-  contents: read
+permissions: {}
 concurrency:
   group: s00-smoke
   cancel-in-progress: false
@@ -11,10 +10,22 @@ jobs:
     runs-on: windows-2025
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@REVIEWED_FULL_SHA_REQUIRED
-        with:
-          ref: APPROVED_EXPERIMENT_COMMIT_REQUIRED
-          persist-credentials: false
+      - name: Fetch reviewed public source without credentials
+        shell: pwsh
+        env:
+          GIT_TERMINAL_PROMPT: '0'
+          GIT_LFS_SKIP_SMUDGE: '1'
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if ($env:GITHUB_REPOSITORY -cne 'TRIMIHI/ai-writing-studio' -or $env:GITHUB_REF -cne 'refs/heads/main' -or $env:GITHUB_EVENT_NAME -cne 'workflow_dispatch' -or $env:GITHUB_RUN_ATTEMPT -ne '1') { throw 'Unapproved execution context' }
+          git -c credential.helper= init
+          if ($LASTEXITCODE -ne 0) { throw 'Git init failed' }
+          git -c credential.helper= fetch --no-tags --depth=1 https://github.com/TRIMIHI/ai-writing-studio.git 3006d83b1b74da2c52f5eae2ec785453ed84da19
+          if ($LASTEXITCODE -ne 0) { throw 'Fetch failed' }
+          git -c advice.detachedHead=false checkout --detach FETCH_HEAD
+          if ($LASTEXITCODE -ne 0) { throw 'Checkout failed' }
+          $head = git rev-parse HEAD
+          if ($LASTEXITCODE -ne 0 -or $head -cne '3006d83b1b74da2c52f5eae2ec785453ed84da19') { throw 'Wrong source commit' }
       - name: Inventory and smoke
         shell: pwsh
         working-directory: experiments/S00
@@ -32,10 +43,39 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Git inventory failed' }
           rustup toolchain list
           if ($LASTEXITCODE -ne 0) { throw 'Toolchain inventory failed' }
-          # Replace with exact reviewed installed toolchain before activation.
-          $toolchain = 'REVIEWED_INSTALLED_TOOLCHAIN_REQUIRED'
-          rustup run $toolchain rustc -vV
-          if ($LASTEXITCODE -ne 0) { throw 'Rust inventory failed' }
+          # S00 inventories the installed stable toolchain; never installs or updates.
+          $toolchain = 'stable-x86_64-pc-windows-msvc'
+          $installed = rustup toolchain list
+          if ($LASTEXITCODE -ne 0 -or -not ($installed -match '^stable-x86_64-pc-windows-msvc(?:\s|$)')) { throw 'Required installed toolchain absent' }
+          $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio/Installer/vswhere.exe'
+          if (-not (Test-Path $vswhere)) { throw 'MSVC inventory unavailable' }
+          $vs = & $vswhere -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          if ($LASTEXITCODE -ne 0 -or -not $vs) { throw 'MSVC missing' }
+          Get-ChildItem (Join-Path $vs 'VC/Tools/MSVC') -Directory | Select-Object Name
+          $sdk = Join-Path ${env:ProgramFiles(x86)} 'Windows Kits/10/Lib'
+          if (-not (Test-Path $sdk)) { throw 'SDK missing' }
+          Get-ChildItem $sdk -Directory | Select-Object Name
+          $rust = rustup run $toolchain rustc -vV
+          if ($LASTEXITCODE -ne 0 -or -not ($rust -match '^host: x86_64-pc-windows-msvc
+          rustup run $toolchain cargo -V
+          if ($LASTEXITCODE -ne 0) { throw 'Cargo inventory failed' }
+          Get-FileHash Cargo.lock, src/main.rs -Algorithm SHA256
+          rustup run $toolchain cargo build --locked --offline --target x86_64-pc-windows-msvc
+          if ($LASTEXITCODE -ne 0) { throw 'Build failed' }
+          $marker = & ./target/x86_64-pc-windows-msvc/debug/s00-smoke.exe
+          if ($LASTEXITCODE -ne 0 -or $marker -cne 'AWS_SMOKE_OK') { throw 'Unexpected binary result' }
+          rustup run $toolchain cargo test --locked --offline --target x86_64-pc-windows-msvc
+          if ($LASTEXITCODE -ne 0) { throw 'Positive test failed' }
+          $PSNativeCommandUseErrorActionPreference = $false
+          $negative = rustup run $toolchain cargo test --locked --offline --target x86_64-pc-windows-msvc tests::negative_control -- --ignored --exact --nocapture 2>&1
+          $code = $LASTEXITCODE
+          $negative = $negative | Out-String
+          Write-Output $negative
+          if ($code -ne 101 -or $negative -notmatch 'S00_EXPECTED_FAILURE' -or $negative -notmatch '1 failed') { throw 'Negative control not established' }
+          rustup run $toolchain cargo test --locked --offline --target x86_64-pc-windows-msvc
+          if ($LASTEXITCODE -ne 0) { throw 'Final positive test failed' }
+)) { throw 'Rust host mismatch' }
+          Write-Output $rust
           rustup run $toolchain cargo -V
           if ($LASTEXITCODE -ne 0) { throw 'Cargo inventory failed' }
           Get-FileHash Cargo.lock, src/main.rs -Algorithm SHA256
