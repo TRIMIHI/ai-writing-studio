@@ -27,9 +27,21 @@ jobs:
           $env:CARGO_NET_RETRY = '0'
           $env:CARGO_HTTP_TIMEOUT = '30'
           $env:RUSTUP_AUTO_INSTALL = '0'
-          rustc -Vv
-          cargo -V
-          if ((rustc -Vv | Select-String '^host: x86_64-pc-windows-msvc$').Count -ne 1) { throw 'Wrong host' }
+          # Reject ancestor configuration rather than trusting environment cleanup.
+          $ancestor = Get-Item -LiteralPath $root
+          while ($null -ne $ancestor) {
+            foreach ($name in @('.cargo/config','.cargo/config.toml','rust-toolchain','rust-toolchain.toml')) {
+              if (Test-Path -LiteralPath (Join-Path $ancestor.FullName $name)) { throw 'Inherited configuration' }
+            }
+            $ancestor = $ancestor.Parent
+          }
+          $cargo = (rustup which --toolchain 1.100.1-x86_64-pc-windows-msvc cargo)
+          $rustc = (rustup which --toolchain 1.100.1-x86_64-pc-windows-msvc rustc)
+          if (!(Test-Path -LiteralPath $cargo) -or !(Test-Path -LiteralPath $rustc)) { throw 'Pinned tools absent' }
+          $env:RUSTC = $rustc
+          & $rustc -Vv
+          & $cargo -V
+          if ((& $rustc -Vv | Select-String '^host: x86_64-pc-windows-msvc$').Count -ne 1) { throw 'Wrong host' }
           New-Item -ItemType Directory src | Out-Null
           Set-Content -Encoding utf8 src/lib.rs '// Resolution-only target; never compiled.'
           @'
@@ -53,13 +65,40 @@ jobs:
           # BLOCKER: replace this unconditional stop only after reviewed acquisition
           # quotas, effective config/source checks and ZERO-COST confirmation.
           throw 'R02 acquisition interlock: NOT AUTHORIZED'
-          cargo generate-lockfile
-          cargo fetch --locked --target x86_64-pc-windows-msvc
+          & $cargo generate-lockfile
+          & $cargo fetch --locked --target x86_64-pc-windows-msvc
           $env:CARGO_NET_OFFLINE = 'true'
-          cargo metadata --format-version 1 --locked --offline --filter-platform x86_64-pc-windows-msvc | Set-Content -Encoding utf8 metadata.json
-          cargo tree --locked --offline --target x86_64-pc-windows-msvc -e normal,build,dev | Set-Content -Encoding utf8 tree.txt
-          cargo tree --locked --offline --target x86_64-pc-windows-msvc -e features | Set-Content -Encoding utf8 features.txt
-          cargo tree --locked --offline --target x86_64-pc-windows-msvc -d | Set-Content -Encoding utf8 duplicates.txt
-          # Evidence export, source/checksum validation and audit inventory must
-          # be implemented and reviewed before removing the interlocks.
-          throw 'R02 evidence export not implemented'
+          & $cargo metadata --format-version 1 --locked --offline --filter-platform x86_64-pc-windows-msvc | Set-Content -Encoding utf8 metadata.json
+          & $cargo tree --locked --offline --target x86_64-pc-windows-msvc -e normal,build,dev | Set-Content -Encoding utf8 tree.txt
+          & $cargo tree --locked --offline --target x86_64-pc-windows-msvc -e features | Set-Content -Encoding utf8 features.txt
+          & $cargo tree --locked --offline --target x86_64-pc-windows-msvc -d | Set-Content -Encoding utf8 duplicates.txt
+          $meta = Get-Content -Raw metadata.json | ConvertFrom-Json
+          $registry = 'registry+https://github.com/rust-lang/crates.io-index'
+          $inventory = foreach ($p in $meta.packages) {
+            if ($null -eq $p.source) {
+              if ($p.name -cne 'r02-resolution' -or $p.manifest_path -ne (Join-Path $root 'Cargo.toml')) { throw 'Unexpected local package' }
+              continue
+            }
+            if ($p.source -cne $registry) { throw 'Unexpected source' }
+            $archives = @(Get-ChildItem -LiteralPath (Join-Path $env:CARGO_HOME 'registry/cache') -Recurse -File -Filter "$($p.name)-$($p.version).crate")
+            if ($archives.Count -ne 1) { throw 'Missing or ambiguous archive' }
+            $hash = (Get-FileHash -LiteralPath $archives[0].FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+            [ordered]@{id=$p.id; name=$p.name; version=$p.version; source=$p.source; archive_sha256=$hash; license=$p.license; license_file=$p.license_file; links=$p.links; rust_version=$p.rust_version; targets=$p.targets; review='PENDING'}
+          }
+          @($inventory) | ConvertTo-Json -Depth 30 | Set-Content -Encoding utf8 inventory.json
+          # Export exact bytes, never interpret upstream text as workflow commands.
+          $total = 0
+          foreach ($name in @('Cargo.toml','Cargo.lock','metadata.json','tree.txt','features.txt','duplicates.txt','inventory.json')) {
+            $bytes = [IO.File]::ReadAllBytes((Join-Path $root $name))
+            $total += $bytes.Length
+            if ($total -gt 4194304) { throw 'Evidence budget exceeded' }
+            $hash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($bytes))
+            $b64 = [Convert]::ToBase64String($bytes)
+            Write-Output "EVIDENCE $name SHA256=$hash BYTES=$($bytes.Length)"
+            for ($i=0; $i -lt $b64.Length; $i+=3000) {
+              Write-Output "DATA $name $i $($b64.Substring($i,[Math]::Min(3000,$b64.Length-$i)))"
+            }
+          }
+          # Deliberate stop: lock checksum comparison, advisory matching and
+          # acquisition enforcement still require review. No PASS marker.
+          throw 'R02 review interlock: incomplete audit'
