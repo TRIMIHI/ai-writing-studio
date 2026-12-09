@@ -31,12 +31,18 @@ struct Record {
     withdrawn: bool,
 }
 
-#[derive(Debug, Default)]
+#[derive(Debug)]
 pub struct Registry {
+    scope: crate::scope::Scope,
     records: BTreeMap<String, Record>,
 }
 
 impl Registry {
+    pub fn new() -> Option<Self> {
+        Some(Self { scope: crate::scope::Scope::fresh()?, records: BTreeMap::new() })
+    }
+    pub(crate) fn scope(&self) -> crate::scope::Scope { self.scope }
+
     pub fn add_source(&mut self, id: String, source: Source) -> Result<(), Error> {
         if id.trim().is_empty() || source.origin.trim().is_empty()
             || source.edition.trim().is_empty() {
@@ -158,7 +164,7 @@ mod tests {
     #[test]
     fn all_categories_default_deny() {
         for kind in [SourceKind::Own, SourceKind::Licensed, SourceKind::PublicDomain, SourceKind::Other] {
-            let mut r = Registry::default();
+            let mut r = Registry::new().unwrap();
             r.add_source("s".into(), source(kind)).unwrap();
             for action in [Action::Store, Action::Read, Action::Analyze, Action::Extract, Action::Train, Action::Export] {
                 assert!(!r.allowed("s", action));
@@ -168,7 +174,7 @@ mod tests {
 
     #[test]
     fn independent_actions_and_revocation() {
-        let mut r = Registry::default();
+        let mut r = Registry::new().unwrap();
         r.add_source("s".into(), source(SourceKind::Own)).unwrap();
         grant(&mut r, "s", Action::Read);
         assert!(r.allowed("s", Action::Read));
@@ -181,7 +187,7 @@ mod tests {
 
     #[test]
     fn missing_evidence_and_unknown_denied() {
-        let mut r = Registry::default();
+        let mut r = Registry::new().unwrap();
         let mut s = source(SourceKind::Other);
         s.evidence.clear();
         r.add_source("s".into(), s).unwrap();
@@ -193,7 +199,7 @@ mod tests {
 
     #[test]
     fn lineage_requires_all_parents_and_no_implicit_grant() {
-        let mut r = Registry::default();
+        let mut r = Registry::new().unwrap();
         for id in ["a", "b"] { r.add_source(id.into(), source(SourceKind::Licensed)).unwrap(); }
         grant(&mut r, "a", Action::Extract);
         assert_eq!(r.add_artifact("d".into(), ArtifactKind::Dataset, parents(&["a","b"])), Err(Error::Denied));
@@ -211,7 +217,7 @@ mod tests {
 
     #[test]
     fn withdrawal_traces_model_and_blocks_future_use() {
-        let mut r = Registry::default();
+        let mut r = Registry::new().unwrap();
         r.add_source("s".into(), source(SourceKind::Own)).unwrap();
         for action in [Action::Analyze, Action::Extract, Action::Train, Action::Export] { grant(&mut r, "s", action); }
         r.add_artifact("a".into(), ArtifactKind::Analysis, parents(&["s"])).unwrap();
@@ -230,7 +236,7 @@ mod tests {
 
     #[test]
     fn invalid_lineage_and_duplicate_ids() {
-        let mut r = Registry::default();
+        let mut r = Registry::new().unwrap();
         r.add_source("s".into(), source(SourceKind::Other)).unwrap();
         assert_eq!(r.add_source("s".into(), source(SourceKind::Own)), Err(Error::Duplicate));
         assert_eq!(r.add_artifact("d".into(), ArtifactKind::Extract, parents(&[])), Err(Error::EmptyParents));

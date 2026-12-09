@@ -1,10 +1,11 @@
 use std::collections::VecDeque;
+use crate::scope::Scope;
 
 pub const HISTORY_ENTRIES: usize = 64;
 pub const HISTORY_BYTES: usize = 8 * 1024 * 1024;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct ChapterId(u64);
+pub struct ChapterId(Scope, u64);
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum Error {
@@ -17,6 +18,7 @@ pub enum Error {
     EmptyQuery,
     InvalidOrder,
     MatchChanged,
+    PreviewTooLarge,
 }
 
 /// Search hits are scoped to the originating project instance.
@@ -80,19 +82,20 @@ pub struct Project {
     title: String,
     chapters: Vec<Chapter>,
     next_id: u64,
+    scope: Scope,
 }
 
 impl Project {
     pub fn new(title: String) -> Result<Self, Error> {
         if title.trim().is_empty() { return Err(Error::EmptyTitle); }
-        Ok(Self { title, chapters: Vec::new(), next_id: 1 })
+        Ok(Self { title, chapters: Vec::new(), next_id: 1, scope: Scope::fresh().ok_or(Error::Exhausted)? })
     }
     pub fn title(&self) -> &str { &self.title }
     pub fn chapters(&self) -> &[Chapter] { &self.chapters }
     pub fn add_chapter(&mut self, title: String) -> Result<ChapterId, Error> {
         if title.trim().is_empty() { return Err(Error::EmptyTitle); }
         let next = self.next_id.checked_add(1).ok_or(Error::Exhausted)?;
-        let id = ChapterId(self.next_id);
+        let id = ChapterId(self.scope, self.next_id);
         self.chapters.push(Chapter { id, title, text: String::new(), revision: 0, undo: VecDeque::new(), redo: VecDeque::new() });
         self.next_id = next;
         Ok(id)
@@ -123,7 +126,12 @@ impl Project {
         if query.is_empty() { return Err(Error::EmptyQuery); }
         let c = self.chapter(id).ok_or(Error::UnknownChapter)?;
         if c.revision != expected { return Err(Error::Conflict { actual: c.revision }); }
-        Ok((c.text.replace(query, replacement), c.text.matches(query).count()))
+        let count = c.text.matches(query).count();
+        let size = c.text.len().checked_sub(count.checked_mul(query.len()).ok_or(Error::PreviewTooLarge)?)
+            .and_then(|n| n.checked_add(count.checked_mul(replacement.len())?))
+            .ok_or(Error::PreviewTooLarge)?;
+        if size > HISTORY_BYTES { return Err(Error::PreviewTooLarge); }
+        Ok((c.text.replace(query, replacement), count))
     }
     /// Title changes do not affect text revision or text-only undo history.
     pub fn rename_chapter(&mut self, id: ChapterId, title: String) -> Result<(), Error> {
@@ -224,7 +232,7 @@ mod tests {
     #[test]
     fn unknown_chapter_rejected() {
         let mut p = project();
-        assert_eq!(p.replace_text(ChapterId(99), 0, "x".into()), Err(Error::UnknownChapter));
+        assert_eq!(p.replace_text(ChapterId(p.scope, 99), 0, "x".into()), Err(Error::UnknownChapter));
         assert!(p.chapters().is_empty());
     }
     #[test]
@@ -297,7 +305,7 @@ mod tests {
         let mut p = project();
         let id = p.add_chapter("Một".into()).unwrap();
         assert_eq!(p.undo(id, 0), Err(Error::NoHistory));
-        assert_eq!(p.redo(ChapterId(99), 0), Err(Error::UnknownChapter));
+        assert_eq!(p.redo(ChapterId(p.scope, 99), 0), Err(Error::UnknownChapter));
         p.replace_text(id, 0, "x".into()).unwrap();
         p.chapters[0].revision = u64::MAX;
         assert_eq!(p.undo(id, u64::MAX), Err(Error::Exhausted));
@@ -430,9 +438,30 @@ mod tests {
         let a = p.add_chapter("A".into()).unwrap();
         assert_eq!(p.rename_chapter(a, " ".into()), Err(Error::EmptyTitle));
         assert_eq!(p.move_chapter(a, 1), Err(Error::InvalidOrder));
-        assert_eq!(p.move_chapter(ChapterId(99), 0), Err(Error::UnknownChapter));
+        assert_eq!(p.move_chapter(ChapterId(p.scope, 99), 0), Err(Error::UnknownChapter));
         assert_eq!(p.move_chapter(a, 0), Ok(()));
         assert_eq!(p.chapters()[0].title(), "A");
         assert_eq!(p.chapters()[0].revision(), 0);
+    }
+    #[test]
+    fn foreign_chapter_and_hit_rejected() {
+        let mut p = project();
+        let mut q = project();
+        let a = p.add_chapter("A".into()).unwrap();
+        let b = q.add_chapter("A".into()).unwrap();
+        assert_ne!(a, b);
+        p.replace_text(a, 0, "ế".into()).unwrap();
+        q.replace_text(b, 0, "ế".into()).unwrap();
+        let hit = p.search("ế", 1).unwrap().pop().unwrap();
+        assert_eq!(q.replace_hit(&hit, "ế", "x"), Err(Error::UnknownChapter));
+        assert_eq!(q.replace_text(a, 1, "x".into()), Err(Error::UnknownChapter));
+    }
+    #[test]
+    fn bulk_preview_bounded() {
+        let mut p = project();
+        let a = p.add_chapter("A".into()).unwrap();
+        p.replace_text(a, 0, "aa".into()).unwrap();
+        assert_eq!(p.preview_replace_all(a, 1, "a", &"x".repeat(HISTORY_BYTES)), Err(Error::PreviewTooLarge));
+        assert_eq!(p.chapter(a).unwrap().text(), "aa");
     }
 }
