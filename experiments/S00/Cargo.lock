@@ -1,0 +1,6 @@
+# Draft lockfile; validate with Cargo before accepting.
+version = 3
+
+[[package]]
+name = "s00-smoke"
+version = "0.1.0"

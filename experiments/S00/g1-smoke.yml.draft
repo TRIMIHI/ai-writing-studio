@@ -1,0 +1,53 @@
+# INERT DRAFT. Do not publish until placeholders and approval are resolved.
+name: S00 Rust smoke
+on: workflow_dispatch
+permissions:
+  contents: read
+concurrency:
+  group: s00-smoke
+  cancel-in-progress: false
+jobs:
+  smoke:
+    runs-on: windows-2025
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@REVIEWED_FULL_SHA_REQUIRED
+        with:
+          ref: APPROVED_EXPERIMENT_COMMIT_REQUIRED
+          persist-credentials: false
+      - name: Inventory and smoke
+        shell: pwsh
+        working-directory: experiments/S00
+        env:
+          RUSTUP_AUTO_INSTALL: '0'
+          CARGO_NET_OFFLINE: 'true'
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if ($env:RUNNER_OS -ne 'Windows' -or $env:RUNNER_ARCH -ne 'X64') { throw 'Wrong runner' }
+          Get-CimInstance Win32_OperatingSystem | Select-Object Caption, Version, TotalVisibleMemorySize
+          Get-CimInstance Win32_Processor | Select-Object NumberOfLogicalProcessors
+          Get-PSDrive -Name C | Select-Object Free
+          Write-Output "Image: $env:ImageOS $env:ImageVersion"
+          git rev-parse HEAD
+          if ($LASTEXITCODE -ne 0) { throw 'Git inventory failed' }
+          rustup toolchain list
+          if ($LASTEXITCODE -ne 0) { throw 'Toolchain inventory failed' }
+          # Replace with exact reviewed installed toolchain before activation.
+          $toolchain = 'REVIEWED_INSTALLED_TOOLCHAIN_REQUIRED'
+          rustup run $toolchain rustc -vV
+          if ($LASTEXITCODE -ne 0) { throw 'Rust inventory failed' }
+          rustup run $toolchain cargo -V
+          if ($LASTEXITCODE -ne 0) { throw 'Cargo inventory failed' }
+          Get-FileHash Cargo.lock, src/main.rs -Algorithm SHA256
+          rustup run $toolchain cargo build --locked --offline --target x86_64-pc-windows-msvc
+          if ($LASTEXITCODE -ne 0) { throw 'Build failed' }
+          $marker = & ./target/x86_64-pc-windows-msvc/debug/s00-smoke.exe
+          if ($LASTEXITCODE -ne 0 -or $marker -cne 'AWS_SMOKE_OK') { throw 'Unexpected binary result' }
+          rustup run $toolchain cargo test --locked --offline --target x86_64-pc-windows-msvc
+          if ($LASTEXITCODE -ne 0) { throw 'Positive test failed' }
+          $negative = rustup run $toolchain cargo test --locked --offline --target x86_64-pc-windows-msvc negative_control -- --ignored --nocapture 2>&1 | Out-String
+          $code = $LASTEXITCODE
+          Write-Output $negative
+          if ($code -ne 101 -or $negative -notmatch 'S00_EXPECTED_FAILURE' -or $negative -notmatch '1 failed') { throw 'Negative control not established' }
+          rustup run $toolchain cargo test --locked --offline --target x86_64-pc-windows-msvc
+          if ($LASTEXITCODE -ne 0) { throw 'Final positive test failed' }
