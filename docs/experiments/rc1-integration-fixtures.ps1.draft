@@ -49,3 +49,51 @@ function Get-Rc1ChildFixturePlan {
 # W08 parent-child-grandchild termination; W09 parent exits before child;
 # W10 reparse/scan failure; W11 source/lock drift; W12 evidence aggregate overflow.
 # All W01-W12 NOT RUN. Do not run fixture code strings or remove interlocks.
+
+# v0.3 predicate additions. F29-F35 (NOT RUN).
+function Test-Rc1HardeningPredicates {
+    Assert-Rc1EvidenceBudget 0 100 $false
+    Assert-Rc1Throws { Assert-Rc1EvidenceBudget 0 (4MB-4096) $false } 'RC1_EVIDENCE_LIMIT'
+    Assert-Rc1Throws { Assert-Rc1EvidenceBudget (4MB-4096) 4096 $true } 'RC1_EVIDENCE_LIMIT'
+    Assert-Rc1Throws { Assert-Rc1EvidenceBudget 0 -1 $false } 'RC1_INVALID_COUNTER'
+    $version = "rustc 1.100.1 (synthetic)" + "\nrelease: 1.100.1\nhost: x86_64-pc-windows-msvc"
+    Assert-Rc1Version $version 'rustc'
+    Assert-Rc1Throws { Assert-Rc1Version ($version.Replace('1.100.1','1.100.0')) 'rustc' } 'RC1_TOOL_VERSION'
+    Assert-Rc1Throws { Assert-Rc1Version ($version.Replace('x86_64-pc-windows-msvc','x86_64-unknown-linux-gnu')) 'rustc' } 'RC1_TOOL_VERSION'
+}
+# W01-W04 and W06: runnable-form fixture bodies, still guarded and unexecuted.
+# Separate disposable workspace and verified pwsh path required for each case.
+function Invoke-Rc1ChildFixture([string]$Pwsh,[string]$Root,[hashtable]$EnvMap,[string]$Id) {
+    throw 'RC1 WINDOWS FIXTURE NOT AUTHORIZED'
+    $limits = New-Rc1Limits
+    $limits.ElapsedMs = 15000L
+    $limits.OutputBytes = 65536L
+    $work = Join-Path $Root 'source'
+    $ledger = New-Rc1Evidence $Root
+    $ledger.Label = $Id.ToLowerInvariant()
+    $clock = [Diagnostics.Stopwatch]::StartNew()
+    $code = switch -CaseSensitive ($Id) {
+        'W01' { '[Console]::Out.Write("ok");[Console]::Error.Write("err");Start-Sleep -Milliseconds 500;exit 0' }
+        'W02' { '[Console]::Error.Write("synthetic failure");Start-Sleep -Milliseconds 500;exit 7' }
+        'W03' { 'Start-Sleep -Milliseconds 500;for($i=0;$i -lt 32;$i++){[Console]::Out.Write("o"*4096);[Console]::Error.Write("e"*4096)}' }
+        'W04' { $limits.ElapsedMs=2000L; 'Start-Sleep -Seconds 5' }
+        'W06' { $limits.WorkspaceBytes=1MB; '[IO.File]::WriteAllBytes((Join-Path (Get-Location) "fixture.bin"),[byte[]]::new(1048576));Start-Sleep -Seconds 3' }
+        default { throw 'RC1_FIXTURE_ID' }
+    }
+    $expected = @{W02='RC1_CHILD_EXIT';W03='RC1_LIMIT_OutputBytes';W04='RC1_LIMIT_ElapsedMs';W06='RC1_LIMIT_WorkspaceBytes'}
+    $result = $null
+    $caught = $null
+    try { $result = Invoke-Rc1Monitored $Pwsh @('-NoLogo','-NoProfile','-NonInteractive','-Command',$code) $work $Root $EnvMap $clock $limits $ledger }
+    catch { $caught = Get-Rc1Reason $_ }
+    if ($Id -ceq 'W01') {
+        if ($null -ne $caught -or (Convert-Rc1Utf8 $result.Out) -cne 'ok' -or (Convert-Rc1Utf8 $result.Err) -cne 'err') { throw 'RC1_FIXTURE_ORACLE' }
+    } elseif ($caught -cne $expected[$Id]) { throw 'RC1_FIXTURE_ORACLE' }
+    # Verify persisted record, not merely exception text.
+    if ($ledger.Count -ne 1 -or $ledger.Broken) { throw 'RC1_FIXTURE_EVIDENCE' }
+    $header = Get-Content -LiteralPath (Join-Path $ledger.Dir 'command-001.jsonl') -TotalCount 1 | ConvertFrom-Json
+    if ($header.cleanup -cne 'observed-empty' -or $header.failed -ne ($Id -cne 'W01')) { throw 'RC1_FIXTURE_CLEANUP' }
+}
+# W05 RAM, W07 CIM faults, W08/W09 real descendant identity/cleanup,
+# W10 reparse/scan failure, W11 raw source drift, W12 aggregate overflow:
+# still require isolated Windows setup and exact independent oracles.
+# W12 arithmetic predicate covered above, not real filesystem/export integration.

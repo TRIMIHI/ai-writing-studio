@@ -1,0 +1,35 @@
+# INERT DRAFT. I05 predicate and empty authorization template.
+throw 'RC1 AUTHORIZATION NOT AUTHORIZED'
+Set-StrictMode -Version Latest
+$ErrorActionPreference = 'Stop'
+function Get-Rc1ApprovalTemplate {
+    # Deliberately incomplete. Never treat this object or a user input boolean as approval.
+    [ordered]@{Repository='TRIMIHI/ai-writing-studio';SourceSha='bf0c72767d2214b17482062977a0b8f9007c79ba'
+        WorkflowRef=$null;WorkflowSha=$null;WorkflowBlob=$null;HarnessSha=$null
+        Actor=$null;ActorId=$null;ExpiresUtc=$null;BillingEvidence=$null
+        HistoryEvidence=$null;ToolBinding=$null;OwnerApproval=$null;ScreeningAcceptance=$null}
+}
+function Assert-Rc1DispatchContext($Approved,$Actual,[datetimeoffset]$Now) {
+    # Actual context must be independently obtained from trusted GitHub metadata.
+    # This predicate alone does not establish authenticity, billing or authorization.
+    foreach ($key in @('WorkflowRef','WorkflowSha','WorkflowBlob','HarnessSha','Actor','ActorId','ExpiresUtc','BillingEvidence','HistoryEvidence','ToolBinding','OwnerApproval','ScreeningAcceptance')) {
+        if ($null -eq $Approved[$key] -or [string]::IsNullOrWhiteSpace([string]$Approved[$key])) { throw 'RC1_APPROVAL_MISSING' }
+    }
+    if ($Approved.Repository -cne 'TRIMIHI/ai-writing-studio' -or $Approved.SourceSha -cne 'bf0c72767d2214b17482062977a0b8f9007c79ba' -or
+        $Approved.WorkflowSha -cnotmatch '^[a-f0-9]{40}$' -or $Approved.WorkflowBlob -cnotmatch '^[a-f0-9]{40}$' -or
+        $Approved.HarnessSha -cnotmatch '^[a-f0-9]{40}$' -or $Approved.ActorId -cnotmatch '^[1-9][0-9]*$' -or
+        $Approved.WorkflowRef -cne 'TRIMIHI/ai-writing-studio/.github/workflows/core-rc1-verification.yml@refs/heads/main') { throw 'RC1_APPROVAL_BINDING' }
+    if ($Approved.ExpiresUtc -isnot [datetimeoffset] -or $Approved.ExpiresUtc -le $Now) { throw 'RC1_APPROVAL_EXPIRED' }
+    foreach ($key in @('Repository','SourceSha','WorkflowRef','WorkflowSha','WorkflowBlob','HarnessSha','Actor','ActorId')) {
+        if ($Actual[$key] -cne $Approved[$key]) { throw 'RC1_CONTEXT_MISMATCH' }
+    }
+    if ($Actual.Event -cne 'workflow_dispatch' -or $Actual.Ref -cne 'refs/heads/main' -or
+        $Actual.Visibility -cne 'public' -or $Actual.RunnerEnvironment -cne 'github-hosted' -or
+        $Actual.RunnerLabel -cne 'windows-2025' -or $Actual.TriggeringActor -cne $Approved.Actor -or
+        $Actual.RunNumber -cne '1' -or $Actual.RunAttempt -cne '1') { throw 'RC1_CONTEXT_MISMATCH' }
+}
+# No trusted input adapter, no API credentials, no workflow wiring, no dispatch.
+# External review must confirm current Billing and actual history including all refs,
+# runs, attempts, prior approvals and exact workflow registration. First-run guards
+# and concurrency do not make a one-use token. Separate owner registration approval
+# is required; do not merge Core into main. Do not remove guards.

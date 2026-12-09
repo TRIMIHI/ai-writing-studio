@@ -1,0 +1,115 @@
+# INERT DRAFT. Development-only support for integration v0.3.
+throw 'RC1 HARDENING NOT AUTHORIZED'
+Set-StrictMode -Version Latest
+$ErrorActionPreference = 'Stop'
+
+function Get-Rc1Reason($ErrorRecord) {
+    $message = $ErrorRecord.Exception.Message
+    # Only fixed-format reason tokens; never serialize arbitrary exception text.
+    if ($message -cmatch '^RC1_[A-Za-z0-9_]{1,80}$') { return $message }
+    'RC1_UNCLASSIFIED_ERROR'
+}
+function New-Rc1Evidence([string]$Root) {
+    $dir = Join-Path $Root 'logs'
+    Assert-Rc1Path $dir
+    [pscustomobject]@{Dir=$dir; Bytes=0L; Count=0; Label='preflight'; Terminal=$false; Broken=$false}
+}
+function Write-Rc1NewFile([string]$Path,[byte[]]$Bytes) {
+    $stream = [IO.File]::Open($Path,[IO.FileMode]::CreateNew,[IO.FileAccess]::Write,[IO.FileShare]::None)
+    try { $stream.Write($Bytes,0,$Bytes.Length); $stream.Flush() } finally { $stream.Dispose() }
+}
+function Get-Rc1Sha256([byte[]]$Bytes) {
+    [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($Bytes)).ToLowerInvariant()
+}
+function Assert-Rc1EvidenceBudget([long]$Used,[long]$Next,[bool]$Terminal) {
+    if ($Used -lt 0 -or $Next -lt 0) { throw 'RC1_INVALID_COUNTER' }
+    $limit = if ($Terminal) { 4MB } else { 4MB - 4096 }
+    if (([decimal]$Used + $Next) -ge $limit -or ($Terminal -and $Next -gt 4096)) { throw 'RC1_EVIDENCE_LIMIT' }
+}
+function Save-Rc1CommandEvidence($Ledger,$Result) {
+    if ($Ledger.Broken -or $Ledger.Terminal -or $Ledger.Count -ge 64) { throw 'RC1_EVIDENCE_STATE' }
+    if ($Ledger.Label -cnotmatch '^[a-z0-9-]{1,32}$') { throw 'RC1_EVIDENCE_LABEL' }
+    if (([decimal]$Result.Out.Length + $Result.Err.Length) -ge 1MB) { throw 'RC1_EVIDENCE_LIMIT' }
+    Assert-Rc1Path $Ledger.Dir
+    $seq = $Ledger.Count + 1
+    $lines = [Collections.Generic.List[string]]::new()
+    $header = [ordered]@{type='command';seq=$seq;label=$Ledger.Label;exit=$Result.ExitCode
+        failed=$Result.Failed;reason=$Result.Reason;cleanup=$Result.Cleanup
+        stdoutEof=$Result.OutEof;stderrEof=$Result.ErrEof
+        elapsedMs=$Result.ElapsedMs;peakRam=$Result.PeakRam;peakDisk=$Result.PeakDisk
+        stdoutBytes=$Result.Out.Length;stderrBytes=$Result.Err.Length
+        stdoutSha256=(Get-Rc1Sha256 $Result.Out);stderrSha256=(Get-Rc1Sha256 $Result.Err)}
+    $lines.Add(($header | ConvertTo-Json -Compress))
+    foreach ($name in @('Out','Err')) {
+        $encoded = [Convert]::ToBase64String($Result.$name)
+        for ($offset=0; $offset -lt $encoded.Length; $offset+=3000) {
+            $chunk = $encoded.Substring($offset,[Math]::Min(3000,$encoded.Length-$offset))
+            $lines.Add((@{type='chunk';seq=$seq;stream=$name;offset=$offset;data=$chunk} | ConvertTo-Json -Compress))
+        }
+    }
+    $lines.Add((@{type='command-end';seq=$seq} | ConvertTo-Json -Compress))
+    $bytes = [Text.Encoding]::UTF8.GetBytes(($lines -join "\n") + "\n")
+    Assert-Rc1EvidenceBudget $Ledger.Bytes $bytes.Length $false
+    try {
+        Write-Rc1NewFile (Join-Path $Ledger.Dir ('command-{0:D3}.jsonl' -f $seq)) $bytes
+    } catch { $Ledger.Broken=$true; throw 'RC1_EVIDENCE_WRITE' }
+    $Ledger.Bytes += $bytes.Length
+    $Ledger.Count = $seq
+}
+function Save-Rc1Terminal($Ledger,[string]$Reason) {
+    if ($Ledger.Terminal -or $Ledger.Broken) { throw 'RC1_EVIDENCE_INCOMPLETE' }
+    if ($Reason -cnotmatch '^(RC1_[A-Za-z0-9_]{1,80}|sequence-ended-review-required)$') { throw 'RC1_EVIDENCE_LABEL' }
+    $bytes = [Text.Encoding]::UTF8.GetBytes((@{type='terminal';reason=$Reason;commands=$Ledger.Count;priorBytes=$Ledger.Bytes} | ConvertTo-Json -Compress) + "\n")
+    Assert-Rc1EvidenceBudget $Ledger.Bytes $bytes.Length $true
+    Assert-Rc1Path $Ledger.Dir
+    try { Write-Rc1NewFile (Join-Path $Ledger.Dir 'terminal.jsonl') $bytes }
+    catch { $Ledger.Broken=$true; throw 'RC1_EVIDENCE_WRITE' }
+    $Ledger.Bytes += $bytes.Length
+    $Ledger.Terminal=$true
+}
+# The local JSONL budget includes Base64, record framing and LF bytes.
+# No emitter: Actions log prefix/line limits and independent decoder are I06 work.
+# A terminal record is not proof of complete execution, cleanup or PASS.
+
+function Assert-Rc1Version([string]$Text,[string]$Tool) {
+    if ($Tool -cnotin @('rustc','cargo')) { throw 'RC1_TOOL_VERSION' }
+    $lines = $Text -split '\r?\n'
+    if ($lines[0] -cnotmatch ('^'+$Tool+' 1\.100\.1(?: |$)') -or
+        @($lines | Where-Object { $_ -cmatch '^release: 1\.100\.1$' }).Count -ne 1 -or
+        @($lines | Where-Object { $_ -cmatch '^host: x86_64-pc-windows-msvc$' }).Count -ne 1) {
+        throw 'RC1_TOOL_VERSION'
+    }
+}
+function Assert-Rc1PinnedFile($Entry,[string]$Path) {
+    if ($null -eq $Entry -or $Entry.Path -cne $Path -or $Entry.Sha256 -cnotmatch '^[a-f0-9]{64}$') { throw 'RC1_TOOL_BINDING' }
+    Assert-Rc1Path $Path
+    $item = Get-Item -LiteralPath $Path -Force -ErrorAction Stop
+    if ($item.PSIsContainer -or $item.Length -le 0 -or $item.Length -gt 256MB) { throw 'RC1_TOOL_BINDING' }
+    $stream = [IO.File]::OpenRead($Path)
+    try { $actual = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($stream)).ToLowerInvariant() }
+    finally { $stream.Dispose() }
+    if ($actual -cne $Entry.Sha256) { throw 'RC1_TOOL_HASH' }
+}
+function Assert-Rc1ToolBinding($Binding,[string]$Git,[string]$Cargo,[string]$Rustc,[string]$Linker,[hashtable]$Reviewed) {
+    # No actual inventory supplied in v0.3. Values must come from a separately
+    # reviewed immutable approval record, not hashes generated and trusted in one run.
+    if ($null -eq $Binding -or $Binding.ImageVersion -cnotmatch '^[0-9.]+$' -or
+        $env:ImageVersion -cne $Binding.ImageVersion -or $env:RUNNER_ENVIRONMENT -cne 'github-hosted' -or
+        $env:RUNNER_OS -cne 'Windows' -or $env:RUNNER_ARCH -cne 'X64') { throw 'RC1_RUNNER_BINDING' }
+    if ([IO.Path]::GetFileName($Cargo) -cne 'cargo.exe' -or [IO.Path]::GetFileName($Rustc) -cne 'rustc.exe' -or
+        [IO.Path]::GetDirectoryName($Cargo) -cne [IO.Path]::GetDirectoryName($Rustc) -or
+        [IO.Path]::GetFileName($Linker) -cne 'link.exe') { throw 'RC1_TOOL_BINDING' }
+    foreach ($pair in @(@{Key='Git';Path=$Git},@{Key='Cargo';Path=$Cargo},@{Key='Rustc';Path=$Rustc},@{Key='Linker';Path=$Linker})) {
+        Assert-Rc1PinnedFile $Binding.Files[$pair.Key] $pair.Path
+    }
+    if ($Binding.Environment.Count -ne $Reviewed.Count) { throw 'RC1_ENVIRONMENT' }
+    foreach ($key in $Reviewed.Keys) {
+        if (-not $Binding.Environment.ContainsKey($key) -or $Binding.Environment[$key] -cne $Reviewed[$key]) { throw 'RC1_ENVIRONMENT' }
+    }
+    # Pin representative SDK/MSVC inputs; not a complete loaded-module audit.
+    foreach ($key in @('Kernel32Lib','UcrtLib','LibcmtLib','WindowsHeader','RustStd','Pwsh')) {
+        $entry = $Binding.Files[$key]
+        Assert-Rc1PinnedFile $entry $entry.Path
+    }
+}
+# No auto-invocation, no trusted binding, no install or fallback.
