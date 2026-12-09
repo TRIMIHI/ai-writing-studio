@@ -25,7 +25,10 @@ jobs:
           if ($env:GITHUB_REPOSITORY -cne 'TRIMIHI/ai-writing-studio' -or
               $env:GITHUB_EVENT_NAME -cne 'workflow_dispatch' -or $env:GITHUB_REF -cne 'refs/heads/main' -or
               $env:GITHUB_RUN_NUMBER -cne '1' -or $env:GITHUB_RUN_ATTEMPT -cne '1' -or
-              $env:GITHUB_ACTOR -cne $env:GITHUB_TRIGGERING_ACTOR -or
+              $env:GITHUB_WORKFLOW_REF -cne 'TRIMIHI/ai-writing-studio/.github/workflows/core-rc1-q1-qualification.yml@refs/heads/main' -or
+              $env:GITHUB_WORKFLOW_SHA -cnotmatch '^[a-f0-9]{40}$' -or $env:GITHUB_WORKFLOW_SHA -cne $env:GITHUB_SHA -or
+              $env:GITHUB_ACTOR_ID -cnotmatch '^[1-9][0-9]*$' -or
+              [string]::IsNullOrWhiteSpace($env:GITHUB_ACTOR) -or $env:GITHUB_ACTOR -cne $env:GITHUB_TRIGGERING_ACTOR -or
               $env:RUNNER_ENVIRONMENT -cne 'github-hosted' -or $env:RUNNER_OS -cne 'Windows' -or
               $env:RUNNER_ARCH -cne 'X64' -or $env:Q1_VISIBILITY -cne 'public') { throw 'Q1_CONTEXT' }
       - name: Parse rc1-monitor
@@ -1392,6 +1395,7 @@ jobs:
           function Test-Q1LocalPath([string]$Path) {
               if ($Path -notmatch '^[A-Za-z]:\\' -or $Path.Substring(2).Contains(':')) { throw 'Q1_PATH' }
               $full = [IO.Path]::GetFullPath($Path)
+              if (-not [string]::Equals($full,$Path,[StringComparison]::OrdinalIgnoreCase)) { throw 'Q1_PATH' }
               $drive = [IO.DriveInfo]::new([IO.Path]::GetPathRoot($full))
               if ($drive.DriveType -ne [IO.DriveType]::Fixed) { throw 'Q1_PATH' }
               # Walk existing ancestors from root to leaf before probing a child.
@@ -1421,8 +1425,11 @@ jobs:
               $script:total += $file.Length
               $script:count++
               $stream = [IO.File]::OpenRead($full)
-              try { $sha = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($stream)).ToLowerInvariant() }
-              finally { $stream.Dispose() }
+              try {
+                  if ($stream.Length -ne $file.Length) { throw 'Q1_FILE_DRIFT' }
+                  $sha = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($stream)).ToLowerInvariant()
+                  if ($stream.Length -ne $file.Length -or $stream.Position -ne $file.Length) { throw 'Q1_FILE_DRIFT' }
+              } finally { $stream.Dispose() }
               Assert-Q1Time
               Emit-Q1 @{type='file';seq=$script:count;kind=$Kind;path=$full;bytes=$file.Length;sha256=$sha;fileVersion=[string]$file.VersionInfo.FileVersion}
           }
@@ -1439,19 +1446,19 @@ jobs:
           }
           if ($env:ImageVersion -cnotmatch '^[0-9.]+$') { throw 'Q1_IMAGE' }
           Emit-Q1 @{type='runner';image=$env:ImageVersion;os=$env:RUNNER_OS;arch=$env:RUNNER_ARCH;pwsh=$PSVersionTable.PSVersion.ToString();dotnet=[Environment]::Version.ToString();osVersion=[Environment]::OSVersion.Version.ToString()}
-          Observe-Q1File 'Pwsh' (Join-Path $PSHOME 'pwsh.exe')
+          Observe-Q1File 'Pwsh' ([IO.Path]::Combine($PSHOME,'pwsh.exe'))
           $pf86 = [Environment]::GetEnvironmentVariable('ProgramFiles(x86)')
           foreach ($base in @($env:ProgramFiles,$pf86)) {
               if ([string]::IsNullOrWhiteSpace($base)) { continue }
               Observe-Q1File 'Git' ([IO.Path]::Combine($base,'Git\cmd\git.exe'))
               Observe-Q1File 'Git' ([IO.Path]::Combine($base,'Git\bin\git.exe'))
           }
-          $rustHome = if ([string]::IsNullOrWhiteSpace($env:RUSTUP_HOME)) { Join-Path $env:USERPROFILE '.rustup' } else { $env:RUSTUP_HOME }
-          foreach ($dir in @(Get-Q1Dirs (Join-Path $rustHome 'toolchains'))) {
+          $rustHome = if ([string]::IsNullOrWhiteSpace($env:RUSTUP_HOME)) { [IO.Path]::Combine($env:USERPROFILE,'.rustup') } else { $env:RUSTUP_HOME }
+          foreach ($dir in @(Get-Q1Dirs ([IO.Path]::Combine($rustHome,'toolchains')))) {
               if ([IO.Path]::GetFileName($dir) -cnotmatch '^(stable|1\.100\.1)-x86_64-pc-windows-msvc$') { continue }
-              Observe-Q1File 'Cargo' (Join-Path $dir 'bin\cargo.exe')
-              Observe-Q1File 'Rustc' (Join-Path $dir 'bin\rustc.exe')
-              $lib = Join-Path $dir 'lib\rustlib\x86_64-pc-windows-msvc\lib'
+              Observe-Q1File 'Cargo' ([IO.Path]::Combine($dir,'bin\cargo.exe'))
+              Observe-Q1File 'Rustc' ([IO.Path]::Combine($dir,'bin\rustc.exe'))
+              $lib = [IO.Path]::Combine($dir,'lib\rustlib\x86_64-pc-windows-msvc\lib')
               if (Test-Q1LocalPath $lib) {
                   if (-not (Test-Path -LiteralPath $lib -PathType Container -ErrorAction Stop)) { throw 'Q1_PATH' }
                   $std = @(Get-ChildItem -LiteralPath $lib -File -Filter 'libstd-*.rlib' -ErrorAction Stop | Select-Object -First 3)
@@ -1463,19 +1470,20 @@ jobs:
           foreach ($base in @($env:ProgramFiles,$pf86)) {
               if ([string]::IsNullOrWhiteSpace($base)) { continue }
               foreach ($year in @('2022','2026','18')) {
-                  foreach ($edition in @(Get-Q1Dirs (Join-Path $base ('Microsoft Visual Studio\'+$year)))) {
-                      foreach ($vc in @(Get-Q1Dirs (Join-Path $edition 'VC\Tools\MSVC'))) {
-                          Observe-Q1File 'Linker' (Join-Path $vc 'bin\Hostx64\x64\link.exe')
-                          Observe-Q1File 'LibcmtLib' (Join-Path $vc 'lib\x64\libcmt.lib')
+                  foreach ($edition in @(Get-Q1Dirs ([IO.Path]::Combine($base,('Microsoft Visual Studio\'+$year))))) {
+                      foreach ($vc in @(Get-Q1Dirs ([IO.Path]::Combine($edition,'VC\Tools\MSVC')))) {
+                          Observe-Q1File 'Linker' ([IO.Path]::Combine($vc,'bin\Hostx64\x64\link.exe'))
+                          Observe-Q1File 'LibcmtLib' ([IO.Path]::Combine($vc,'lib\x64\libcmt.lib'))
                       }
                   }
               }
           }
-          $kits = Join-Path $pf86 'Windows Kits\10'
-          foreach ($sdk in @(Get-Q1Dirs (Join-Path $kits 'Lib'))) {
-              Observe-Q1File 'Kernel32Lib' (Join-Path $sdk 'um\x64\kernel32.lib')
-              Observe-Q1File 'UcrtLib' (Join-Path $sdk 'ucrt\x64\ucrt.lib')
-              Observe-Q1File 'WindowsHeader' (Join-Path $kits ('Include\'+[IO.Path]::GetFileName($sdk)+'\um\Windows.h'))
+          if ([string]::IsNullOrWhiteSpace($pf86)) { throw 'Q1_PATH' }
+          $kits = [IO.Path]::Combine($pf86,'Windows Kits\10')
+          foreach ($sdk in @(Get-Q1Dirs ([IO.Path]::Combine($kits,'Lib')))) {
+              Observe-Q1File 'Kernel32Lib' ([IO.Path]::Combine($sdk,'um\x64\kernel32.lib'))
+              Observe-Q1File 'UcrtLib' ([IO.Path]::Combine($sdk,'ucrt\x64\ucrt.lib'))
+              Observe-Q1File 'WindowsHeader' ([IO.Path]::Combine($kits,('Include\'+[IO.Path]::GetFileName($sdk)+'\um\Windows.h')))
           }
           Assert-Q1Time
           Write-Output ('RC1Q1 INVENTORY_END '+$script:count+' '+$script:total)
