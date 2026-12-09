@@ -1,0 +1,20 @@
+# Dependency Audit Plan v0.1
+2026-12-09 | Planning only; no package downloaded, installed, built or audited at exact-version level. All candidates unselected.
+## Boundary
+All application UI/core/engines/SDK/tests Rust; no WebView. Prefer pure Rust transitive dependencies. OS APIs/drivers/build tooling separately inventory; native libraries, generated foreign application code, external AI runtimes and executable repo integrations require explicit boundary review and owner approval for exceptions. No arbitrary DLL or repository execution.
+## Candidate register (versions deliberately unpinned until authorized metadata review)
+F01 egui/eframe, Iced fallback; F02 native text/Markdown, pulldown-cmark; F03 std/chapter-scoped loading; F04 redb; F05 reqwest/Tokio/rustls/Candle; F06 bounded Tokio channels; F07 std keyword/exact vector, Tantivy only measured need; F08 Burn/Candle; F09 actual CPU/GPU backends; F10 std, pulldown-cmark, docx-rs, rbook/epub-builder, lopdf/pdf-extract, Typst/printpdf; F11 image/ocrs/rten; F12 Wasmtime/WASI; F13 RustCrypto AEAD, Argon2id, DPAPI, SHA256, signature libraries, cargo-deny/RustSec; F14 portable EXE, cargo-wix/WiX candidate. No exact version or license compatibility asserted.
+## Audit sequence
+A01 necessity: map dependency to requirement, std/native first, remove duplicate features.
+A02 provenance: canonical registry/repo, exact version/commit, publisher, checksum, source archive, release history, maintenance and advisories; no floating git refs or unknown forks.
+A03 static inspection before any build: manifests, target-specific dependencies, optional/default features, build.rs, proc macros, generated sources, FFI, bundled binaries, downloads, unsafe code and external commands. Inspect recursive graph including build/dev dependencies and platform variants; record native/runtime boundaries. Metadata tools may resolve/download; only after acquisition approval, no compilation. Treat proc macros/build scripts as executable code.
+A04 license: SPDX expressions, actual license files, notices, exceptions, linking/distribution obligations, assets/models/datasets and tooling separately. Proposed GPL-3.0 main/MIT SDK/Apache-2.0 tools not finalized; verify exact GPL variant and compatibility, obtain owner decision before distribution. Unknown/incompatible license blocks use.
+A05 security: RustSec and upstream advisories, source review of trust boundaries, unsafe/FFI, maintainer risk, network and filesystem behavior. No unresolved high/critical security issues; lower risks documented. Scanner absence of findings not proof of safety.
+A06 reproducibility: pin toolchain/target/features, Cargo.lock and checksums, approved registry/cache, offline locked build after review; inspect final binary imports and runtime dependencies. Future commands may include cargo metadata --locked --offline, cargo tree --locked --offline -e features, cargo deny check and cargo audit with dated advisory snapshot; not run now. Generate SBOM (CycloneDX or SPDX) only with approved tooling.
+A07 decision: ACCEPT scoped to version/target/features after evidence, REJECT, BLOCKED, or REVIEW REQUIRED. Record ADR, owner approval for exceptions. Reaudit on dependency/model/runtime/feature/target changes and before release.
+## Register fields
+Name, requirement/F-ID, version/source/hash, direct/transitive/build/dev, target/features, license expression/evidence, native/FFI/build script/proc macro, runtime/network permissions, advisories/date, maintenance, alternatives, decision, reviewer, exception approval, SBOM reference.
+## Model and extension special cases
+Model weights/tokenizer/config/license/hash and training/redistribution rights independently; do not execute remote custom code. External local API must prove local-only trust boundary or be unavailable. Extensions require source/version/license/signature, capability manifest, sandbox and revocation; repository URL alone is not permission. Updates signed and staged, rollback compatibility verified.
+## Gate
+No unreviewed build input executes. No dependency chosen by popularity alone. No license finalized or audit passed in this turn.
