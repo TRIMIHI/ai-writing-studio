@@ -1,11 +1,12 @@
 # Roadmap
-Approved v0.2 direction; see [specification](docs/SPECIFICATION.md).
-0. Specification, feasibility, detailed design, plan and approval.
-1. Foundation: native UI, project storage, editor, AI gateway.
+Approved v0.2 product direction; see docs/SPECIFICATION.md.
+Core First sequencing approved 2026-12-09. R02A/R02B/F01 remain blocked; no renderer change.
+0. Specification, feasibility, design and approval.
+1. Foundation: C01 in-memory project/chapter model; C02 Unicode text; C03 edit/undo; C04 search/order; C05 rights; C06 revisions/proposals; C07 core verification; C08 native integration after gates. Storage and AI gateway retain independent audit gates.
 2. First usable studio: reading, retrieval, writing assistance, basic Story Bible.
-3. Story intelligence: advanced memory, style, continuity and versions.
-4. Learning and training: datasets, compatible fine-tuning and evaluation.
+3. Story intelligence.
+4. Learning and training.
 5. QA and publishing.
 6. Extension ecosystem.
 7. Production readiness.
-Security, privacy, tests and documentation throughout. No dates or release guarantees yet. Current phase 0; no application code.
+Current: C01 development branch, tests NOT RUN. No merge or execution authorized. ZERO-COST, Rust-only, Windows-first, local-first.
