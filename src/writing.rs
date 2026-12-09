@@ -1,6 +1,7 @@
 use std::collections::VecDeque;
 use crate::scope::Scope;
 
+pub const SEARCH_HITS: usize = 10_000;
 pub const HISTORY_ENTRIES: usize = 64;
 pub const HISTORY_BYTES: usize = 8 * 1024 * 1024;
 
@@ -104,14 +105,14 @@ impl Project {
         self.chapters.iter().find(|c| c.id == id)
     }
     /// Exact, case-sensitive, non-overlapping matches in chapter order.
-    /// Bounded result allocation; caller chooses limit and may request one extra hit.
+    /// Result allocation capped at SEARCH_HITS; callers needing pagination must use a future API.
     pub fn search(&self, query: &str, limit: usize) -> Result<Vec<SearchHit>, Error> {
         if query.is_empty() { return Err(Error::EmptyQuery); }
         Ok(self.chapters.iter().flat_map(|c| {
             c.text.match_indices(query).map(move |(start, matched)| SearchHit {
                 chapter: c.id, revision: c.revision, range: start..start + matched.len(),
             })
-        }).take(limit).collect())
+        }).take(limit.min(SEARCH_HITS)).collect())
     }
     pub fn replace_hit(&mut self, hit: &SearchHit, query: &str, replacement: &str) -> Result<u64, Error> {
         if query.is_empty() { return Err(Error::EmptyQuery); }
@@ -463,5 +464,29 @@ mod tests {
         p.replace_text(a, 0, "aa".into()).unwrap();
         assert_eq!(p.preview_replace_all(a, 1, "a", &"x".repeat(HISTORY_BYTES)), Err(Error::PreviewTooLarge));
         assert_eq!(p.chapter(a).unwrap().text(), "aa");
+    }
+
+    #[test]
+    fn search_hard_cap_and_zero_limit() {
+        let mut p = project();
+        let a = p.add_chapter("A".into()).unwrap();
+        p.replace_text(a, 0, "ế".repeat(SEARCH_HITS + 1)).unwrap();
+        assert_eq!(p.search("ế", usize::MAX).unwrap().len(), SEARCH_HITS);
+        assert!(p.search("ế", 0).unwrap().is_empty());
+        assert_eq!(p.search("ế", 1).unwrap()[0].range, 0..3);
+        assert_eq!(p.chapter(a).unwrap().revision(), 1);
+    }
+    #[test]
+    fn failed_range_preserves_redo_and_revision() {
+        let mut p = project();
+        let a = p.add_chapter("A".into()).unwrap();
+        p.replace_text(a, 0, "ế".into()).unwrap();
+        p.replace_text(a, 1, "漢".into()).unwrap();
+        p.undo(a, 2).unwrap();
+        assert_eq!(p.edit_range(a, 3, 1..3, "x"), Err(Error::InvalidRange));
+        assert_eq!(p.chapter(a).unwrap().text(), "ế");
+        assert_eq!(p.chapter(a).unwrap().revision(), 3);
+        assert_eq!(p.redo(a, 3), Ok(4));
+        assert_eq!(p.chapter(a).unwrap().text(), "漢");
     }
 }
