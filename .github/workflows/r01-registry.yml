@@ -1,0 +1,71 @@
+name: R01 Registry Verification
+on:
+  workflow_dispatch:
+permissions: {}
+jobs:
+  registry:
+    if: github.repository == 'TRIMIHI/ai-writing-studio' && github.ref == 'refs/heads/main' && github.event.repository.private == false && github.run_attempt == 1 && github.run_number == 1
+    runs-on: windows-2025
+    timeout-minutes: 20
+    steps:
+      - name: Read registry and inspect verified archives without executing code
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $false
+          $dir = Join-Path $env:RUNNER_TEMP 'r01-registry'
+          New-Item -ItemType Directory -Path $dir -ErrorAction Stop | Out-Null
+          Set-Location $dir
+          function Download([string]$url, [string]$file) {
+            curl.exe --disable --fail --silent --show-error --proto '=https' --max-time 90 --max-filesize 8388608 --output $file $url
+            if ($LASTEXITCODE -ne 0) { throw 'Registry download failed' }
+            if ((Get-Item -LiteralPath $file).Length -gt 8388608) { throw 'Download too large' }
+          }
+          function Evidence([string]$name, [string]$value) {
+            $bytes = [Text.Encoding]::UTF8.GetBytes($value)
+            if ($bytes.Length -gt 262144) { throw 'Evidence too large' }
+            $hash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($bytes))
+            $b64 = [Convert]::ToBase64String($bytes)
+            Write-Output "EVIDENCE $name SHA256=$hash BYTES=$($bytes.Length)"
+            for ($i=0; $i -lt $b64.Length; $i+=3000) {
+              Write-Output "DATA $name $i $($b64.Substring($i,[Math]::Min(3000,$b64.Length-$i)))"
+            }
+          }
+          $rust = rustc -V
+          if ($LASTEXITCODE -ne 0 -or $rust -notmatch '^rustc (\d+\.\d+\.\d+) ') { throw 'Compiler inventory failed' }
+          $compiler = [version]$Matches[1]
+          Write-Output "Compiler: $compiler"
+          $selected = @{}
+          foreach ($name in @('eframe','egui')) {
+            $prefix = $name.Substring(0,2) + '/' + $name.Substring(2,2)
+            Download "https://index.crates.io/$prefix/$name" "$name.index"
+            $rows = @(Get-Content -LiteralPath "$name.index" | ForEach-Object { ConvertFrom-Json -InputObject $_ })
+            if ($name -eq 'eframe') {
+              $row = $rows | Where-Object { $_.name -ceq $name -and -not $_.yanked -and $_.vers -match '^\d+\.\d+\.\d+$' -and $_.rust_version -match '^\d+\.\d+(\.\d+)?$' -and [version]$_.rust_version -le $compiler -and $_.v -in @(1,2,$null) } | Sort-Object { [version]$_.vers } -Descending | Select-Object -First 1
+            } else {
+              $row = $rows | Where-Object { $_.name -ceq $name -and -not $_.yanked -and $_.vers -ceq $selected['eframe'].vers -and $_.rust_version -match '^\d+\.\d+(\.\d+)?$' -and [version]$_.rust_version -le $compiler -and $_.v -in @(1,2,$null) } | Select-Object -First 1
+            }
+            if (-not $row -or $row.cksum -notmatch '^[a-f0-9]{64}$') { throw "No eligible candidate for $name" }
+            $selected[$name] = $row
+            $ver = $row.vers
+            $archive = "$name-$ver.crate"
+            Download "https://static.crates.io/crates/$name/$archive" $archive
+            $actual = (Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash
+            if ($actual -ine $row.cksum) { throw 'Archive checksum mismatch' }
+            Write-Output "VERIFIED $name $ver SHA256=$actual"
+            Evidence "$name-index" ($row | ConvertTo-Json -Depth 30 -Compress)
+            $members = @(tar.exe -tf $archive)
+            if ($LASTEXITCODE -ne 0 -or $members.Count -gt 10000) { throw 'Archive listing failed' }
+            $root = "$name-$ver/"
+            foreach ($leaf in @('Cargo.toml','Cargo.toml.orig','LICENSE-MIT','LICENSE-APACHE')) {
+              $member = $root + $leaf
+              if ($members -ccontains $member) {
+                if (@($members | Where-Object { $_ -ceq $member }).Count -ne 1) { throw 'Duplicate member' }
+                $lines = @(tar.exe -xOf $archive $member)
+                if ($LASTEXITCODE -ne 0) { throw 'Archive read failed' }
+                Evidence "$name-$leaf" ($lines -join "`n")
+              } elseif ($leaf -eq 'Cargo.toml') { throw 'Missing manifest' }
+              else { Write-Output "MISSING $name $leaf" }
+            }
+          }
+          Write-Output 'R01_COLLECTION_COMPLETE_REVIEW_REQUIRED'
