@@ -66,6 +66,349 @@ jobs:
           # quotas, effective config/source checks and ZERO-COST confirmation.
           throw 'R02 acquisition interlock: NOT AUTHORIZED'
           & $cargo generate-lockfile
+          # Restricted parser for Cargo-generated canonical v4 lock only.
+          # Reject unfamiliar syntax/fields rather than accepting arbitrary TOML.
+          $lockText = Get-Content -Raw Cargo.lock
+          $blocks = [regex]::Split($lockText, '(?m)^\[\[package\]\]\s*\r? --target x86_64-pc-windows-msvc
+          $env:CARGO_NET_OFFLINE = 'true'
+          & $cargo metadata --format-version 1 --locked --offline --filter-platform x86_64-pc-windows-msvc | Set-Content -Encoding utf8 metadata.json
+          & $cargo tree --locked --offline --target x86_64-pc-windows-msvc -e normal,build,dev | Set-Content -Encoding utf8 tree.txt
+          & $cargo tree --locked --offline --target x86_64-pc-windows-msvc -e features | Set-Content -Encoding utf8 features.txt
+          & $cargo tree --locked --offline --target x86_64-pc-windows-msvc -d | Set-Content -Encoding utf8 duplicates.txt
+          $meta = Get-Content -Raw metadata.json | ConvertFrom-Json
+          $registry = 'registry+https://github.com/rust-lang/crates.io-index'
+          $inventory = foreach ($p in $meta.packages) {
+            if ($null -eq $p.source) {
+              if ($p.name -cne 'r02-resolution' -or $p.manifest_path -ne (Join-Path $root 'Cargo.toml')) { throw 'Unexpected local package' }
+              continue
+            }
+            if ($p.source -cne $registry) { throw 'Unexpected source' }
+            $archives = @(Get-ChildItem -LiteralPath (Join-Path $env:CARGO_HOME 'registry/cache') -Recurse -File -Filter "$($p.name)-$($p.version).crate")
+            if ($archives.Count -ne 1) { throw 'Missing or ambiguous archive' }
+            $hash = (Get-FileHash -LiteralPath $archives[0].FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+            $key = "$($p.name)@$($p.version)"
+            if ($locked[$key] -cne $hash) { throw "Archive checksum mismatch: $key" }
+            [ordered]@{lock_sha256=$locked[$key]; id=$p.id; name=$p.name; version=$p.version; source=$p.source; archive_sha256=$hash; license=$p.license; license_file=$p.license_file; links=$p.links; rust_version=$p.rust_version; targets=$p.targets; review='PENDING'}
+          }
+          @($inventory) | ConvertTo-Json -Depth 30 | Set-Content -Encoding utf8 inventory.json
+          if ((Get-FileHash Cargo.lock -Algorithm SHA256).Hash -cne $lockHash) { throw 'Lock changed' }
+          # Export exact bytes, never interpret upstream text as workflow commands.
+          $total = 0
+          foreach ($name in @('Cargo.toml','Cargo.lock','metadata.json','tree.txt','features.txt','duplicates.txt','inventory.json')) {
+            $size = (Get-Item -LiteralPath (Join-Path $root $name)).Length
+            if ($size -gt (4194304 - $total)) { throw 'Evidence budget exceeded before read' }
+            $bytes = [IO.File]::ReadAllBytes((Join-Path $root $name))
+            $total += $bytes.Length
+            if ($total -gt 4194304) { throw 'Evidence budget exceeded' }
+            $hash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($bytes))
+            $b64 = [Convert]::ToBase64String($bytes)
+            Write-Output "EVIDENCE $name SHA256=$hash BYTES=$($bytes.Length)"
+            for ($i=0; $i -lt $b64.Length; $i+=3000) {
+              Write-Output "DATA $name $i $($b64.Substring($i,[Math]::Min(3000,$b64.Length-$i)))"
+            }
+          }
+          # Deliberate stop: advisory matching and
+          # acquisition enforcement still require review. No PASS marker.
+          throw 'R02 review interlock: incomplete audit'
+)
+          if ($blocks.Count -lt 2 -or $blocks[0] -notmatch '(?m)^version = 4\s* --target x86_64-pc-windows-msvc
+          $env:CARGO_NET_OFFLINE = 'true'
+          & $cargo metadata --format-version 1 --locked --offline --filter-platform x86_64-pc-windows-msvc | Set-Content -Encoding utf8 metadata.json
+          & $cargo tree --locked --offline --target x86_64-pc-windows-msvc -e normal,build,dev | Set-Content -Encoding utf8 tree.txt
+          & $cargo tree --locked --offline --target x86_64-pc-windows-msvc -e features | Set-Content -Encoding utf8 features.txt
+          & $cargo tree --locked --offline --target x86_64-pc-windows-msvc -d | Set-Content -Encoding utf8 duplicates.txt
+          $meta = Get-Content -Raw metadata.json | ConvertFrom-Json
+          $registry = 'registry+https://github.com/rust-lang/crates.io-index'
+          $inventory = foreach ($p in $meta.packages) {
+            if ($null -eq $p.source) {
+              if ($p.name -cne 'r02-resolution' -or $p.manifest_path -ne (Join-Path $root 'Cargo.toml')) { throw 'Unexpected local package' }
+              continue
+            }
+            if ($p.source -cne $registry) { throw 'Unexpected source' }
+            $archives = @(Get-ChildItem -LiteralPath (Join-Path $env:CARGO_HOME 'registry/cache') -Recurse -File -Filter "$($p.name)-$($p.version).crate")
+            if ($archives.Count -ne 1) { throw 'Missing or ambiguous archive' }
+            $hash = (Get-FileHash -LiteralPath $archives[0].FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+            [ordered]@{id=$p.id; name=$p.name; version=$p.version; source=$p.source; archive_sha256=$hash; license=$p.license; license_file=$p.license_file; links=$p.links; rust_version=$p.rust_version; targets=$p.targets; review='PENDING'}
+          }
+          @($inventory) | ConvertTo-Json -Depth 30 | Set-Content -Encoding utf8 inventory.json
+          # Export exact bytes, never interpret upstream text as workflow commands.
+          $total = 0
+          foreach ($name in @('Cargo.toml','Cargo.lock','metadata.json','tree.txt','features.txt','duplicates.txt','inventory.json')) {
+            $bytes = [IO.File]::ReadAllBytes((Join-Path $root $name))
+            $total += $bytes.Length
+            if ($total -gt 4194304) { throw 'Evidence budget exceeded' }
+            $hash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($bytes))
+            $b64 = [Convert]::ToBase64String($bytes)
+            Write-Output "EVIDENCE $name SHA256=$hash BYTES=$($bytes.Length)"
+            for ($i=0; $i -lt $b64.Length; $i+=3000) {
+              Write-Output "DATA $name $i $($b64.Substring($i,[Math]::Min(3000,$b64.Length-$i)))"
+            }
+          }
+          # Deliberate stop: lock checksum comparison, advisory matching and
+          # acquisition enforcement still require review. No PASS marker.
+          throw 'R02 review interlock: incomplete audit'
+) { throw 'Unexpected lock format' }
+          $registry = 'registry+https://github.com/rust-lang/crates.io-index'
+          $locked = @{}
+          $rootCount = 0
+          foreach ($block in $blocks[1..($blocks.Count-1)]) {
+            $fields = @{}
+            $inDeps = $false
+            foreach ($line in ($block -split '\r?\n')) {
+              if ($line -match '^\s* --target x86_64-pc-windows-msvc
+          $env:CARGO_NET_OFFLINE = 'true'
+          & $cargo metadata --format-version 1 --locked --offline --filter-platform x86_64-pc-windows-msvc | Set-Content -Encoding utf8 metadata.json
+          & $cargo tree --locked --offline --target x86_64-pc-windows-msvc -e normal,build,dev | Set-Content -Encoding utf8 tree.txt
+          & $cargo tree --locked --offline --target x86_64-pc-windows-msvc -e features | Set-Content -Encoding utf8 features.txt
+          & $cargo tree --locked --offline --target x86_64-pc-windows-msvc -d | Set-Content -Encoding utf8 duplicates.txt
+          $meta = Get-Content -Raw metadata.json | ConvertFrom-Json
+          $registry = 'registry+https://github.com/rust-lang/crates.io-index'
+          $inventory = foreach ($p in $meta.packages) {
+            if ($null -eq $p.source) {
+              if ($p.name -cne 'r02-resolution' -or $p.manifest_path -ne (Join-Path $root 'Cargo.toml')) { throw 'Unexpected local package' }
+              continue
+            }
+            if ($p.source -cne $registry) { throw 'Unexpected source' }
+            $archives = @(Get-ChildItem -LiteralPath (Join-Path $env:CARGO_HOME 'registry/cache') -Recurse -File -Filter "$($p.name)-$($p.version).crate")
+            if ($archives.Count -ne 1) { throw 'Missing or ambiguous archive' }
+            $hash = (Get-FileHash -LiteralPath $archives[0].FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+            [ordered]@{id=$p.id; name=$p.name; version=$p.version; source=$p.source; archive_sha256=$hash; license=$p.license; license_file=$p.license_file; links=$p.links; rust_version=$p.rust_version; targets=$p.targets; review='PENDING'}
+          }
+          @($inventory) | ConvertTo-Json -Depth 30 | Set-Content -Encoding utf8 inventory.json
+          # Export exact bytes, never interpret upstream text as workflow commands.
+          $total = 0
+          foreach ($name in @('Cargo.toml','Cargo.lock','metadata.json','tree.txt','features.txt','duplicates.txt','inventory.json')) {
+            $bytes = [IO.File]::ReadAllBytes((Join-Path $root $name))
+            $total += $bytes.Length
+            if ($total -gt 4194304) { throw 'Evidence budget exceeded' }
+            $hash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($bytes))
+            $b64 = [Convert]::ToBase64String($bytes)
+            Write-Output "EVIDENCE $name SHA256=$hash BYTES=$($bytes.Length)"
+            for ($i=0; $i -lt $b64.Length; $i+=3000) {
+              Write-Output "DATA $name $i $($b64.Substring($i,[Math]::Min(3000,$b64.Length-$i)))"
+            }
+          }
+          # Deliberate stop: lock checksum comparison, advisory matching and
+          # acquisition enforcement still require review. No PASS marker.
+          throw 'R02 review interlock: incomplete audit'
+) { continue }
+              if ($inDeps) {
+                if ($line -ceq ']') { $inDeps = $false; continue }
+                if ($line -notmatch '^ "[A-Za-z0-9_.+ ():/#-]+", --target x86_64-pc-windows-msvc
+          $env:CARGO_NET_OFFLINE = 'true'
+          & $cargo metadata --format-version 1 --locked --offline --filter-platform x86_64-pc-windows-msvc | Set-Content -Encoding utf8 metadata.json
+          & $cargo tree --locked --offline --target x86_64-pc-windows-msvc -e normal,build,dev | Set-Content -Encoding utf8 tree.txt
+          & $cargo tree --locked --offline --target x86_64-pc-windows-msvc -e features | Set-Content -Encoding utf8 features.txt
+          & $cargo tree --locked --offline --target x86_64-pc-windows-msvc -d | Set-Content -Encoding utf8 duplicates.txt
+          $meta = Get-Content -Raw metadata.json | ConvertFrom-Json
+          $registry = 'registry+https://github.com/rust-lang/crates.io-index'
+          $inventory = foreach ($p in $meta.packages) {
+            if ($null -eq $p.source) {
+              if ($p.name -cne 'r02-resolution' -or $p.manifest_path -ne (Join-Path $root 'Cargo.toml')) { throw 'Unexpected local package' }
+              continue
+            }
+            if ($p.source -cne $registry) { throw 'Unexpected source' }
+            $archives = @(Get-ChildItem -LiteralPath (Join-Path $env:CARGO_HOME 'registry/cache') -Recurse -File -Filter "$($p.name)-$($p.version).crate")
+            if ($archives.Count -ne 1) { throw 'Missing or ambiguous archive' }
+            $hash = (Get-FileHash -LiteralPath $archives[0].FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+            [ordered]@{id=$p.id; name=$p.name; version=$p.version; source=$p.source; archive_sha256=$hash; license=$p.license; license_file=$p.license_file; links=$p.links; rust_version=$p.rust_version; targets=$p.targets; review='PENDING'}
+          }
+          @($inventory) | ConvertTo-Json -Depth 30 | Set-Content -Encoding utf8 inventory.json
+          # Export exact bytes, never interpret upstream text as workflow commands.
+          $total = 0
+          foreach ($name in @('Cargo.toml','Cargo.lock','metadata.json','tree.txt','features.txt','duplicates.txt','inventory.json')) {
+            $bytes = [IO.File]::ReadAllBytes((Join-Path $root $name))
+            $total += $bytes.Length
+            if ($total -gt 4194304) { throw 'Evidence budget exceeded' }
+            $hash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($bytes))
+            $b64 = [Convert]::ToBase64String($bytes)
+            Write-Output "EVIDENCE $name SHA256=$hash BYTES=$($bytes.Length)"
+            for ($i=0; $i -lt $b64.Length; $i+=3000) {
+              Write-Output "DATA $name $i $($b64.Substring($i,[Math]::Min(3000,$b64.Length-$i)))"
+            }
+          }
+          # Deliberate stop: lock checksum comparison, advisory matching and
+          # acquisition enforcement still require review. No PASS marker.
+          throw 'R02 review interlock: incomplete audit'
+) { throw 'Unexpected dependency syntax' }
+                continue
+              }
+              if ($line -ceq 'dependencies = [') { $inDeps = $true; continue }
+              if ($line -cnotmatch '^(name|version|source|checksum) = "([^"]+)" --target x86_64-pc-windows-msvc
+          $env:CARGO_NET_OFFLINE = 'true'
+          & $cargo metadata --format-version 1 --locked --offline --filter-platform x86_64-pc-windows-msvc | Set-Content -Encoding utf8 metadata.json
+          & $cargo tree --locked --offline --target x86_64-pc-windows-msvc -e normal,build,dev | Set-Content -Encoding utf8 tree.txt
+          & $cargo tree --locked --offline --target x86_64-pc-windows-msvc -e features | Set-Content -Encoding utf8 features.txt
+          & $cargo tree --locked --offline --target x86_64-pc-windows-msvc -d | Set-Content -Encoding utf8 duplicates.txt
+          $meta = Get-Content -Raw metadata.json | ConvertFrom-Json
+          $registry = 'registry+https://github.com/rust-lang/crates.io-index'
+          $inventory = foreach ($p in $meta.packages) {
+            if ($null -eq $p.source) {
+              if ($p.name -cne 'r02-resolution' -or $p.manifest_path -ne (Join-Path $root 'Cargo.toml')) { throw 'Unexpected local package' }
+              continue
+            }
+            if ($p.source -cne $registry) { throw 'Unexpected source' }
+            $archives = @(Get-ChildItem -LiteralPath (Join-Path $env:CARGO_HOME 'registry/cache') -Recurse -File -Filter "$($p.name)-$($p.version).crate")
+            if ($archives.Count -ne 1) { throw 'Missing or ambiguous archive' }
+            $hash = (Get-FileHash -LiteralPath $archives[0].FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+            [ordered]@{id=$p.id; name=$p.name; version=$p.version; source=$p.source; archive_sha256=$hash; license=$p.license; license_file=$p.license_file; links=$p.links; rust_version=$p.rust_version; targets=$p.targets; review='PENDING'}
+          }
+          @($inventory) | ConvertTo-Json -Depth 30 | Set-Content -Encoding utf8 inventory.json
+          # Export exact bytes, never interpret upstream text as workflow commands.
+          $total = 0
+          foreach ($name in @('Cargo.toml','Cargo.lock','metadata.json','tree.txt','features.txt','duplicates.txt','inventory.json')) {
+            $bytes = [IO.File]::ReadAllBytes((Join-Path $root $name))
+            $total += $bytes.Length
+            if ($total -gt 4194304) { throw 'Evidence budget exceeded' }
+            $hash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($bytes))
+            $b64 = [Convert]::ToBase64String($bytes)
+            Write-Output "EVIDENCE $name SHA256=$hash BYTES=$($bytes.Length)"
+            for ($i=0; $i -lt $b64.Length; $i+=3000) {
+              Write-Output "DATA $name $i $($b64.Substring($i,[Math]::Min(3000,$b64.Length-$i)))"
+            }
+          }
+          # Deliberate stop: lock checksum comparison, advisory matching and
+          # acquisition enforcement still require review. No PASS marker.
+          throw 'R02 review interlock: incomplete audit'
+) { throw 'Unexpected lock field' }
+              if ($fields.ContainsKey($Matches[1])) { throw 'Duplicate lock field' }
+              $fields[$Matches[1]] = $Matches[2]
+            }
+            if ($inDeps -or $fields.name -cnotmatch '^[A-Za-z0-9_-]+ --target x86_64-pc-windows-msvc
+          $env:CARGO_NET_OFFLINE = 'true'
+          & $cargo metadata --format-version 1 --locked --offline --filter-platform x86_64-pc-windows-msvc | Set-Content -Encoding utf8 metadata.json
+          & $cargo tree --locked --offline --target x86_64-pc-windows-msvc -e normal,build,dev | Set-Content -Encoding utf8 tree.txt
+          & $cargo tree --locked --offline --target x86_64-pc-windows-msvc -e features | Set-Content -Encoding utf8 features.txt
+          & $cargo tree --locked --offline --target x86_64-pc-windows-msvc -d | Set-Content -Encoding utf8 duplicates.txt
+          $meta = Get-Content -Raw metadata.json | ConvertFrom-Json
+          $registry = 'registry+https://github.com/rust-lang/crates.io-index'
+          $inventory = foreach ($p in $meta.packages) {
+            if ($null -eq $p.source) {
+              if ($p.name -cne 'r02-resolution' -or $p.manifest_path -ne (Join-Path $root 'Cargo.toml')) { throw 'Unexpected local package' }
+              continue
+            }
+            if ($p.source -cne $registry) { throw 'Unexpected source' }
+            $archives = @(Get-ChildItem -LiteralPath (Join-Path $env:CARGO_HOME 'registry/cache') -Recurse -File -Filter "$($p.name)-$($p.version).crate")
+            if ($archives.Count -ne 1) { throw 'Missing or ambiguous archive' }
+            $hash = (Get-FileHash -LiteralPath $archives[0].FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+            [ordered]@{id=$p.id; name=$p.name; version=$p.version; source=$p.source; archive_sha256=$hash; license=$p.license; license_file=$p.license_file; links=$p.links; rust_version=$p.rust_version; targets=$p.targets; review='PENDING'}
+          }
+          @($inventory) | ConvertTo-Json -Depth 30 | Set-Content -Encoding utf8 inventory.json
+          # Export exact bytes, never interpret upstream text as workflow commands.
+          $total = 0
+          foreach ($name in @('Cargo.toml','Cargo.lock','metadata.json','tree.txt','features.txt','duplicates.txt','inventory.json')) {
+            $bytes = [IO.File]::ReadAllBytes((Join-Path $root $name))
+            $total += $bytes.Length
+            if ($total -gt 4194304) { throw 'Evidence budget exceeded' }
+            $hash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($bytes))
+            $b64 = [Convert]::ToBase64String($bytes)
+            Write-Output "EVIDENCE $name SHA256=$hash BYTES=$($bytes.Length)"
+            for ($i=0; $i -lt $b64.Length; $i+=3000) {
+              Write-Output "DATA $name $i $($b64.Substring($i,[Math]::Min(3000,$b64.Length-$i)))"
+            }
+          }
+          # Deliberate stop: lock checksum comparison, advisory matching and
+          # acquisition enforcement still require review. No PASS marker.
+          throw 'R02 review interlock: incomplete audit'
+ -or $fields.version -cnotmatch '^[0-9]+\.[0-9]+\.[0-9]+([+-][A-Za-z0-9.+-]+)? --target x86_64-pc-windows-msvc
+          $env:CARGO_NET_OFFLINE = 'true'
+          & $cargo metadata --format-version 1 --locked --offline --filter-platform x86_64-pc-windows-msvc | Set-Content -Encoding utf8 metadata.json
+          & $cargo tree --locked --offline --target x86_64-pc-windows-msvc -e normal,build,dev | Set-Content -Encoding utf8 tree.txt
+          & $cargo tree --locked --offline --target x86_64-pc-windows-msvc -e features | Set-Content -Encoding utf8 features.txt
+          & $cargo tree --locked --offline --target x86_64-pc-windows-msvc -d | Set-Content -Encoding utf8 duplicates.txt
+          $meta = Get-Content -Raw metadata.json | ConvertFrom-Json
+          $registry = 'registry+https://github.com/rust-lang/crates.io-index'
+          $inventory = foreach ($p in $meta.packages) {
+            if ($null -eq $p.source) {
+              if ($p.name -cne 'r02-resolution' -or $p.manifest_path -ne (Join-Path $root 'Cargo.toml')) { throw 'Unexpected local package' }
+              continue
+            }
+            if ($p.source -cne $registry) { throw 'Unexpected source' }
+            $archives = @(Get-ChildItem -LiteralPath (Join-Path $env:CARGO_HOME 'registry/cache') -Recurse -File -Filter "$($p.name)-$($p.version).crate")
+            if ($archives.Count -ne 1) { throw 'Missing or ambiguous archive' }
+            $hash = (Get-FileHash -LiteralPath $archives[0].FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+            [ordered]@{id=$p.id; name=$p.name; version=$p.version; source=$p.source; archive_sha256=$hash; license=$p.license; license_file=$p.license_file; links=$p.links; rust_version=$p.rust_version; targets=$p.targets; review='PENDING'}
+          }
+          @($inventory) | ConvertTo-Json -Depth 30 | Set-Content -Encoding utf8 inventory.json
+          # Export exact bytes, never interpret upstream text as workflow commands.
+          $total = 0
+          foreach ($name in @('Cargo.toml','Cargo.lock','metadata.json','tree.txt','features.txt','duplicates.txt','inventory.json')) {
+            $bytes = [IO.File]::ReadAllBytes((Join-Path $root $name))
+            $total += $bytes.Length
+            if ($total -gt 4194304) { throw 'Evidence budget exceeded' }
+            $hash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($bytes))
+            $b64 = [Convert]::ToBase64String($bytes)
+            Write-Output "EVIDENCE $name SHA256=$hash BYTES=$($bytes.Length)"
+            for ($i=0; $i -lt $b64.Length; $i+=3000) {
+              Write-Output "DATA $name $i $($b64.Substring($i,[Math]::Min(3000,$b64.Length-$i)))"
+            }
+          }
+          # Deliberate stop: lock checksum comparison, advisory matching and
+          # acquisition enforcement still require review. No PASS marker.
+          throw 'R02 review interlock: incomplete audit'
+) { throw 'Invalid lock identity' }
+            if (!$fields.ContainsKey('source')) {
+              if ($fields.name -cne 'r02-resolution' -or $fields.version -cne '0.0.0' -or $fields.ContainsKey('checksum')) { throw 'Unexpected local package' }
+              $rootCount++; continue
+            }
+            if ($fields.source -cne $registry -or $fields.checksum -cnotmatch '^[0-9a-f]{64} --target x86_64-pc-windows-msvc
+          $env:CARGO_NET_OFFLINE = 'true'
+          & $cargo metadata --format-version 1 --locked --offline --filter-platform x86_64-pc-windows-msvc | Set-Content -Encoding utf8 metadata.json
+          & $cargo tree --locked --offline --target x86_64-pc-windows-msvc -e normal,build,dev | Set-Content -Encoding utf8 tree.txt
+          & $cargo tree --locked --offline --target x86_64-pc-windows-msvc -e features | Set-Content -Encoding utf8 features.txt
+          & $cargo tree --locked --offline --target x86_64-pc-windows-msvc -d | Set-Content -Encoding utf8 duplicates.txt
+          $meta = Get-Content -Raw metadata.json | ConvertFrom-Json
+          $registry = 'registry+https://github.com/rust-lang/crates.io-index'
+          $inventory = foreach ($p in $meta.packages) {
+            if ($null -eq $p.source) {
+              if ($p.name -cne 'r02-resolution' -or $p.manifest_path -ne (Join-Path $root 'Cargo.toml')) { throw 'Unexpected local package' }
+              continue
+            }
+            if ($p.source -cne $registry) { throw 'Unexpected source' }
+            $archives = @(Get-ChildItem -LiteralPath (Join-Path $env:CARGO_HOME 'registry/cache') -Recurse -File -Filter "$($p.name)-$($p.version).crate")
+            if ($archives.Count -ne 1) { throw 'Missing or ambiguous archive' }
+            $hash = (Get-FileHash -LiteralPath $archives[0].FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+            [ordered]@{id=$p.id; name=$p.name; version=$p.version; source=$p.source; archive_sha256=$hash; license=$p.license; license_file=$p.license_file; links=$p.links; rust_version=$p.rust_version; targets=$p.targets; review='PENDING'}
+          }
+          @($inventory) | ConvertTo-Json -Depth 30 | Set-Content -Encoding utf8 inventory.json
+          # Export exact bytes, never interpret upstream text as workflow commands.
+          $total = 0
+          foreach ($name in @('Cargo.toml','Cargo.lock','metadata.json','tree.txt','features.txt','duplicates.txt','inventory.json')) {
+            $bytes = [IO.File]::ReadAllBytes((Join-Path $root $name))
+            $total += $bytes.Length
+            if ($total -gt 4194304) { throw 'Evidence budget exceeded' }
+            $hash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($bytes))
+            $b64 = [Convert]::ToBase64String($bytes)
+            Write-Output "EVIDENCE $name SHA256=$hash BYTES=$($bytes.Length)"
+            for ($i=0; $i -lt $b64.Length; $i+=3000) {
+              Write-Output "DATA $name $i $($b64.Substring($i,[Math]::Min(3000,$b64.Length-$i)))"
+            }
+          }
+          # Deliberate stop: lock checksum comparison, advisory matching and
+          # acquisition enforcement still require review. No PASS marker.
+          throw 'R02 review interlock: incomplete audit'
+) { throw 'Unexpected source/checksum' }
+            $key = "$($fields.name)@$($fields.version)"
+            if ($locked.ContainsKey($key)) { throw 'Duplicate package identity' }
+            $locked[$key] = $fields.checksum
+          }
+          if ($rootCount -ne 1) { throw 'Unexpected root count' }
+          $expected = @{
+            'eframe@0.38.0' = '3b97e2e4b2c3b6322927d71869d13046eccaf0e7c8dd6f41da503a4d5aca5278'
+            'egui@0.38.0' = 'e31ec8afef9124ff0d878187fc02023e61af8823e328bbefd4a4c2b112ca438b'
+            'wgpu@30.0.0' = '6d8f4bd44d92da5270f03409dba9f952dab24f128e05d6a554926101d1bf9114'
+          }
+          foreach ($key in $expected.Keys) {
+            if ($locked[$key] -cne $expected[$key]) { throw "Reference checksum mismatch: $key" }
+          }
+          foreach ($name in @('eframe','egui','egui-wgpu','wgpu')) {
+            $version = if ($name -eq 'wgpu') { '30.0.0' } else { '0.38.0' }
+            $matchesForName = @($locked.Keys | Where-Object { $_.StartsWith("$name@", [StringComparison]::Ordinal) })
+            if ($matchesForName.Count -ne 1 -or $matchesForName[0] -cne "$name@$version") { throw 'Renderer version drift' }
+          }
+          $lockHash = (Get-FileHash Cargo.lock -Algorithm SHA256).Hash
+          # Separate authorization required for R02B; no automatic fetch.
+          throw 'R02B acquisition interlock: NOT AUTHORIZED'
           & $cargo fetch --locked --target x86_64-pc-windows-msvc
           $env:CARGO_NET_OFFLINE = 'true'
           & $cargo metadata --format-version 1 --locked --offline --filter-platform x86_64-pc-windows-msvc | Set-Content -Encoding utf8 metadata.json
