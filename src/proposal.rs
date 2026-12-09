@@ -5,13 +5,13 @@ use std::{collections::BTreeSet, ops::Range};
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum State { Pending, Accepted, Rejected }
 #[derive(Debug, PartialEq, Eq)]
-pub enum Error { Writing(WritingError), Denied, ForeignRegistry, Closed, TooLarge }
+pub enum Error { Writing(WritingError), Denied, ForeignRegistry, StaleRights, Closed, TooLarge }
 
 /// Non-cloneable proposal; the caller must supply complete source lineage.
 /// Empty inputs mean manuscript-only, not unknown provenance.
-#[derive(Debug)]
 pub struct Proposal {
     registry: Scope,
+    rights_revision: u64,
     chapter: ChapterId,
     revision: u64,
     range: Range<usize>,
@@ -19,6 +19,18 @@ pub struct Proposal {
     after: String,
     sources: BTreeSet<String>,
     state: State,
+}
+
+// Debug deliberately omits manuscript, replacement and source identifiers.
+impl std::fmt::Debug for Proposal {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Proposal").field("state", &self.state).finish_non_exhaustive()
+    }
+}
+
+fn permits(registry: &Registry, sources: &BTreeSet<String>) -> bool {
+    sources.iter().all(|s| registry.allowed(s, Action::Read)
+        && registry.allowed(s, Action::Analyze) && registry.allowed(s, Action::Extract))
 }
 
 impl Proposal {
@@ -30,10 +42,10 @@ impl Proposal {
         if before.len().checked_add(after.len()).filter(|n| *n <= HISTORY_BYTES).is_none() {
             return Err(Error::TooLarge);
         }
-        if !sources.iter().all(|s| registry.allowed(s, Action::Read) && registry.allowed(s, Action::Analyze) && registry.allowed(s, Action::Extract)) {
+        if !permits(registry, &sources) {
             return Err(Error::Denied);
         }
-        Ok(Self { registry: registry.scope(), chapter, revision, range, before: before.into(), after, sources, state: State::Pending })
+        Ok(Self { registry: registry.scope(), rights_revision: registry.rights_revision(), chapter, revision, range, before: before.into(), after, sources, state: State::Pending })
     }
 
     pub fn state(&self) -> State { self.state }
@@ -42,12 +54,14 @@ impl Proposal {
         if self.registry != registry.scope() { return Err(Error::ForeignRegistry); }
         let c = project.chapter(self.chapter).ok_or(Error::Writing(WritingError::UnknownChapter))?;
         if c.revision() != self.revision { return Err(Error::Writing(WritingError::Conflict { actual: c.revision() })); }
-        if !self.sources.iter().all(|s| registry.allowed(s, Action::Read) && registry.allowed(s, Action::Analyze) && registry.allowed(s, Action::Extract)) {
-            return Err(Error::Denied);
+        if !permits(registry, &self.sources) { return Err(Error::Denied); }
+        // ponytail: one conservative registry revision, not per-source invalidation.
+        if !self.sources.is_empty() && self.rights_revision != registry.rights_revision() {
+            return Err(Error::StaleRights);
         }
         Ok(())
     }
-    pub fn preview<'a>(&'a self, project: &Project, registry: &Registry) -> Result<(&'a str, &'a str), Error> {
+    pub fn preview<'a>(&'a self, project: &'a Project, registry: &'a Registry) -> Result<(&'a str, &'a str), Error> {
         self.check(project, registry)?;
         Ok((&self.before, &self.after))
     }
@@ -143,5 +157,66 @@ mod tests {
         let mut x = Proposal::new(&p,&r,id,1,0..3,"ế".into(),BTreeSet::new()).unwrap();
         assert_eq!(x.accept(&mut p,&r),Ok(1));
         assert_eq!(x.accept(&mut p,&r),Err(Error::Closed));
+    }
+
+    fn add_permitted(r: &mut Registry, id: &str) {
+        r.add_source(id.into(), Source { kind: SourceKind::Own, origin: "synthetic".into(),
+            edition: "1".into(), jurisdiction: "test".into(), evidence: "test".into() }).unwrap();
+        for action in [Action::Read, Action::Analyze, Action::Extract] {
+            r.grant(id, action, "test".into()).unwrap();
+        }
+    }
+
+    #[test]
+    fn regrant_does_not_reactivate_old_proposal() {
+        let (mut p,mut r,id) = fixture();
+        add_permitted(&mut r, "s");
+        let sources = BTreeSet::from(["s".to_owned()]);
+        let mut x = Proposal::new(&p,&r,id,1,0..3,"x".into(),sources.clone()).unwrap();
+        r.revoke("s",Action::Read).unwrap();
+        assert_eq!(x.accept(&mut p,&r),Err(Error::Denied));
+        r.grant("s",Action::Read,"test".into()).unwrap();
+        assert_eq!(x.preview(&p,&r),Err(Error::StaleRights));
+        assert_eq!(x.accept(&mut p,&r),Err(Error::StaleRights));
+        assert_eq!(p.chapter(id).unwrap().text(),"ế漢");
+        assert_eq!(p.chapter(id).unwrap().revision(),1);
+        let mut fresh = Proposal::new(&p,&r,id,1,0..3,"x".into(),sources).unwrap();
+        assert_eq!(fresh.accept(&mut p,&r),Ok(2));
+    }
+
+    #[test]
+    fn unrelated_grant_invalidates_only_source_using_proposals() {
+        let (mut p,mut r,id) = fixture();
+        add_permitted(&mut r, "s");
+        let mut x = Proposal::new(&p,&r,id,1,0..3,"x".into(),BTreeSet::from(["s".to_owned()])).unwrap();
+        let mut local = proposal(&p,&r,id);
+        add_permitted(&mut r, "other");
+        assert_eq!(x.accept(&mut p,&r),Err(Error::StaleRights));
+        assert_eq!(local.accept(&mut p,&r),Ok(2));
+    }
+
+    #[test]
+    fn transitive_withdrawal_blocks_proposal() {
+        let (mut p,mut r,id) = fixture();
+        add_permitted(&mut r, "root");
+        r.add_artifact("derived".into(),crate::rights::ArtifactKind::Extract,BTreeSet::from(["root".to_owned()])).unwrap();
+        for a in [Action::Read,Action::Analyze,Action::Extract] { r.grant("derived",a,"test".into()).unwrap(); }
+        let mut x = Proposal::new(&p,&r,id,1,0..3,"x".into(),BTreeSet::from(["derived".to_owned()])).unwrap();
+        r.withdraw("root").unwrap();
+        assert_eq!(x.preview(&p,&r),Err(Error::Denied));
+        assert_eq!(x.accept(&mut p,&r),Err(Error::Denied));
+        assert_eq!(p.chapter(id).unwrap().revision(),1);
+    }
+
+    #[test]
+    fn proposal_debug_omits_sensitive_fields() {
+        let (p,mut r,id) = fixture();
+        add_permitted(&mut r, "private-source-marker");
+        let x = Proposal::new(&p,&r,id,1,0..3,"private-replacement-marker".into(),BTreeSet::from(["private-source-marker".to_owned()])).unwrap();
+        let debug = format!("{x:?}");
+        assert!(!debug.contains("ế"));
+        assert!(!debug.contains("private-replacement-marker"));
+        assert!(!debug.contains("private-source-marker"));
+        assert!(debug.contains("Pending"));
     }
 }

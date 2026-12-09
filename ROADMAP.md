@@ -9,4 +9,4 @@ Core First sequencing approved 2026-12-09. R02A/R02B/F01 remain blocked; no rend
 5. QA and publishing.
 6. Extension ecosystem.
 7. Production readiness.
-Current: C01/C02/C03/C04/C05/C06 source authored on dev/core-c01, 43 unit tests NOT RUN; C07 hardening increment 1 authored; full review and freeze pending. No merge or execution authorized. ZERO-COST, Rust-only, Windows-first, local-first.
+Current: C01/C02/C03/C04/C05/C06 source authored on dev/core-c01, 50 unit tests NOT RUN; C07 hardening increments 1–2 authored; final review and freeze pending. No merge or execution authorized. ZERO-COST, Rust-only, Windows-first, local-first.

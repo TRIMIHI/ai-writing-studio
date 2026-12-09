@@ -35,13 +35,16 @@ struct Record {
 pub struct Registry {
     scope: crate::scope::Scope,
     records: BTreeMap<String, Record>,
+    rights_revision: u64,
 }
 
 impl Registry {
     pub fn new() -> Option<Self> {
-        Some(Self { scope: crate::scope::Scope::fresh()?, records: BTreeMap::new() })
+        Some(Self { scope: crate::scope::Scope::fresh()?, records: BTreeMap::new(), rights_revision: 0 })
     }
     pub(crate) fn scope(&self) -> crate::scope::Scope { self.scope }
+
+    pub(crate) fn rights_revision(&self) -> u64 { self.rights_revision }
 
     pub fn add_source(&mut self, id: String, source: Source) -> Result<(), Error> {
         if id.trim().is_empty() || source.origin.trim().is_empty()
@@ -65,33 +68,45 @@ impl Registry {
                 return Err(Error::Denied);
             }
         }
-        r.grants.insert(action, evidence);
+        if self.rights_revision == u64::MAX { return Err(Error::Denied); }
+        if r.grants.get(&action) != Some(&evidence) {
+            r.grants.insert(action, evidence);
+            // Saturation locks out future permission checks rather than reusing a revision.
+            self.rights_revision = self.rights_revision.saturating_add(1);
+        }
         Ok(())
     }
 
     pub fn revoke(&mut self, id: &str, action: Action) -> Result<(), Error> {
-        self.records.get_mut(id).ok_or(Error::Unknown)?.grants.remove(&action);
+        if self.records.get_mut(id).ok_or(Error::Unknown)?.grants.remove(&action).is_some() {
+            self.rights_revision = self.rights_revision.saturating_add(1);
+        }
         Ok(())
     }
 
     /// Irreversible in this registry. Retain lineage for impact review.
     pub fn withdraw(&mut self, id: &str) -> Result<(), Error> {
         let r = self.records.get_mut(id).ok_or(Error::Unknown)?;
-        r.withdrawn = true;
-        r.grants.clear();
+        if !r.withdrawn {
+            r.withdrawn = true;
+            r.grants.clear();
+            self.rights_revision = self.rights_revision.saturating_add(1);
+        }
         Ok(())
     }
 
     /// Every ancestor and the requested record must explicitly permit the action.
     /// Iterative traversal avoids recursion and repeated visits to shared ancestors.
     pub fn allowed(&self, id: &str, action: Action) -> bool {
+        if self.rights_revision == u64::MAX { return false; }
         let mut pending = vec![id];
-        let mut seen = BTreeSet::new();
+        let mut seen = BTreeSet::from([id]);
         while let Some(key) = pending.pop() {
-            if !seen.insert(key) { continue; }
             let Some(r) = self.records.get(key) else { return false; };
             if r.withdrawn || !r.grants.contains_key(&action) { return false; }
-            pending.extend(r.parents.iter().map(String::as_str));
+            for parent in &r.parents {
+                if seen.insert(parent.as_str()) { pending.push(parent.as_str()); }
+            }
         }
         true
     }
@@ -243,5 +258,60 @@ mod tests {
         assert_eq!(r.add_artifact("d".into(), ArtifactKind::Extract, parents(&["d"])), Err(Error::Unknown));
         assert_eq!(r.source("s").unwrap().kind, SourceKind::Other);
         assert!(r.parents("d").is_none());
+    }
+
+    #[test]
+    fn rights_revision_changes_only_for_mutations() {
+        let mut r = Registry::new().unwrap();
+        r.add_source("s".into(), source(SourceKind::Own)).unwrap();
+        assert_eq!(r.rights_revision(), 0);
+        grant(&mut r, "s", Action::Read);
+        assert_eq!(r.rights_revision(), 1);
+        grant(&mut r, "s", Action::Read);
+        r.revoke("s", Action::Train).unwrap();
+        assert_eq!(r.grant("s", Action::Read, " ".into()), Err(Error::InvalidMetadata));
+        assert_eq!(r.rights_revision(), 1);
+        r.grant("s", Action::Read, "new evidence".into()).unwrap();
+        assert_eq!(r.rights_revision(), 2);
+        r.revoke("s", Action::Read).unwrap();
+        assert_eq!(r.rights_revision(), 3);
+        r.withdraw("s").unwrap();
+        r.withdraw("s").unwrap();
+        assert_eq!(r.rights_revision(), 4);
+    }
+
+    #[test]
+    fn saturated_revision_fails_closed() {
+        let mut r = Registry::new().unwrap();
+        r.add_source("s".into(), source(SourceKind::Own)).unwrap();
+        grant(&mut r, "s", Action::Read);
+        r.rights_revision = u64::MAX - 1;
+        r.revoke("s", Action::Read).unwrap();
+        assert_eq!(r.rights_revision(), u64::MAX);
+        assert!(!r.allowed("s", Action::Read));
+        assert_eq!(r.grant("s", Action::Read, "again".into()), Err(Error::Denied));
+        r.withdraw("s").unwrap();
+        assert_eq!(r.rights_revision(), u64::MAX);
+    }
+
+    #[test]
+    fn shared_ancestor_revocation_and_unrelated_source() {
+        let mut r = Registry::new().unwrap();
+        for id in ["root", "other"] {
+            r.add_source(id.into(), source(SourceKind::Own)).unwrap();
+            grant(&mut r, id, Action::Extract);
+        }
+        for id in ["left", "right"] {
+            r.add_artifact(id.into(), ArtifactKind::Extract, parents(&["root"])).unwrap();
+            grant(&mut r, id, Action::Extract);
+        }
+        r.add_artifact("joined".into(), ArtifactKind::Dataset, parents(&["left", "right"])).unwrap();
+        grant(&mut r, "joined", Action::Extract);
+        assert!(r.allowed("joined", Action::Extract));
+        r.revoke("root", Action::Extract).unwrap();
+        assert!(!r.allowed("joined", Action::Extract));
+        assert!(r.allowed("other", Action::Extract));
+        assert_eq!(r.affected("root").unwrap(), parents(&["left","right","joined"]));
+        assert!(r.affected("other").unwrap().is_empty());
     }
 }
