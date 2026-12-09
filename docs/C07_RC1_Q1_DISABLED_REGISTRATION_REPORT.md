@@ -1,0 +1,15 @@
+# Q1 disabled registration report
+2026-12-09. REGISTERED WITH BOTH EXECUTION INTERLOCKS / NOT RUN / NO PASS.
+## Scope and preconditions
+Owner approved the exact one-file disabled registration described by packet commit 4401b8b3ae7aebc59e75890974e3615a2662d9d6 and subsequently supplied fresh Billing overview and budgets screenshots in chat. Observed GitHub Free USD0/month, USD0.02 gross and USD0.02 included discount, Actions billable USD0, no payment due displayed, compute USD0/USD12 included, storage 0/0.5GB, five USD0 blocked budgets, alerts on. Screenshots are owner evidence, not live API or invoice verification. No screenshots or payment data published. Approval was bounded by packet and hold commit timestamps; registration within conservative 30-minute window. No change to plan, budgets or payment settings.
+Repository public, unarchived, default main; push permission, main unprotected, rulesets list empty. Branch rules endpoint and webhook listing unavailable; no external dispatch automation known, not proof of absence. Existing two workflows manual only. Prior Context7 policy reference for free standard public runner retained; no runner requested. Candidate blob, exact ASCII LF text length 93500 and SHA256 6b358194466b5297a969326732299525c15e37ee3e1223017c98c447e3b93b19 rechecked, KAT empty/abc matched. Connector-level evidence, not full independent YAML parser validation.
+## Actual registration
+- Prior main: 0ff0476264bea67585c6d657c90306fe55930897
+- Registration commit: cce26f3c635331bd9795664f96f496b954e1ecc0
+- Path: .github/workflows/core-rc1-q1-qualification.yml
+- Blob: 7e55e0a8256c7a9cdbe1c5f744171efd75e579f0
+- Workflow ID: 446565361
+- Registered at approximately 07:17 UTC.
+Created tree referencing existing blob, single-parent commit; before ref update compared full non-tree entries and one-file addition, exact candidate text. Non-force expected-parent update succeeded. Post-update main tree and content readback exact, both execution interlocks retained: job if false and first-step unconditional throw. No other main file changed, no Core merge. GitHub workflow metadata state active denotes recognized registered workflow, not removal of job/script interlocks; no enable or dispatch action invoked. Repository-wide run history still two prior runs 48223560763 and 48222063627. Per-workflow run-list endpoint unavailable; no new runs in accessible repository history. No actual qualification or Core test evidence.
+## Remaining gate
+Post-registration live Billing unavailable; fresh owner post-registration Billing overview needed for closure. No paid transaction initiated; not a claim of verified post-registration account balance. No activation, dispatch, execution, compilation, install, dependency download, company PC or R02A. Full YAML parser/Actions semantics, independent review and evidence verification readiness remain outstanding before activation, plus exact actor/expiry and separate owner approval, fresh Billing. Q1/Q2/Q3 not run; RC1 bf0c72767d2214b17482062977a0b8f9007c79ba and 54 tests unchanged. No new Harness development. Do not click Run workflow or remove guards. SAFE STOP / NO PASS.
