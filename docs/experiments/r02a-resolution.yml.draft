@@ -1,0 +1,149 @@
+# INERT research draft; no execution authorization.
+name: R02A Resolution
+on:
+  workflow_dispatch:
+permissions: {}
+jobs:
+  resolve:
+    if: false
+    runs-on: windows-2025
+    timeout-minutes: 10
+    steps:
+      - shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          throw 'R02A NOT AUTHORIZED'
+          if ($env:GITHUB_REPOSITORY -cne 'TRIMIHI/ai-writing-studio' -or $env:GITHUB_REF -cne 'refs/heads/main' -or $env:GITHUB_RUN_ATTEMPT -ne '1' -or $env:GITHUB_RUN_NUMBER -ne '1') { throw 'Run guard' }
+          $event = Get-Content -Raw $env:GITHUB_EVENT_PATH | ConvertFrom-Json
+          if ($event.repository.private -ne $false -or $event.repository.visibility -cne 'public') { throw 'Public repository required' }
+          $root = Join-Path $env:RUNNER_TEMP ('r02a-' + $env:GITHUB_RUN_ID)
+          New-Item -ItemType Directory -Path $root | Out-Null
+          Set-Location $root
+          Get-ChildItem Env: | Where-Object Name -Match '^(CARGO_|RUST|GIT_|.*PROXY$|SSL_CERT_|CURL_|SSH_|GH_TOKEN$|GITHUB_TOKEN$)' | ForEach-Object { Remove-Item "Env:$($_.Name)" }
+          $env:CARGO_HOME = Join-Path $root 'cargo-home'
+          $env:TEMP = $root
+          $env:TMP = $root
+          $env:CARGO_REGISTRIES_CRATES_IO_PROTOCOL = 'sparse'
+          $env:CARGO_NET_RETRY = '0'
+          $env:CARGO_HTTP_TIMEOUT = '30'
+          $env:CARGO_HTTP_SSL_VERIFY = 'true'
+          $env:RUSTUP_AUTO_INSTALL = '0'
+          $ancestor = Get-Item -LiteralPath $root
+          while ($null -ne $ancestor) {
+            foreach ($name in @('.cargo/config','.cargo/config.toml','rust-toolchain','rust-toolchain.toml')) {
+              if (Test-Path -LiteralPath (Join-Path $ancestor.FullName $name)) { throw 'Inherited configuration' }
+            }
+            $ancestor = $ancestor.Parent
+          }
+          $cargo = (rustup which --toolchain 1.100.1-x86_64-pc-windows-msvc cargo)
+          $rustc = (rustup which --toolchain 1.100.1-x86_64-pc-windows-msvc rustc)
+          $env:RUSTC = $rustc
+          $cv = & $cargo -V
+          $rv = & $rustc -Vv
+          if ($cv -notmatch '^cargo 1\.100\.1 ' -or !($rv -match '^rustc 1\.100\.1 ') -or $rv -cnotcontains 'host: x86_64-pc-windows-msvc') { throw 'Toolchain drift' }
+          @($cv; $rv) | Set-Content -Encoding utf8 toolchain.txt
+          New-Item -ItemType Directory src | Out-Null
+          Set-Content -Encoding utf8 src/lib.rs '// Never compiled.'
+          @'
+          [package]
+          name = "r02-resolution"
+          version = "0.0.0"
+          edition = "2024"
+          rust-version = "1.95"
+          publish = false
+          [workspace]
+          resolver = "3"
+          [dependencies.eframe]
+          version = "=0.38.0"
+          default-features = false
+          features = ["accesskit", "clipboard", "default_fonts", "system_fonts", "wgpu_no_default_features"]
+          [dependencies.wgpu]
+          version = "=30.0.0"
+          default-features = false
+          features = ["dx12", "std", "wgsl"]
+          '@ | Set-Content -Encoding utf8 Cargo.toml
+          # No enforced egress allowlist. Separate residual-risk approval required.
+          $before = @(Get-NetAdapterStatistics | Select-Object Name,ReceivedBytes)
+          if (!$before.Count) { throw 'Network counters unavailable' }
+          $clock = [Diagnostics.Stopwatch]::StartNew()
+          $p = Start-Process -FilePath $cargo -ArgumentList 'generate-lockfile' -PassThru -NoNewWindow -RedirectStandardOutput stdout.txt -RedirectStandardError stderr.txt
+          try {
+            while ($true) {
+              $now = @(Get-NetAdapterStatistics | Select-Object Name,ReceivedBytes)
+              if ($now.Count -ne $before.Count) { throw 'Adapter set changed' }
+              $received = 0L
+              foreach ($b in $before) {
+                $a = @($now | Where-Object Name -CEQ $b.Name)
+                if ($a.Count -ne 1 -or $null -eq $a[0].ReceivedBytes -or $null -eq $b.ReceivedBytes -or $a[0].ReceivedBytes -lt $b.ReceivedBytes) { throw 'Counter unavailable/reset' }
+                $received += ($a[0].ReceivedBytes - $b.ReceivedBytes)
+              }
+              $disk = (Get-ChildItem -LiteralPath $root -Recurse -Force -File | Measure-Object Length -Sum).Sum
+              if ($received -ge 1GB -or $disk -ge 4GB -or $clock.Elapsed.TotalSeconds -ge 480) { throw 'Monitored threshold reached' }
+              if ($p.HasExited) { break }
+              Start-Sleep -Seconds 1
+            }
+            if ($p.ExitCode -ne 0) { throw 'Resolution failed' }
+          } finally {
+            if (!$p.HasExited) { $p.Kill($true); $p.WaitForExit() }
+          }
+          if ((Get-Item Cargo.lock).Length -gt 1MB) { throw 'Lock too large' }
+          $lock = Get-Content -Raw Cargo.lock
+          $blocks = [regex]::Split($lock,'(?m)^\[\[package\]\][ \t]*\r?$')
+          if ($blocks.Count -lt 2 -or $blocks[0] -notmatch '(?m)^version = 4\r?$') { throw 'Lock format' }
+          $locked = @{}
+          $roots = 0
+          foreach ($block in $blocks[1..($blocks.Count-1)]) {
+            $f = @{}
+            $deps = $false
+            foreach ($line in ($block -split '\r?\n')) {
+              if ($line -match '^\s*$') { continue }
+              if ($deps) {
+                if ($line -ceq ']') { $deps = $false; continue }
+                if ($line -notmatch '^ "[A-Za-z0-9_.+ ():/#-]+",$') { throw 'Dependency syntax' }
+                continue
+              }
+              if ($line -ceq 'dependencies = [') { $deps = $true; continue }
+              if ($line -cnotmatch '^(name|version|source|checksum) = "([^"]+)"$') { throw 'Lock field' }
+              if ($f.ContainsKey($Matches[1])) { throw 'Duplicate field' }
+              $f[$Matches[1]] = $Matches[2]
+            }
+            if ($deps -or $f.name -cnotmatch '^[A-Za-z0-9_-]+$' -or $f.version -cnotmatch '^[0-9]+\.[0-9]+\.[0-9]+([+-][A-Za-z0-9.+-]+)?$') { throw 'Identity' }
+            if (!$f.ContainsKey('source')) {
+              if ($f.name -cne 'r02-resolution' -or $f.version -cne '0.0.0' -or $f.ContainsKey('checksum')) { throw 'Local source' }
+              $roots++; continue
+            }
+            if ($f.source -cne 'registry+https://github.com/rust-lang/crates.io-index' -or $f.checksum -cnotmatch '^[0-9a-f]{64}$') { throw 'Registry/checksum' }
+            $key = "$($f.name)@$($f.version)"
+            if ($locked.ContainsKey($key)) { throw 'Duplicate identity' }
+            $locked[$key] = $f.checksum
+          }
+          if ($roots -ne 1) { throw 'Root count' }
+          $expected = @{
+            'eframe@0.38.0' = '3b97e2e4b2c3b6322927d71869d13046eccaf0e7c8dd6f41da503a4d5aca5278'
+            'egui@0.38.0' = 'e31ec8afef9124ff0d878187fc02023e61af8823e328bbefd4a4c2b112ca438b'
+            'wgpu@30.0.0' = '6d8f4bd44d92da5270f03409dba9f952dab24f128e05d6a554926101d1bf9114'
+          }
+          foreach ($key in $expected.Keys) { if ($locked[$key] -cne $expected[$key]) { throw 'Reference mismatch' } }
+          foreach ($name in @('eframe','egui','egui-wgpu','wgpu')) {
+            $v = if ($name -eq 'wgpu') { '30.0.0' } else { '0.38.0' }
+            $keys = @($locked.Keys | Where-Object { $_.StartsWith("$name@",[StringComparison]::Ordinal) })
+            if ($keys.Count -ne 1 -or $keys[0] -cne "$name@$v") { throw 'Renderer drift' }
+          }
+          $locked | ConvertTo-Json | Set-Content -Encoding utf8 lock-inventory.json
+          @{received_bytes_sample=$received; workspace_logical_bytes_sample=$disk; elapsed_seconds=$clock.Elapsed.TotalSeconds; utc=[DateTime]::UtcNow.ToString('o'); run_id=$env:GITHUB_RUN_ID; commit=$env:GITHUB_SHA} | ConvertTo-Json | Set-Content -Encoding utf8 monitor.json
+          $total = 0
+          foreach ($name in @('Cargo.toml','Cargo.lock','toolchain.txt','lock-inventory.json','monitor.json')) {
+            $size = (Get-Item -LiteralPath $name).Length
+            if ($size -gt (4194304-$total)) { throw 'Evidence cap' }
+            $bytes = [IO.File]::ReadAllBytes((Join-Path $root $name))
+            $total += $bytes.Length
+            if ($total -gt 4194304) { throw 'Evidence cap' }
+            $hash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($bytes))
+            $b64 = [Convert]::ToBase64String($bytes)
+            Write-Output "EVIDENCE $name SHA256=$hash BYTES=$($bytes.Length)"
+            for ($i=0; $i -lt $b64.Length; $i+=3000) {
+              Write-Output "DATA $name $i $($b64.Substring($i,[Math]::Min(3000,$b64.Length-$i)))"
+            }
+          }
+          Write-Output 'R02A COLLECTION ONLY — independent readback required'
