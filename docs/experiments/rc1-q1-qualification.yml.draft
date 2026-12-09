@@ -1389,21 +1389,31 @@ jobs:
               if ($script:emitted -ge 128KB) { throw 'Q1_EVIDENCE_LIMIT' }
               Write-Output $line
           }
-          function Assert-Q1LocalPath([string]$Path) {
+          function Test-Q1LocalPath([string]$Path) {
+              if ($Path -notmatch '^[A-Za-z]:\\' -or $Path.Substring(2).Contains(':')) { throw 'Q1_PATH' }
               $full = [IO.Path]::GetFullPath($Path)
-              if ($full -notmatch '^[A-Za-z]:\\' -or $full.Substring(2).Contains(':')) { throw 'Q1_PATH' }
+              $drive = [IO.DriveInfo]::new([IO.Path]::GetPathRoot($full))
+              if ($drive.DriveType -ne [IO.DriveType]::Fixed) { throw 'Q1_PATH' }
+              # Walk existing ancestors from root to leaf before probing a child.
+              $parts = [Collections.Generic.Stack[string]]::new()
               $cursor = $full
               while ($null -ne $cursor) {
-                  $item = Get-Item -LiteralPath $cursor -Force -ErrorAction Stop
-                  if (($item.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) { throw 'Q1_REPARSE' }
+                  $parts.Push($cursor)
                   $cursor = [IO.Path]::GetDirectoryName($cursor)
               }
+              while ($parts.Count -gt 0) {
+                  $cursor = $parts.Pop()
+                  if (-not (Test-Path -LiteralPath $cursor -ErrorAction Stop)) { return $false }
+                  $item = Get-Item -LiteralPath $cursor -Force -ErrorAction Stop
+                  if (($item.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) { throw 'Q1_REPARSE' }
+              }
+              $true
           }
           function Observe-Q1File([string]$Kind,[string]$Path) {
               Assert-Q1Time
-              if (-not (Test-Path -LiteralPath $Path -PathType Leaf -ErrorAction Stop)) { return }
+              if (-not (Test-Q1LocalPath $Path)) { return }
               $full = [IO.Path]::GetFullPath($Path)
-              Assert-Q1LocalPath $full
+              if (-not (Test-Path -LiteralPath $full -PathType Leaf -ErrorAction Stop)) { throw 'Q1_PATH' }
               if (-not $script:seen.Add($Kind+'|'+$full)) { return }
               $file = Get-Item -LiteralPath $full -Force -ErrorAction Stop
               if ($file.Length -le 0 -or $file.Length -gt 256MB -or $script:count -ge 40 -or
@@ -1418,8 +1428,8 @@ jobs:
           }
           function Get-Q1Dirs([string]$Root) {
               Assert-Q1Time
-              if (-not (Test-Path -LiteralPath $Root -PathType Container -ErrorAction Stop)) { return }
-              Assert-Q1LocalPath $Root
+              if (-not (Test-Q1LocalPath $Root)) { return }
+              if (-not (Test-Path -LiteralPath $Root -PathType Container -ErrorAction Stop)) { throw 'Q1_PATH' }
               $dirs = @(Get-ChildItem -LiteralPath $Root -Directory -Force -ErrorAction Stop | Select-Object -First 17)
               if ($dirs.Count -gt 16) { throw 'Q1_DIRECTORY_LIMIT' }
               foreach ($dir in $dirs) {
@@ -1430,17 +1440,20 @@ jobs:
           if ($env:ImageVersion -cnotmatch '^[0-9.]+$') { throw 'Q1_IMAGE' }
           Emit-Q1 @{type='runner';image=$env:ImageVersion;os=$env:RUNNER_OS;arch=$env:RUNNER_ARCH;pwsh=$PSVersionTable.PSVersion.ToString();dotnet=[Environment]::Version.ToString();osVersion=[Environment]::OSVersion.Version.ToString()}
           Observe-Q1File 'Pwsh' (Join-Path $PSHOME 'pwsh.exe')
-          $git = @(Get-Command git.exe -CommandType Application -All -ErrorAction Stop | Select-Object -First 5)
-          if ($git.Count -gt 4) { throw 'Q1_INVENTORY_LIMIT' }
-          foreach ($g in $git) { Observe-Q1File 'Git' $g.Source }
+          $pf86 = [Environment]::GetEnvironmentVariable('ProgramFiles(x86)')
+          foreach ($base in @($env:ProgramFiles,$pf86)) {
+              if ([string]::IsNullOrWhiteSpace($base)) { continue }
+              Observe-Q1File 'Git' ([IO.Path]::Combine($base,'Git\cmd\git.exe'))
+              Observe-Q1File 'Git' ([IO.Path]::Combine($base,'Git\bin\git.exe'))
+          }
           $rustHome = if ([string]::IsNullOrWhiteSpace($env:RUSTUP_HOME)) { Join-Path $env:USERPROFILE '.rustup' } else { $env:RUSTUP_HOME }
           foreach ($dir in @(Get-Q1Dirs (Join-Path $rustHome 'toolchains'))) {
               if ([IO.Path]::GetFileName($dir) -cnotmatch '^(stable|1\.100\.1)-x86_64-pc-windows-msvc$') { continue }
               Observe-Q1File 'Cargo' (Join-Path $dir 'bin\cargo.exe')
               Observe-Q1File 'Rustc' (Join-Path $dir 'bin\rustc.exe')
               $lib = Join-Path $dir 'lib\rustlib\x86_64-pc-windows-msvc\lib'
-              if (Test-Path -LiteralPath $lib -PathType Container -ErrorAction Stop) {
-                  Assert-Q1LocalPath $lib
+              if (Test-Q1LocalPath $lib) {
+                  if (-not (Test-Path -LiteralPath $lib -PathType Container -ErrorAction Stop)) { throw 'Q1_PATH' }
                   $std = @(Get-ChildItem -LiteralPath $lib -File -Filter 'libstd-*.rlib' -ErrorAction Stop | Select-Object -First 3)
                   if ($std.Count -gt 2) { throw 'Q1_INVENTORY_LIMIT' }
                   foreach ($entry in $std) { Observe-Q1File 'RustStd' $entry.FullName }
