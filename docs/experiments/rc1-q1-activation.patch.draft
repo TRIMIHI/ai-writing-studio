@@ -1,0 +1,55 @@
+--- a/.github/workflows/core-rc1-q1-qualification.yml
++++ b/.github/workflows/core-rc1-q1-qualification.yml
+@@ -2,26 +2,48 @@
+ name: Core RC1 Q1 Qualification (draft)
+ 'on':
+   workflow_dispatch:
++    inputs:
++      approved_commit:
++        description: Exact separately approved main commit SHA
++        required: true
++        type: string
+ permissions: {}
+ concurrency:
+   group: core-rc1-q1-qualification
+   cancel-in-progress: false
+ jobs:
+   qualify:
+-    if: ${{ false }}
++    if: >-
++      ${{ github.repository == 'TRIMIHI/ai-writing-studio' &&
++          github.repository_id == '1489267304' &&
++          github.event.repository.visibility == 'public' &&
++          github.event_name == 'workflow_dispatch' &&
++          github.ref == 'refs/heads/main' &&
++          github.workflow_ref == 'TRIMIHI/ai-writing-studio/.github/workflows/core-rc1-q1-qualification.yml@refs/heads/main' &&
++          github.actor == 'TRIMIHI' && github.actor_id == '366771419' &&
++          github.run_number == '1' && github.run_attempt == '1' &&
++          github.workflow_sha == github.sha && github.sha == inputs.approved_commit }}
+     runs-on: windows-2025
+     timeout-minutes: 5
+     steps:
+       - name: Block unapproved qualification
+         env:
+           Q1_VISIBILITY: ${{ github.event.repository.visibility }}
++          Q1_APPROVED_COMMIT: ${{ inputs.approved_commit }}
+         shell: pwsh
+         run: |
+           Set-StrictMode -Version Latest
+           $ErrorActionPreference = 'Stop'
+-          throw 'RC1 Q1 QUALIFICATION NOT AUTHORIZED'
+-          # Future independent registration/dispatch approval must bind exact workflow
+-          # blob/commit, actor, expiry and fresh Billing. This draft never authorizes it.
++          # EXPIRED PLACEHOLDER. Replace only in a separately reviewed activation candidate.
++          # The dispatch input is a consistency check, not proof of owner approval.
++          $expiry = [DateTimeOffset]::ParseExact('2000-01-01T00:00:00Z', "yyyy-MM-dd'T'HH:mm:ss'Z'", [Globalization.CultureInfo]::InvariantCulture, [Globalization.DateTimeStyles]::AssumeUniversal)
++          if ([DateTimeOffset]::UtcNow -ge $expiry -or
++              $env:GITHUB_REPOSITORY_ID -cne '1489267304' -or
++              $env:GITHUB_ACTOR_ID -cne '366771419' -or
++              $env:GITHUB_ACTOR -cne 'TRIMIHI' -or
++              $env:GITHUB_TRIGGERING_ACTOR -cne 'TRIMIHI' -or
++              $env:Q1_APPROVED_COMMIT -cnotmatch '^[a-f0-9]{40}$' -or
++              $env:Q1_APPROVED_COMMIT -cne $env:GITHUB_SHA) { throw 'Q1_APPROVAL_CONTEXT' }
+           if ($env:GITHUB_REPOSITORY -cne 'TRIMIHI/ai-writing-studio' -or
+               $env:GITHUB_EVENT_NAME -cne 'workflow_dispatch' -or $env:GITHUB_REF -cne 'refs/heads/main' -or
+               $env:GITHUB_RUN_NUMBER -cne '1' -or $env:GITHUB_RUN_ATTEMPT -cne '1' -or
