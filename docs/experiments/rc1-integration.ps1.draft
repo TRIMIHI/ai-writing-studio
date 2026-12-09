@@ -126,7 +126,7 @@ function Stop-Rc1Owned($RootProcess,[hashtable]$Known) {
     }
     throw 'RC1_CLEANUP_UNCERTAIN'
 }
-function Invoke-Rc1Monitored([string]$Exe,[string[]]$Args,[string]$Working,
+function Invoke-Rc1Monitored([string]$Exe,[string[]]$Arguments,[string]$Working,
     [string]$Root,[hashtable]$Environment,[Diagnostics.Stopwatch]$Clock,$Limits) {
     Assert-Rc1Path $Exe
     Assert-Rc1Path $Working
@@ -142,7 +142,7 @@ function Invoke-Rc1Monitored([string]$Exe,[string[]]$Args,[string]$Working,
     $psi.CreateNoWindow = $true
     $psi.Environment.Clear()
     foreach ($key in $Environment.Keys) { $psi.Environment[$key] = $Environment[$key] }
-    foreach ($arg in $Args) { $psi.ArgumentList.Add($arg) }
+    foreach ($arg in $Arguments) { $psi.ArgumentList.Add($arg) }
     $p = [Diagnostics.Process]::new()
     $p.StartInfo = $psi
     $out = [IO.MemoryStream]::new()
@@ -287,11 +287,11 @@ function Import-Rc1Source([string]$Git,[string]$Root,[hashtable]$EnvMap,[Diagnos
     $gitDir = Join-Path $Root 'git'
     $source = Join-Path $Root 'source'
     $prefix = @('-c','credential.helper=','-c','http.followRedirects=false','-c','http.sslVerify=true',
-        '-c','protocol.allow=never','-c','protocol.https.allow=always','-c','core.hooksPath='+(Join-Path $Root 'template'),
+        '-c','protocol.allow=never','-c','protocol.https.allow=always','-c',('core.hooksPath='+(Join-Path $Root 'template')),
         '-c','gc.auto=0','-c','maintenance.auto=false')
     $fetchLimits = New-Rc1Limits
     $fetchLimits.WorkspaceBytes = 64MB
-    $null = Invoke-Rc1Monitored $Git ($prefix+@('init','--bare','--object-format=sha1','--template='+(Join-Path $Root 'template'),$gitDir)) $gitDir $Root $EnvMap $Clock $fetchLimits
+    $null = Invoke-Rc1Monitored $Git ($prefix+@('init','--bare','--object-format=sha1',('--template='+(Join-Path $Root 'template')),$gitDir)) $gitDir $Root $EnvMap $Clock $fetchLimits
     $null = Invoke-Rc1Monitored $Git ($prefix+@('fetch','--depth=1','--no-tags','--no-recurse-submodules','https://github.com/TRIMIHI/ai-writing-studio.git',$sha)) $gitDir $Root $EnvMap $Clock $fetchLimits
     $result = Invoke-Rc1Monitored $Git ($prefix+@('rev-parse','FETCH_HEAD')) $gitDir $Root $EnvMap $Clock $fetchLimits
     if ((Convert-Rc1Utf8 $result.Out).Trim() -cne $sha) { throw 'RC1_COMMIT_DRIFT' }
@@ -330,11 +330,11 @@ function Save-Rc1Stage([string]$Root,[string]$Name,$Result,[ref]$Total) {
     $json = [Text.Encoding]::UTF8.GetBytes(($record | ConvertTo-Json -Compress))
     $next = [decimal]$Total.Value + $Result.Out.Length + $Result.Err.Length + $json.Length
     if ($next -ge 4MB) { throw 'RC1_EVIDENCE_LIMIT' }
+    $payloads = @{stdout=$Result.Out; stderr=$Result.Err; json=$json}
     foreach ($suffix in @('stdout','stderr','json')) {
         $path = Join-Path $logs ($Name+'.'+$suffix)
         if (Test-Path -LiteralPath $path -ErrorAction Stop) { throw 'RC1_EXISTING_FILE' }
-        $bytes = switch ($suffix) { 'stdout' { ,$Result.Out } 'stderr' { ,$Result.Err } 'json' { ,$json } }
-        [IO.File]::WriteAllBytes($path,[byte[]]$bytes)
+        [IO.File]::WriteAllBytes($path,[byte[]]$payloads[$suffix])
     }
     $Total.Value = [long]$next
 }
