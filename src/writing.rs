@@ -14,6 +14,17 @@ pub enum Error {
     Conflict { actual: u64 },
     Exhausted,
     NoHistory,
+    EmptyQuery,
+    InvalidOrder,
+    MatchChanged,
+}
+
+/// Search hits are scoped to the originating project instance.
+#[derive(Debug, PartialEq, Eq)]
+pub struct SearchHit {
+    pub chapter: ChapterId,
+    pub revision: u64,
+    pub range: std::ops::Range<usize>,
 }
 
 #[derive(Debug)]
@@ -88,6 +99,48 @@ impl Project {
     }
     pub fn chapter(&self, id: ChapterId) -> Option<&Chapter> {
         self.chapters.iter().find(|c| c.id == id)
+    }
+    /// Exact, case-sensitive, non-overlapping matches in chapter order.
+    /// Bounded result allocation; caller chooses limit and may request one extra hit.
+    pub fn search(&self, query: &str, limit: usize) -> Result<Vec<SearchHit>, Error> {
+        if query.is_empty() { return Err(Error::EmptyQuery); }
+        Ok(self.chapters.iter().flat_map(|c| {
+            c.text.match_indices(query).map(move |(start, matched)| SearchHit {
+                chapter: c.id, revision: c.revision, range: start..start + matched.len(),
+            })
+        }).take(limit).collect())
+    }
+    pub fn replace_hit(&mut self, hit: &SearchHit, query: &str, replacement: &str) -> Result<u64, Error> {
+        if query.is_empty() { return Err(Error::EmptyQuery); }
+        let c = self.chapter(hit.chapter).ok_or(Error::UnknownChapter)?;
+        if c.revision != hit.revision { return Err(Error::Conflict { actual: c.revision }); }
+        let selected = crate::text::slice(&c.text, hit.range.clone()).map_err(|_| Error::InvalidRange)?;
+        if selected != query { return Err(Error::MatchChanged); }
+        self.edit_range(hit.chapter, hit.revision, hit.range.clone(), replacement)
+    }
+    /// Preview is explicit; caller must approve this chapter's result before applying.
+    pub fn preview_replace_all(&self, id: ChapterId, expected: u64, query: &str, replacement: &str) -> Result<(String, usize), Error> {
+        if query.is_empty() { return Err(Error::EmptyQuery); }
+        let c = self.chapter(id).ok_or(Error::UnknownChapter)?;
+        if c.revision != expected { return Err(Error::Conflict { actual: c.revision }); }
+        Ok((c.text.replace(query, replacement), c.text.matches(query).count()))
+    }
+    /// Title changes do not affect text revision or text-only undo history.
+    pub fn rename_chapter(&mut self, id: ChapterId, title: String) -> Result<(), Error> {
+        let c = self.chapters.iter_mut().find(|c| c.id == id).ok_or(Error::UnknownChapter)?;
+        if title.trim().is_empty() { return Err(Error::EmptyTitle); }
+        c.title = title;
+        Ok(())
+    }
+    /// Destination is the final zero-based index, not an insertion gap.
+    pub fn move_chapter(&mut self, id: ChapterId, destination: usize) -> Result<(), Error> {
+        let source = self.chapters.iter().position(|c| c.id == id).ok_or(Error::UnknownChapter)?;
+        if destination >= self.chapters.len() { return Err(Error::InvalidOrder); }
+        if source != destination {
+            let chapter = self.chapters.remove(source);
+            self.chapters.insert(destination, chapter);
+        }
+        Ok(())
     }
     /// Byte-range edit against the current chapter revision.
     pub fn edit_range(&mut self, id: ChapterId, expected: u64, range: std::ops::Range<usize>, replacement: &str) -> Result<u64, Error> {
@@ -296,5 +349,90 @@ mod tests {
         assert_eq!(p.chapter(id).unwrap().text(), "small");
         assert!(!p.chapter(id).unwrap().can_redo());
         assert!(!p.chapter(id).unwrap().can_undo());
+    }
+    #[test]
+    fn search_unicode_order_and_limit() {
+        let mut p = project();
+        let a = p.add_chapter("A".into()).unwrap();
+        let b = p.add_chapter("B".into()).unwrap();
+        p.replace_text(a, 0, "ế漢ế".into()).unwrap();
+        p.replace_text(b, 0, "ế".into()).unwrap();
+        let hits = p.search("ế", 2).unwrap();
+        assert_eq!(hits, vec![SearchHit { chapter: a, revision: 1, range: 0..3 },
+            SearchHit { chapter: a, revision: 1, range: 6..9 }]);
+        assert_eq!(p.search("ế", 3).unwrap()[2].chapter, b);
+        assert!(p.search("Ế", 10).unwrap().is_empty());
+        assert!(p.search("ế", 0).unwrap().is_empty());
+        assert_eq!(p.search("", 10), Err(Error::EmptyQuery));
+    }
+
+    #[test]
+    fn exact_normalization_and_nonoverlap() {
+        let mut p = project();
+        let a = p.add_chapter("A".into()).unwrap();
+        p.replace_text(a, 0, "é e\u{301} aaa 👩‍💻".into()).unwrap();
+        assert_eq!(p.search("é", 10).unwrap().len(), 1);
+        assert_eq!(p.search("e\u{301}", 10).unwrap().len(), 1);
+        assert_eq!(p.search("aa", 10).unwrap().len(), 1);
+        assert_eq!(p.search("👩‍💻", 10).unwrap().len(), 1);
+    }
+
+    #[test]
+    fn replace_hit_checks_revision_and_content() {
+        let mut p = project();
+        let a = p.add_chapter("A".into()).unwrap();
+        p.replace_text(a, 0, "ế漢".into()).unwrap();
+        let hit = p.search("ế", 1).unwrap().pop().unwrap();
+        assert_eq!(p.replace_hit(&hit, "漢", "x"), Err(Error::MatchChanged));
+        assert_eq!(p.replace_hit(&hit, "ế", "日"), Ok(2));
+        assert_eq!(p.replace_hit(&hit, "ế", "x"), Err(Error::Conflict { actual: 2 }));
+        assert_eq!(p.undo(a, 2), Ok(3));
+        assert_eq!(p.chapter(a).unwrap().text(), "ế漢");
+        assert_eq!(p.replace_hit(&hit, "ế", "x"), Err(Error::Conflict { actual: 3 }));
+    }
+
+    #[test]
+    fn preview_bulk_then_guarded_commit() {
+        let mut p = project();
+        let a = p.add_chapter("A".into()).unwrap();
+        p.replace_text(a, 0, "漢漢".into()).unwrap();
+        let (preview, count) = p.preview_replace_all(a, 1, "漢", "ế").unwrap();
+        assert_eq!(count, 2);
+        assert_eq!(p.chapter(a).unwrap().text(), "漢漢");
+        assert_eq!(p.replace_text(a, 1, preview), Ok(2));
+        assert_eq!(p.undo(a, 2), Ok(3));
+        assert_eq!(p.chapter(a).unwrap().text(), "漢漢");
+        assert_eq!(p.preview_replace_all(a, 1, "漢", ""), Err(Error::Conflict { actual: 3 }));
+    }
+
+    #[test]
+    fn rename_move_preserve_history_and_ids() {
+        let mut p = project();
+        let a = p.add_chapter("A".into()).unwrap();
+        let b = p.add_chapter("B".into()).unwrap();
+        let c = p.add_chapter("C".into()).unwrap();
+        p.replace_text(a, 0, "ế".into()).unwrap();
+        p.undo(a, 1).unwrap();
+        p.rename_chapter(a, "Mới".into()).unwrap();
+        p.move_chapter(a, 2).unwrap();
+        assert_eq!(p.chapters().iter().map(Chapter::id).collect::<Vec<_>>(), vec![b,c,a]);
+        assert_eq!(p.chapter(a).unwrap().title(), "Mới");
+        assert_eq!(p.redo(a, 2), Ok(3));
+        assert_eq!(p.chapter(a).unwrap().text(), "ế");
+        p.move_chapter(a, 0).unwrap();
+        assert_eq!(p.chapters()[0].id(), a);
+        assert_eq!(p.undo(a, 3), Ok(4));
+    }
+
+    #[test]
+    fn invalid_organization_preserves_state() {
+        let mut p = project();
+        let a = p.add_chapter("A".into()).unwrap();
+        assert_eq!(p.rename_chapter(a, " ".into()), Err(Error::EmptyTitle));
+        assert_eq!(p.move_chapter(a, 1), Err(Error::InvalidOrder));
+        assert_eq!(p.move_chapter(ChapterId(99), 0), Err(Error::UnknownChapter));
+        assert_eq!(p.move_chapter(a, 0), Ok(()));
+        assert_eq!(p.chapters()[0].title(), "A");
+        assert_eq!(p.chapters()[0].revision(), 0);
     }
 }
