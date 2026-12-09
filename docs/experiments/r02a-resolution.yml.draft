@@ -5,7 +5,7 @@ on:
 permissions: {}
 jobs:
   resolve:
-    if: false
+    if: ${{ false }}
     runs-on: windows-2025
     timeout-minutes: 10
     steps:
@@ -28,7 +28,8 @@ jobs:
           $env:CARGO_NET_RETRY = '0'
           $env:CARGO_HTTP_TIMEOUT = '30'
           $env:CARGO_HTTP_SSL_VERIFY = 'true'
-          $env:RUSTUP_AUTO_INSTALL = '0'
+          # Do not invoke rustup proxies or toolchain discovery that may install.
+          $toolchain = Join-Path $env:USERPROFILE '.rustup/toolchains/1.100.1-x86_64-pc-windows-msvc/bin'
           $ancestor = Get-Item -LiteralPath $root
           while ($null -ne $ancestor) {
             foreach ($name in @('.cargo/config','.cargo/config.toml','rust-toolchain','rust-toolchain.toml')) {
@@ -36,8 +37,9 @@ jobs:
             }
             $ancestor = $ancestor.Parent
           }
-          $cargo = (rustup which --toolchain 1.100.1-x86_64-pc-windows-msvc cargo)
-          $rustc = (rustup which --toolchain 1.100.1-x86_64-pc-windows-msvc rustc)
+          $cargo = Join-Path $toolchain 'cargo.exe'
+          $rustc = Join-Path $toolchain 'rustc.exe'
+          if (!(Test-Path -LiteralPath $cargo -PathType Leaf) -or !(Test-Path -LiteralPath $rustc -PathType Leaf)) { throw 'Pinned tools absent' }
           $env:RUSTC = $rustc
           $cv = & $cargo -V
           $rv = & $rustc -Vv
@@ -66,6 +68,7 @@ jobs:
           # No enforced egress allowlist. Separate residual-risk approval required.
           $before = @(Get-NetAdapterStatistics | Select-Object Name,ReceivedBytes)
           if (!$before.Count) { throw 'Network counters unavailable' }
+          $previous = $before
           $clock = [Diagnostics.Stopwatch]::StartNew()
           $p = Start-Process -FilePath $cargo -ArgumentList 'generate-lockfile' -PassThru -NoNewWindow -RedirectStandardOutput stdout.txt -RedirectStandardError stderr.txt
           try {
@@ -76,8 +79,11 @@ jobs:
               foreach ($b in $before) {
                 $a = @($now | Where-Object Name -CEQ $b.Name)
                 if ($a.Count -ne 1 -or $null -eq $a[0].ReceivedBytes -or $null -eq $b.ReceivedBytes -or $a[0].ReceivedBytes -lt $b.ReceivedBytes) { throw 'Counter unavailable/reset' }
+                $prior = @($previous | Where-Object Name -CEQ $b.Name)
+                if ($prior.Count -ne 1 -or $a[0].ReceivedBytes -lt $prior[0].ReceivedBytes) { throw 'Counter decreased' }
                 $received += ($a[0].ReceivedBytes - $b.ReceivedBytes)
               }
+              $previous = $now
               $disk = (Get-ChildItem -LiteralPath $root -Recurse -Force -File | Measure-Object Length -Sum).Sum
               if ($received -ge 1GB -or $disk -ge 4GB -or $clock.Elapsed.TotalSeconds -ge 480) { throw 'Monitored threshold reached' }
               if ($p.HasExited) { break }
@@ -92,10 +98,12 @@ jobs:
           $blocks = [regex]::Split($lock,'(?m)^\[\[package\]\][ \t]*\r?$')
           if ($blocks.Count -lt 2 -or $blocks[0] -notmatch '(?m)^version = 4\r?$') { throw 'Lock format' }
           $locked = @{}
+          $seen = @{}
           $roots = 0
           foreach ($block in $blocks[1..($blocks.Count-1)]) {
             $f = @{}
             $deps = $false
+            $seenDeps = $false
             foreach ($line in ($block -split '\r?\n')) {
               if ($line -match '^\s*$') { continue }
               if ($deps) {
@@ -103,12 +111,16 @@ jobs:
                 if ($line -notmatch '^ "[A-Za-z0-9_.+ ():/#-]+",$') { throw 'Dependency syntax' }
                 continue
               }
-              if ($line -ceq 'dependencies = [') { $deps = $true; continue }
+              if ($line -ceq 'dependencies = [') { if ($seenDeps) { throw 'Duplicate dependencies' }; $seenDeps = $true; $deps = $true; continue }
               if ($line -cnotmatch '^(name|version|source|checksum) = "([^"]+)"$') { throw 'Lock field' }
               if ($f.ContainsKey($Matches[1])) { throw 'Duplicate field' }
               $f[$Matches[1]] = $Matches[2]
             }
+            if (!$f.ContainsKey('name') -or !$f.ContainsKey('version')) { throw 'Missing identity' }
             if ($deps -or $f.name -cnotmatch '^[A-Za-z0-9_-]+$' -or $f.version -cnotmatch '^[0-9]+\.[0-9]+\.[0-9]+([+-][A-Za-z0-9.+-]+)?$') { throw 'Identity' }
+            $identity = "$($f.name)@$($f.version)"
+            if ($seen.ContainsKey($identity)) { throw 'Duplicate identity' }
+            $seen[$identity] = $true
             if (!$f.ContainsKey('source')) {
               if ($f.name -cne 'r02-resolution' -or $f.version -cne '0.0.0' -or $f.ContainsKey('checksum')) { throw 'Local source' }
               $roots++; continue
@@ -133,6 +145,7 @@ jobs:
           $locked | ConvertTo-Json | Set-Content -Encoding utf8 lock-inventory.json
           @{received_bytes_sample=$received; workspace_logical_bytes_sample=$disk; elapsed_seconds=$clock.Elapsed.TotalSeconds; utc=[DateTime]::UtcNow.ToString('o'); run_id=$env:GITHUB_RUN_ID; commit=$env:GITHUB_SHA} | ConvertTo-Json | Set-Content -Encoding utf8 monitor.json
           $total = 0
+          $lockHash = (Get-FileHash -LiteralPath Cargo.lock -Algorithm SHA256).Hash
           foreach ($name in @('Cargo.toml','Cargo.lock','toolchain.txt','lock-inventory.json','monitor.json')) {
             $size = (Get-Item -LiteralPath $name).Length
             if ($size -gt (4194304-$total)) { throw 'Evidence cap' }
@@ -146,4 +159,5 @@ jobs:
               Write-Output "DATA $name $i $($b64.Substring($i,[Math]::Min(3000,$b64.Length-$i)))"
             }
           }
+          if ((Get-FileHash -LiteralPath Cargo.lock -Algorithm SHA256).Hash -cne $lockHash) { throw 'Lock changed during export' }
           Write-Output 'R02A COLLECTION ONLY — independent readback required'
