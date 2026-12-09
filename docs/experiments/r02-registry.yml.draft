@@ -1,0 +1,65 @@
+# INERT DRAFT. DO NOT PROMOTE: hard acquisition limits and billing review pending.
+name: R02 Dependency Resolution
+on:
+  workflow_dispatch:
+permissions: {}
+jobs:
+  resolve:
+    # Deliberate fail-closed activation interlock; requires separate reviewed change.
+    if: ${{ false }}
+    runs-on: windows-2025
+    timeout-minutes: 10
+    steps:
+      - name: Resolve without compiling
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          if ($env:GITHUB_REPOSITORY -cne 'TRIMIHI/ai-writing-studio' -or $env:GITHUB_REF -cne 'refs/heads/main' -or $env:GITHUB_RUN_ATTEMPT -ne '1' -or $env:GITHUB_RUN_NUMBER -ne '1') { throw 'Run guard' }
+          $event = Get-Content -Raw $env:GITHUB_EVENT_PATH | ConvertFrom-Json
+          if ($event.repository.private -ne $false -or $event.repository.visibility -cne 'public') { throw 'Public repository required' }
+          $root = Join-Path $env:RUNNER_TEMP ('r02-' + $env:GITHUB_RUN_ID)
+          New-Item -ItemType Directory -Path $root | Out-Null
+          Set-Location $root
+          Get-ChildItem Env: | Where-Object Name -Match '^(CARGO_|RUSTFLAGS$|RUSTC_|RUSTUP_TOOLCHAIN$|RUSTC$|HTTP_PROXY$|HTTPS_PROXY$|ALL_PROXY$|NO_PROXY$)' | ForEach-Object { Remove-Item "Env:$($_.Name)" }
+          $env:CARGO_HOME = Join-Path $root 'cargo-home'
+          $env:CARGO_REGISTRIES_CRATES_IO_PROTOCOL = 'sparse'
+          $env:CARGO_NET_RETRY = '0'
+          $env:CARGO_HTTP_TIMEOUT = '30'
+          $env:RUSTUP_AUTO_INSTALL = '0'
+          rustc -Vv
+          cargo -V
+          if ((rustc -Vv | Select-String '^host: x86_64-pc-windows-msvc$').Count -ne 1) { throw 'Wrong host' }
+          New-Item -ItemType Directory src | Out-Null
+          Set-Content -Encoding utf8 src/lib.rs '// Resolution-only target; never compiled.'
+          @'
+          [package]
+          name = "r02-resolution"
+          version = "0.0.0"
+          edition = "2024"
+          rust-version = "1.95"
+          publish = false
+          [workspace]
+          resolver = "3"
+          [dependencies.eframe]
+          version = "=0.38.0"
+          default-features = false
+          features = ["accesskit", "clipboard", "default_fonts", "system_fonts", "wgpu_no_default_features"]
+          [dependencies.wgpu]
+          version = "=30.0.0"
+          default-features = false
+          features = ["dx12", "std", "wgsl"]
+          '@ | Set-Content -Encoding utf8 Cargo.toml
+          # BLOCKER: replace this unconditional stop only after reviewed acquisition
+          # quotas, effective config/source checks and ZERO-COST confirmation.
+          throw 'R02 acquisition interlock: NOT AUTHORIZED'
+          cargo generate-lockfile
+          cargo fetch --locked --target x86_64-pc-windows-msvc
+          $env:CARGO_NET_OFFLINE = 'true'
+          cargo metadata --format-version 1 --locked --offline --filter-platform x86_64-pc-windows-msvc | Set-Content -Encoding utf8 metadata.json
+          cargo tree --locked --offline --target x86_64-pc-windows-msvc -e normal,build,dev | Set-Content -Encoding utf8 tree.txt
+          cargo tree --locked --offline --target x86_64-pc-windows-msvc -e features | Set-Content -Encoding utf8 features.txt
+          cargo tree --locked --offline --target x86_64-pc-windows-msvc -d | Set-Content -Encoding utf8 duplicates.txt
+          # Evidence export, source/checksum validation and audit inventory must
+          # be implemented and reviewed before removing the interlocks.
+          throw 'R02 evidence export not implemented'
