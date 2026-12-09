@@ -17,6 +17,13 @@ jobs:
           $event = Get-Content -Raw $env:GITHUB_EVENT_PATH | ConvertFrom-Json
           if ($event.repository.private -ne $false -or $event.repository.visibility -cne 'public') { throw 'Public repository required' }
           $PSVersionTable.PSVersion.ToString()
+          # Parse exact resolution script as inert text; never execute.
+          $encoded = 'bjogfAokRXJyb3JBY3Rpb25QcmVmZXJlbmNlID0gJ1N0b3AnCiRQU05hdGl2ZUNvbW1hbmRVc2VFcnJvckFjdGlvblByZWZlcmVuY2UgPSAkdHJ1ZQp0aHJvdyAnUjAyQSBOT1QgQVVUSE9SSVpFRCcKaWYgKCRlbnY6R0lUSFVCX1JFUE9TSVRPUlkgLWNuZSAnVFJJTUlISS9haS13cml0aW5nLXN0dWRpbycgLW9yICRlbnY6R0lUSFVCX1JFRiAtY25lICdyZWZzL2hlYWRzL21haW4nIC1vciAkZW52OkdJVEhVQl9SVU5fQVRURU1QVCAtbmUgJzEnIC1vciAkZW52OkdJVEhVQl9SVU5fTlVNQkVSIC1uZSAnMScpIHsgdGhyb3cgJ1J1biBndWFyZCcgfQokZXZlbnQgPSBHZXQtQ29udGVudCAtUmF3ICRlbnY6R0lUSFVCX0VWRU5UX1BBVEggfCBDb252ZXJ0RnJvbS1Kc29uCmlmICgkZXZlbnQucmVwb3NpdG9yeS5wcml2YXRlIC1uZSAkZmFsc2UgLW9yICRldmVudC5yZXBvc2l0b3J5LnZpc2liaWxpdHkgLWNuZSAncHVibGljJykgeyB0aHJvdyAnUHVibGljIHJlcG9zaXRvcnkgcmVxdWlyZWQnIH0KJHJvb3QgPSBKb2luLVBhdGggJGVudjpSVU5ORVJfVEVNUCAoJ3IwMmEtJyArICRlbnY6R0lUSFVCX1JVTl9JRCkKTmV3LUl0ZW0gLUl0ZW1UeXBlIERpcmVjdG9yeSAtUGF0aCAkcm9vdCB8IE91dC1OdWxsClNldC1Mb2NhdGlvbiAkcm9vdApHZXQtQ2hpbGRJdGVtIEVudjogfCBXaGVyZS1PYmplY3QgTmFtZSAtTWF0Y2ggJ14oQ0FSR09ffFJVU1R8R0lUX3wuKlBST1hZJHxTU0xfQ0VSVF98Q1VSTF98U1NIX3xHSF9UT0tFTiR8R0lUSFVCX1RPS0VOJCknIHwgRm9yRWFjaC1PYmplY3QgeyBSZW1vdmUtSXRlbSAiRW52OiQoJF8uTmFtZSkiIH0KJGVudjpDQVJHT19IT01FID0gSm9pbi1QYXRoICRyb290ICdjYXJnby1ob21lJwokZW52OlRFTVAgPSAkcm9vdAokZW52OlRNUCA9ICRyb290CiRlbnY6Q0FSR09fUkVHSVNUUklFU19DUkFURVNfSU9fUFJPVE9DT0wgPSAnc3BhcnNlJwokZW52OkNBUkdPX05FVF9SRVRSWSA9ICcwJwokZW52OkNBUkdPX0hUVFBfVElNRU9VVCA9ICczMCcKJGVudjpDQVJHT19IVFRQX1NTTF9WRVJJRlkgPSAndHJ1ZScKIyBEbyBub3QgaW52b2tlIHJ1c3R1cCBwcm94aWVzIG9yIHRvb2xjaGFpbiBkaXNjb3ZlcnkgdGhhdCBtYXkgaW5zdGFsbC4KJHRvb2xjaGFpbiA9IEpvaW4tUGF0aCAkZW52OlVTRVJQUk9GSUxFICcucnVzdHVwL3Rvb2xjaGFpbnMvMS4xMDAuMS14ODZfNjQtcGMtd2luZG93cy1tc3ZjL2JpbicKJGFuY2VzdG9yID0gR2V0LUl0ZW0gLUxpdGVyYWxQYXRoICRyb290CndoaWxlICgkbnVsbCAtbmUgJGFuY2VzdG9yKSB7CiAgZm9yZWFjaCAoJG5hbWUgaW4gQCgnLmNhcmdvL2NvbmZpZycsJy5jYXJnby9jb25maWcudG9tbCcsJ3J1c3QtdG9vbGNoYWluJywncnVzdC10b29sY2hhaW4udG9tbCcpKSB7CiAgICBpZiAoVGVzdC1QYXRoIC1MaXRlcmFsUGF0aCAoSm9pbi1QYXRoICRhbmNlc3Rvci5GdWxsTmFtZSAkbmFtZSkpIHsgdGhyb3cgJ0luaGVyaXRlZCBjb25maWd1cmF0aW9uJyB9CiAgfQogICRhbmNlc3RvciA9ICRhbmNlc3Rvci5QYXJlbnQKfQokY2FyZ28gPSBKb2luLVBhdGggJHRvb2xjaGFpbiAnY2FyZ28uZXhlJwokcnVzdGMgPSBKb2luLVBhdGggJHRvb2xjaGFpbiAncnVzdGMuZXhlJwppZiAoIShUZXN0LVBhdGggLUxpdGVyYWxQYXRoICRjYXJnbyAtUGF0aFR5cGUgTGVhZikgLW9yICEoVGVzdC1QYXRoIC1MaXRlcmFsUGF0aCAkcnVzdGMgLVBhdGhUeXBlIExlYWYpKSB7IHRocm93ICdQaW5uZWQgdG9vbHMgYWJzZW50JyB9CiRlbnY6UlVTVEMgPSAkcnVzdGMKJGN2ID0gJiAkY2FyZ28gLVYKJHJ2ID0gJiAkcnVzdGMgLVZ2CmlmICgkY3YgLW5vdG1hdGNoICdeY2FyZ28gMVwuMTAwXC4xICcgLW9yICEoJHJ2IC1tYXRjaCAnXnJ1c3RjIDFcLjEwMFwuMSAnKSAtb3IgJHJ2IC1jbm90Y29udGFpbnMgJ2hvc3Q6IHg4Nl82NC1wYy13aW5kb3dzLW1zdmMnKSB7IHRocm93ICdUb29sY2hhaW4gZHJpZnQnIH0KQCgkY3Y7ICRydikgfCBTZXQtQ29udGVudCAtRW5jb2RpbmcgdXRmOCB0b29sY2hhaW4udHh0Ck5ldy1JdGVtIC1JdGVtVHlwZSBEaXJlY3Rvcnkgc3JjIHwgT3V0LU51bGwKU2V0LUNvbnRlbnQgLUVuY29kaW5nIHV0Zjggc3JjL2xpYi5ycyAnLy8gTmV2ZXIgY29tcGlsZWQuJwpAJwpbcGFja2FnZV0KbmFtZSA9ICJyMDItcmVzb2x1dGlvbiIKdmVyc2lvbiA9ICIwLjAuMCIKZWRpdGlvbiA9ICIyMDI0IgpydXN0LXZlcnNpb24gPSAiMS45NSIKcHVibGlzaCA9IGZhbHNlClt3b3Jrc3BhY2VdCnJlc29sdmVyID0gIjMiCltkZXBlbmRlbmNpZXMuZWZyYW1lXQp2ZXJzaW9uID0gIj0wLjM4LjAiCmRlZmF1bHQtZmVhdHVyZXMgPSBmYWxzZQpmZWF0dXJlcyA9IFsiYWNjZXNza2l0IiwgImNsaXBib2FyZCIsICJkZWZhdWx0X2ZvbnRzIiwgInN5c3RlbV9mb250cyIsICJ3Z3B1X25vX2RlZmF1bHRfZmVhdHVyZXMiXQpbZGVwZW5kZW5jaWVzLndncHVdCnZlcnNpb24gPSAiPTMwLjAuMCIKZGVmYXVsdC1mZWF0dXJlcyA9IGZhbHNlCmZlYXR1cmVzID0gWyJkeDEyIiwgInN0ZCIsICJ3Z3NsIl0KJ0AgfCBTZXQtQ29udGVudCAtRW5jb2RpbmcgdXRmOCBDYXJnby50b21sCiMgTm8gZW5mb3JjZWQgZWdyZXNzIGFsbG93bGlzdC4gU2VwYXJhdGUgcmVzaWR1YWwtcmlzayBhcHByb3ZhbCByZXF1aXJlZC4KJGJlZm9yZSA9IEAoR2V0LU5ldEFkYXB0ZXJTdGF0aXN0aWNzIHwgU2VsZWN0LU9iamVjdCBOYW1lLFJlY2VpdmVkQnl0ZXMpCmlmICghJGJlZm9yZS5Db3VudCkgeyB0aHJvdyAnTmV0d29yayBjb3VudGVycyB1bmF2YWlsYWJsZScgfQokcHJldmlvdXMgPSAkYmVmb3JlCiRjbG9jayA9IFtEaWFnbm9zdGljcy5TdG9wd2F0Y2hdOjpTdGFydE5ldygpCiRwID0gU3RhcnQtUHJvY2VzcyAtRmlsZVBhdGggJGNhcmdvIC1Bcmd1bWVudExpc3QgJ2dlbmVyYXRlLWxvY2tmaWxlJyAtUGFzc1RocnUgLU5vTmV3V2luZG93IC1SZWRpcmVjdFN0YW5kYXJkT3V0cHV0IHN0ZG91dC50eHQgLVJlZGlyZWN0U3RhbmRhcmRFcnJvciBzdGRlcnIudHh0CnRyeSB7CiAgd2hpbGUgKCR0cnVlKSB7CiAgICAkbm93ID0gQChHZXQtTmV0QWRhcHRlclN0YXRpc3RpY3MgfCBTZWxlY3QtT2JqZWN0IE5hbWUsUmVjZWl2ZWRCeXRlcykKICAgIGlmICgkbm93LkNvdW50IC1uZSAkYmVmb3JlLkNvdW50KSB7IHRocm93ICdBZGFwdGVyIHNldCBjaGFuZ2VkJyB9CiAgICAkcmVjZWl2ZWQgPSAwTAogICAgZm9yZWFjaCAoJGIgaW4gJGJlZm9yZSkgewogICAgICAkYSA9IEAoJG5vdyB8IFdoZXJlLU9iamVjdCBOYW1lIC1DRVEgJGIuTmFtZSkKICAgICAgaWYgKCRhLkNvdW50IC1uZSAxIC1vciAkbnVsbCAtZXEgJGFbMF0uUmVjZWl2ZWRCeXRlcyAtb3IgJG51bGwgLWVxICRiLlJlY2VpdmVkQnl0ZXMgLW9yICRhWzBdLlJlY2VpdmVkQnl0ZXMgLWx0ICRiLlJlY2VpdmVkQnl0ZXMpIHsgdGhyb3cgJ0NvdW50ZXIgdW5hdmFpbGFibGUvcmVzZXQnIH0KICAgICAgJHByaW9yID0gQCgkcHJldmlvdXMgfCBXaGVyZS1PYmplY3QgTmFtZSAtQ0VRICRiLk5hbWUpCiAgICAgIGlmICgkcHJpb3IuQ291bnQgLW5lIDEgLW9yICRhWzBdLlJlY2VpdmVkQnl0ZXMgLWx0ICRwcmlvclswXS5SZWNlaXZlZEJ5dGVzKSB7IHRocm93ICdDb3VudGVyIGRlY3JlYXNlZCcgfQogICAgICAkcmVjZWl2ZWQgKz0gKCRhWzBdLlJlY2VpdmVkQnl0ZXMgLSAkYi5SZWNlaXZlZEJ5dGVzKQogICAgfQogICAgJHByZXZpb3VzID0gJG5vdwogICAgJGRpc2sgPSAoR2V0LUNoaWxkSXRlbSAtTGl0ZXJhbFBhdGggJHJvb3QgLVJlY3Vyc2UgLUZvcmNlIC1GaWxlIHwgTWVhc3VyZS1PYmplY3QgTGVuZ3RoIC1TdW0pLlN1bQogICAgaWYgKCRyZWNlaXZlZCAtZ2UgMUdCIC1vciAkZGlzayAtZ2UgNEdCIC1vciAkY2xvY2suRWxhcHNlZC5Ub3RhbFNlY29uZHMgLWdlIDQ4MCkgeyB0aHJvdyAnTW9uaXRvcmVkIHRocmVzaG9sZCByZWFjaGVkJyB9CiAgICBpZiAoJHAuSGFzRXhpdGVkKSB7IGJyZWFrIH0KICAgIFN0YXJ0LVNsZWVwIC1TZWNvbmRzIDEKICB9CiAgaWYgKCRwLkV4aXRDb2RlIC1uZSAwKSB7IHRocm93ICdSZXNvbHV0aW9uIGZhaWxlZCcgfQp9IGZpbmFsbHkgewogIGlmICghJHAuSGFzRXhpdGVkKSB7ICRwLktpbGwoJHRydWUpOyAkcC5XYWl0Rm9yRXhpdCgpIH0KfQppZiAoKEdldC1JdGVtIENhcmdvLmxvY2spLkxlbmd0aCAtZ3QgMU1CKSB7IHRocm93ICdMb2NrIHRvbyBsYXJnZScgfQokbG9jayA9IEdldC1Db250ZW50IC1SYXcgQ2FyZ28ubG9jawokYmxvY2tzID0gW3JlZ2V4XTo6U3BsaXQoJGxvY2ssJyg/bSleXFtcW3BhY2thZ2VcXVxdWyBcdF0qXHI/JCcpCmlmICgkYmxvY2tzLkNvdW50IC1sdCAyIC1vciAkYmxvY2tzWzBdIC1ub3RtYXRjaCAnKD9tKV52ZXJzaW9uID0gNFxyPyQnKSB7IHRocm93ICdMb2NrIGZvcm1hdCcgfQokbG9ja2VkID0gQHt9CiRzZWVuID0gQHt9CiRyb290cyA9IDAKZm9yZWFjaCAoJGJsb2NrIGluICRibG9ja3NbMS4uKCRibG9ja3MuQ291bnQtMSldKSB7CiAgJGYgPSBAe30KICAkZGVwcyA9ICRmYWxzZQogICRzZWVuRGVwcyA9ICRmYWxzZQogIGZvcmVhY2ggKCRsaW5lIGluICgkYmxvY2sgLXNwbGl0ICdccj9cbicpKSB7CiAgICBpZiAoJGxpbmUgLW1hdGNoICdeXHMqJCcpIHsgY29udGludWUgfQogICAgaWYgKCRkZXBzKSB7CiAgICAgIGlmICgkbGluZSAtY2VxICddJykgeyAkZGVwcyA9ICRmYWxzZTsgY29udGludWUgfQogICAgICBpZiAoJGxpbmUgLW5vdG1hdGNoICdeICJbQS1aYS16MC05Xy4rICgpOi8jLV0rIiwkJykgeyB0aHJvdyAnRGVwZW5kZW5jeSBzeW50YXgnIH0KICAgICAgY29udGludWUKICAgIH0KICAgIGlmICgkbGluZSAtY2VxICdkZXBlbmRlbmNpZXMgPSBbJykgeyBpZiAoJHNlZW5EZXBzKSB7IHRocm93ICdEdXBsaWNhdGUgZGVwZW5kZW5jaWVzJyB9OyAkc2VlbkRlcHMgPSAkdHJ1ZTsgJGRlcHMgPSAkdHJ1ZTsgY29udGludWUgfQogICAgaWYgKCRsaW5lIC1jbm90bWF0Y2ggJ14obmFtZXx2ZXJzaW9ufHNvdXJjZXxjaGVja3N1bSkgPSAiKFteIl0rKSIkJykgeyB0aHJvdyAnTG9jayBmaWVsZCcgfQogICAgaWYgKCRmLkNvbnRhaW5zS2V5KCRNYXRjaGVzWzFdKSkgeyB0aHJvdyAnRHVwbGljYXRlIGZpZWxkJyB9CiAgICAkZlskTWF0Y2hlc1sxXV0gPSAkTWF0Y2hlc1syXQogIH0KICBpZiAoISRmLkNvbnRhaW5zS2V5KCduYW1lJykgLW9yICEkZi5Db250YWluc0tleSgndmVyc2lvbicpKSB7IHRocm93ICdNaXNzaW5nIGlkZW50aXR5JyB9CiAgaWYgKCRkZXBzIC1vciAkZi5uYW1lIC1jbm90bWF0Y2ggJ15bQS1aYS16MC05Xy1dKyQnIC1vciAkZi52ZXJzaW9uIC1jbm90bWF0Y2ggJ15bMC05XStcLlswLTldK1wuWzAtOV0rKFsrLV1bQS1aYS16MC05ListXSspPyQnKSB7IHRocm93ICdJZGVudGl0eScgfQogICRpZGVudGl0eSA9ICIkKCRmLm5hbWUpQCQoJGYudmVyc2lvbikiCiAgaWYgKCRzZWVuLkNvbnRhaW5zS2V5KCRpZGVudGl0eSkpIHsgdGhyb3cgJ0R1cGxpY2F0ZSBpZGVudGl0eScgfQogICRzZWVuWyRpZGVudGl0eV0gPSAkdHJ1ZQogIGlmICghJGYuQ29udGFpbnNLZXkoJ3NvdXJjZScpKSB7CiAgICBpZiAoJGYubmFtZSAtY25lICdyMDItcmVzb2x1dGlvbicgLW9yICRmLnZlcnNpb24gLWNuZSAnMC4wLjAnIC1vciAkZi5Db250YWluc0tleSgnY2hlY2tzdW0nKSkgeyB0aHJvdyAnTG9jYWwgc291cmNlJyB9CiAgICAkcm9vdHMrKzsgY29udGludWUKICB9CiAgaWYgKCRmLnNvdXJjZSAtY25lICdyZWdpc3RyeStodHRwczovL2dpdGh1Yi5jb20vcnVzdC1sYW5nL2NyYXRlcy5pby1pbmRleCcgLW9yICRmLmNoZWNrc3VtIC1jbm90bWF0Y2ggJ15bMC05YS1mXXs2NH0kJykgeyB0aHJvdyAnUmVnaXN0cnkvY2hlY2tzdW0nIH0KICAka2V5ID0gIiQoJGYubmFtZSlAJCgkZi52ZXJzaW9uKSIKICBpZiAoJGxvY2tlZC5Db250YWluc0tleSgka2V5KSkgeyB0aHJvdyAnRHVwbGljYXRlIGlkZW50aXR5JyB9CiAgJGxvY2tlZFska2V5XSA9ICRmLmNoZWNrc3VtCn0KaWYgKCRyb290cyAtbmUgMSkgeyB0aHJvdyAnUm9vdCBjb3VudCcgfQokZXhwZWN0ZWQgPSBAewogICdlZnJhbWVAMC4zOC4wJyA9ICczYjk3ZTJlNGIyYzNiNjMyMjkyN2Q3MTg2OWQxMzA0NmVjY2FmMGU3YzhkZDZmNDFkYTUwM2E0ZDVhY2E1Mjc4JwogICdlZ3VpQDAuMzguMCcgPSAnZTMxZWM4YWZlZjkxMjRmZjBkODc4MTg3ZmMwMjAyM2U2MWFmODgyM2UzMjhiYmVmZDRhNGMyYjExMmNhNDM4YicKICAnd2dwdUAzMC4wLjAnID0gJzZkOGY0YmQ0NGQ5MmRhNTI3MGYwMzQwOWRiYTlmOTUyZGFiMjRmMTI4ZTA1ZDZhNTU0OTI2MTAxZDFiZjkxMTQnCn0KZm9yZWFjaCAoJGtleSBpbiAkZXhwZWN0ZWQuS2V5cykgeyBpZiAoJGxvY2tlZFska2V5XSAtY25lICRleHBlY3RlZFska2V5XSkgeyB0aHJvdyAnUmVmZXJlbmNlIG1pc21hdGNoJyB9IH0KZm9yZWFjaCAoJG5hbWUgaW4gQCgnZWZyYW1lJywnZWd1aScsJ2VndWktd2dwdScsJ3dncHUnKSkgewogICR2ID0gaWYgKCRuYW1lIC1lcSAnd2dwdScpIHsgJzMwLjAuMCcgfSBlbHNlIHsgJzAuMzguMCcgfQogICRrZXlzID0gQCgkbG9ja2VkLktleXMgfCBXaGVyZS1PYmplY3QgeyAkXy5TdGFydHNXaXRoKCIkbmFtZUAiLFtTdHJpbmdDb21wYXJpc29uXTo6T3JkaW5hbCkgfSkKICBpZiAoJGtleXMuQ291bnQgLW5lIDEgLW9yICRrZXlzWzBdIC1jbmUgIiRuYW1lQCR2IikgeyB0aHJvdyAnUmVuZGVyZXIgZHJpZnQnIH0KfQokbG9ja2VkIHwgQ29udmVydFRvLUpzb24gfCBTZXQtQ29udGVudCAtRW5jb2RpbmcgdXRmOCBsb2NrLWludmVudG9yeS5qc29uCkB7cmVjZWl2ZWRfYnl0ZXNfc2FtcGxlPSRyZWNlaXZlZDsgd29ya3NwYWNlX2xvZ2ljYWxfYnl0ZXNfc2FtcGxlPSRkaXNrOyBlbGFwc2VkX3NlY29uZHM9JGNsb2NrLkVsYXBzZWQuVG90YWxTZWNvbmRzOyB1dGM9W0RhdGVUaW1lXTo6VXRjTm93LlRvU3RyaW5nKCdvJyk7IHJ1bl9pZD0kZW52OkdJVEhVQl9SVU5fSUQ7IGNvbW1pdD0kZW52OkdJVEhVQl9TSEF9IHwgQ29udmVydFRvLUpzb24gfCBTZXQtQ29udGVudCAtRW5jb2RpbmcgdXRmOCBtb25pdG9yLmpzb24KJHRvdGFsID0gMAokbG9ja0hhc2ggPSAoR2V0LUZpbGVIYXNoIC1MaXRlcmFsUGF0aCBDYXJnby5sb2NrIC1BbGdvcml0aG0gU0hBMjU2KS5IYXNoCmZvcmVhY2ggKCRuYW1lIGluIEAoJ0NhcmdvLnRvbWwnLCdDYXJnby5sb2NrJywndG9vbGNoYWluLnR4dCcsJ2xvY2staW52ZW50b3J5Lmpzb24nLCdtb25pdG9yLmpzb24nKSkgewogICRzaXplID0gKEdldC1JdGVtIC1MaXRlcmFsUGF0aCAkbmFtZSkuTGVuZ3RoCiAgaWYgKCRzaXplIC1ndCAoNDE5NDMwNC0kdG90YWwpKSB7IHRocm93ICdFdmlkZW5jZSBjYXAnIH0KICAkYnl0ZXMgPSBbSU8uRmlsZV06OlJlYWRBbGxCeXRlcygoSm9pbi1QYXRoICRyb290ICRuYW1lKSkKICAkdG90YWwgKz0gJGJ5dGVzLkxlbmd0aAogIGlmICgkdG90YWwgLWd0IDQxOTQzMDQpIHsgdGhyb3cgJ0V2aWRlbmNlIGNhcCcgfQogICRoYXNoID0gW0NvbnZlcnRdOjpUb0hleFN0cmluZyhbU2VjdXJpdHkuQ3J5cHRvZ3JhcGh5LlNIQTI1Nl06Okhhc2hEYXRhKCRieXRlcykpCiAgJGI2NCA9IFtDb252ZXJ0XTo6VG9CYXNlNjRTdHJpbmcoJGJ5dGVzKQogIFdyaXRlLU91dHB1dCAiRVZJREVOQ0UgJG5hbWUgU0hBMjU2PSRoYXNoIEJZVEVTPSQoJGJ5dGVzLkxlbmd0aCkiCiAgZm9yICgkaT0wOyAkaSAtbHQgJGI2NC5MZW5ndGg7ICRpKz0zMDAwKSB7CiAgICBXcml0ZS1PdXRwdXQgIkRBVEEgJG5hbWUgJGkgJCgkYjY0LlN1YnN0cmluZygkaSxbTWF0aF06Ok1pbigzMDAwLCRiNjQuTGVuZ3RoLSRpKSkpIgogIH0KfQppZiAoKEdldC1GaWxlSGFzaCAtTGl0ZXJhbFBhdGggQ2FyZ28ubG9jayAtQWxnb3JpdGhtIFNIQTI1NikuSGFzaCAtY25lICRsb2NrSGFzaCkgeyB0aHJvdyAnTG9jayBjaGFuZ2VkIGR1cmluZyBleHBvcnQnIH0KV3JpdGUtT3V0cHV0ICdSMDJBIENPTExFQ1RJT04gT05MWSDigJQgaW5kZXBlbmRlbnQgcmVhZGJhY2sgcmVxdWlyZWQnCg=='
+          $source = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($encoded))
+          $tokens = $null; $errors = $null
+          $null = [System.Management.Automation.Language.Parser]::ParseInput($source,[ref]$tokens,[ref]$errors)
+          if ($errors.Count) { throw ($errors | Out-String) }
+          Write-Output 'PASS resolution AST'
           function Parse-Fixture($lock) {
           $blocks = [regex]::Split($lock,'(?m)^\[\[package\]\][ \t]*\r?$')
           if ($blocks.Count -lt 2 -or $blocks[0] -notmatch '(?m)^version = 4\r?$') { throw 'Lock format' }
@@ -94,6 +101,11 @@ jobs:
           '@
           foreach ($case in @(
            @{name='valid';value=$base;accept=$true},
+           @{name='CRLF';value=($base -replace '\r?\n', "`r`n");accept=$true},
+           @{name='duplicate package';value=($base+"`n"+($base.Substring($base.LastIndexOf('[[package]]'))));accept=$false},
+           @{name='unclosed dependencies';value=($base+"`ndependencies = [");accept=$false},
+           @{name='duplicate dependencies';value=($base+"`ndependencies = [`n]`ndependencies = [`n]");accept=$false},
+           @{name='renderer drift';value=$base.Replace('version = "30.0.0"','version = "29.0.0"');accept=$false},
            @{name='wrong version';value=$base.Replace('version = 4','version = 3');accept=$false},
            @{name='wrong registry';value=$base.Replace('registry+https','git+https');accept=$false},
            @{name='wrong checksum';value=$base.Replace('3b97e2e4','00000000');accept=$false},
@@ -112,6 +124,57 @@ jobs:
           $decoded = [Convert]::FromBase64String($b64)
           if ([Convert]::ToHexString($raw) -cne [Convert]::ToHexString($decoded)) { throw 'Roundtrip' }
           Write-Output 'PASS SHA256 and Base64'
+          # Synthetic monitor: exact threshold predicates, not real adapter sampling.
+          foreach ($case in @(
+           @{net=0;disk=0;seconds=0;stop=$false},
+           @{net=1GB;disk=0;seconds=0;stop=$true},
+           @{net=0;disk=4GB;seconds=0;stop=$true},
+           @{net=0;disk=0;seconds=480;stop=$true}
+          )) {
+           $stop = $case.net -ge 1GB -or $case.disk -ge 4GB -or $case.seconds -ge 480
+           if ($stop -ne $case.stop) { throw 'Monitor predicate' }
+          }
+          Write-Output 'PASS monitor threshold predicates'
+          # Five-file synthetic evidence, actual SHA256, canonical Base64, bounded sizes.
+          $names = @('Cargo.toml','Cargo.lock','toolchain.txt','lock-inventory.json','monitor.json')
+          $records = @()
+          foreach ($name in $names) {
+           $data = [Text.Encoding]::UTF8.GetBytes("synthetic $name")
+           $records += @{name=$name;size=$data.Length;hash=[Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($data));b64=[Convert]::ToBase64String($data)}
+          }
+          function Verify-Records($items,$marker) {
+           if ($items.Count -ne 5 -or $marker -cne 'R02A COLLECTION ONLY — independent readback required') { throw 'Incomplete evidence' }
+           $total = 0L
+           for ($i=0;$i -lt 5;$i++) {
+            $r=$items[$i]
+            if ($r.name -cne $names[$i] -or $r.size -le 0 -or $r.size -gt (4MB-$total) -or ($r.name -ceq 'Cargo.lock' -and $r.size -gt 1MB)) { throw 'Evidence bounds' }
+            if ($r.b64.Length -ne (4*[Math]::Ceiling($r.size/3))) { throw 'Encoded size' }
+            $data=[Convert]::FromBase64String($r.b64)
+            if ($data.Length -ne $r.size -or [Convert]::ToBase64String($data) -cne $r.b64 -or [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($data)) -cne $r.hash) { throw 'Evidence integrity' }
+            $total += $data.Length
+           }
+          }
+          $marker='R02A COLLECTION ONLY — independent readback required'
+          Verify-Records $records $marker
+          foreach ($case in @('missing','marker','hash','size','truncated','duplicate','lock cap','total cap')) {
+           $copy=@($records | ForEach-Object { $_.Clone() })
+           $m=$marker
+           switch ($case) {
+            'missing' {$copy=@($copy[0..3])}
+            'marker' {$m=''}
+            'hash' {$copy[0].hash='0'*64}
+            'size' {$copy[0].size++}
+            'truncated' {$copy[0].b64=$copy[0].b64.Substring(0,4)}
+            'duplicate' {$copy[1].name=$copy[0].name}
+            'lock cap' {$copy[1].size=1MB+1}
+            'total cap' {$copy[0].size=4MB+1}
+           }
+           $rejected=$false
+           try { Verify-Records $copy $m } catch { $rejected=$true }
+           if (!$rejected) { throw "Evidence accepted: $case" }
+           Write-Output "PASS evidence $case"
+          }
+          Write-Output 'PASS five-file synthetic evidence'
           # Only a directly spawned, bounded, harmless child; no system-wide process search.
           $exe = Join-Path $PSHOME 'pwsh.exe'
           if (!(Test-Path -LiteralPath $exe -PathType Leaf)) { throw 'Missing existing PowerShell' }
