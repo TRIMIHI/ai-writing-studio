@@ -1,0 +1,133 @@
+# INERT DRAFT. Independent evidence reader, NOT the Harness or app code.
+# Do not execute until separate authorization. Standard-library only.
+# Input: complete decoded GitHub job log bytes on stdin, not a runner-supplied summary.
+# Output: structural evidence only; metadata, file pins, Billing and human review separate.
+import base64
+import hashlib
+import json
+import ntpath
+import re
+import sys
+
+AST = (
+    ("rc1-monitor", "4302ba467bdbad227077e2eb76cda9ab528cefac3bd19082473c581e55575aa6", 7958),
+    ("rc1-monitor-fixtures", "ef83777588af91cb1b182ee9e672fd651e91bae98988ef0c8445dfe99e32c152", 4263),
+    ("rc1-integration", "4b00f2f5c34a71db71cea3f3a46ed19b9a62b3d4c76349f34ecd9cde4c6668b8", 20018),
+    ("rc1-integration-fixtures", "2dc29030487a06616578a5b75fb1eb0ef95586aae2033932b00f4af06f744cbe", 6776),
+    ("rc1-hardening", "bfa583703863f83263f37d50b576de9aac7d794c1f9058b976080c9dfe77e43a", 6863),
+    ("rc1-authorization", "387d99f0004fd0436a0441300a3228f9c90da0c33a64584435b36d7fc72b3815", 2881),
+)
+KINDS = {"Pwsh", "Git", "Cargo", "Rustc", "RustStd", "Linker", "LibcmtLib",
+         "Kernel32Lib", "UcrtLib", "WindowsHeader"}
+PREFIX = [f"RC1Q1 AST {name} {digest} {size} 0" for name, digest, size in AST] + [
+    "RC1Q1 GROUP F01-F18 RETURNED", "RC1Q1 GROUP F19-F28 RETURNED",
+    "RC1Q1 GROUP F29-F35 RETURNED",
+]
+MAX_LOG = 2 * 1024 * 1024
+HEX = re.compile(r"[0-9a-f]{64}")
+STAMP = re.compile(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,9})?Z (.*)")
+
+def require(condition, reason):
+    if not condition:
+        raise ValueError(reason)
+
+def unique_object(pairs):
+    result = {}
+    for key, value in pairs:
+        require(key not in result, "duplicate JSON key")
+        result[key] = value
+    return result
+
+def bad_constant(_):
+    raise ValueError("nonfinite JSON constant")
+
+def markers(raw):
+    require(len(raw) <= MAX_LOG, "log limit")
+    text = raw.decode("utf-8-sig", errors="strict").replace("\r\n", "\n")
+    require("\r" not in text and "\x00" not in text, "log controls")
+    require(text.endswith("\n"), "missing final newline; review transport")
+    group = None
+    result = []
+    for line in text[:-1].split("\n"):
+        match = STAMP.fullmatch(line)
+        require(match is not None, "timestamp format")
+        payload = match.group(1)
+        if payload.startswith("##[group]"):
+            require(group is None, "nested log group")
+            group = payload[len("##[group]"):]
+        elif payload == "##[endgroup]":
+            require(group is not None, "unmatched endgroup")
+            group = None
+        elif "RC1Q1" in payload:
+            if group is not None and group.startswith("Run "):
+                continue  # historical shell echo, never count as evidence
+            require(group is None, "marker in unexpected group")
+            require(payload.startswith("RC1Q1 ") and payload.isascii()
+                    and all(32 <= ord(c) <= 126 for c in payload), "marker format")
+            result.append(payload)
+    require(group is None, "unclosed log group")
+    return result
+
+def decode(line):
+    match = re.fullmatch(r"RC1Q1 INV ([0-9a-f]{64}) ([A-Za-z0-9+/]+={0,2})", line)
+    require(match is not None, "inventory envelope")
+    digest, encoded = match.groups()
+    require(len(encoded) <= 2732, "record encoding limit")
+    raw = base64.b64decode(encoded, validate=True)
+    require(0 < len(raw) <= 2048, "record size")
+    require(base64.b64encode(raw).decode("ascii") == encoded, "noncanonical base64")
+    require(hashlib.sha256(raw).hexdigest() == digest, "record digest")
+    value = json.loads(raw.decode("utf-8", errors="strict"),
+                       object_pairs_hook=unique_object, parse_constant=bad_constant)
+    require(type(value) is dict, "record type")
+    return value
+
+def review(raw):
+    lines = markers(raw)
+    require(lines[:len(PREFIX)] == PREFIX, "AST or group sequence")
+    require(len(lines) >= len(PREFIX) + 3, "missing inventory or end")
+    inv = lines[len(PREFIX):-2]
+    require(1 <= len(inv) <= 41, "inventory count")
+    require(sum(len(line) + 1 for line in inv) < 128 * 1024, "inventory envelope limit")
+    runner = decode(inv[0])
+    require(set(runner) == {"type", "image", "os", "arch", "pwsh", "dotnet", "osVersion"},
+            "runner fields")
+    require(all(type(v) is str and v for v in runner.values()), "runner field types")
+    require(runner["type"] == "runner" and runner["os"] == "Windows"
+            and runner["arch"] == "X64" and re.fullmatch(r"[0-9.]+", runner["image"]),
+            "runner context")
+    total = 0
+    seen = set()
+    kinds = set()
+    files = []
+    for seq, line in enumerate(inv[1:], 1):
+        rec = decode(line)
+        require(set(rec) == {"type", "seq", "kind", "path", "bytes", "sha256", "fileVersion"},
+                "file fields")
+        require(rec["type"] == "file" and type(rec["seq"]) is int and rec["seq"] == seq,
+                "file sequence")
+        require(type(rec["kind"]) is str and rec["kind"] in KINDS, "file kind")
+        require(type(rec["bytes"]) is int and 0 < rec["bytes"] <= 256 * 1024 * 1024,
+                "file size")
+        require(type(rec["sha256"]) is str and HEX.fullmatch(rec["sha256"]), "file digest shape")
+        require(type(rec["fileVersion"]) is str and type(rec["path"]) is str, "file strings")
+        path = rec["path"]
+        require(re.fullmatch(r"[A-Za-z]:\\[^:\x00-\x1f/]+", path) is not None
+                and ntpath.normpath(path).casefold() == path.casefold()
+                and not path.endswith("\\"), "lexical path")
+        key = (rec["kind"].casefold(), path.casefold())
+        require(key not in seen, "duplicate kind/path")
+        seen.add(key)
+        kinds.add(rec["kind"])
+        total += rec["bytes"]
+        require(total < 512 * 1024 * 1024, "aggregate file size")
+        files.append(rec)
+    require(kinds == KINDS, "missing candidate kind")
+    require(lines[-2:] == [f"RC1Q1 INVENTORY_END {len(files)} {total}",
+                           "RC1Q1 END REVIEW_REQUIRED"], "terminal evidence")
+    return {"status": "STRUCTURE_REVIEW_REQUIRED", "runner": runner, "files": files,
+            "totalBytes": total, "astMarkers": len(AST), "groupMarkers": 3}
+
+# Deliberately no executable entry point. Future authorized reader must invoke review()
+# on a bounded read (MAX_LOG + 1 bytes), and handle any exception as incomplete evidence.
+# No success/qualification verdict, no network, no subprocess, no file writes.
