@@ -13,7 +13,6 @@ pub enum ArtifactKind { Analysis, Extract, Dataset, Model }
 #[derive(Debug, PartialEq, Eq)]
 pub enum Error { InvalidMetadata, Duplicate, Unknown, Denied, EmptyParents }
 
-#[derive(Debug)]
 pub struct Source {
     pub kind: SourceKind,
     pub origin: String,
@@ -22,7 +21,12 @@ pub struct Source {
     pub evidence: String,
 }
 
-#[derive(Debug)]
+impl std::fmt::Debug for Source {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Source").field("kind", &self.kind).finish_non_exhaustive()
+    }
+}
+
 struct Record {
     source: Option<Source>,
     artifact: Option<ArtifactKind>,
@@ -31,11 +35,16 @@ struct Record {
     withdrawn: bool,
 }
 
-#[derive(Debug)]
 pub struct Registry {
     scope: crate::scope::Scope,
     records: BTreeMap<String, Record>,
     rights_revision: u64,
+}
+
+impl std::fmt::Debug for Registry {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Registry").field("record_count", &self.records.len()).finish_non_exhaustive()
+    }
 }
 
 impl Registry {
@@ -70,9 +79,11 @@ impl Registry {
         }
         if self.rights_revision == u64::MAX { return Err(Error::Denied); }
         if r.grants.get(&action) != Some(&evidence) {
+            // Reserve MAX for the fail-closed state. Never report a new grant
+            // as successful when it would immediately deny every action.
+            let next = self.rights_revision.checked_add(1).filter(|n| *n < u64::MAX).ok_or(Error::Denied)?;
             r.grants.insert(action, evidence);
-            // Saturation locks out future permission checks rather than reusing a revision.
-            self.rights_revision = self.rights_revision.saturating_add(1);
+            self.rights_revision = next;
         }
         Ok(())
     }
@@ -285,10 +296,16 @@ mod tests {
         let mut r = Registry::new().unwrap();
         r.add_source("s".into(), source(SourceKind::Own)).unwrap();
         grant(&mut r, "s", Action::Read);
+        grant(&mut r, "s", Action::Train);
         r.rights_revision = u64::MAX - 1;
+        assert!(r.allowed("s", Action::Train));
+        assert_eq!(r.grant("s", Action::Export, "new".into()), Err(Error::Denied));
+        assert_eq!(r.rights_revision(), u64::MAX - 1);
+        assert!(!r.allowed("s", Action::Export));
         r.revoke("s", Action::Read).unwrap();
         assert_eq!(r.rights_revision(), u64::MAX);
         assert!(!r.allowed("s", Action::Read));
+        assert!(!r.allowed("s", Action::Train));
         assert_eq!(r.grant("s", Action::Read, "again".into()), Err(Error::Denied));
         r.withdraw("s").unwrap();
         assert_eq!(r.rights_revision(), u64::MAX);
@@ -313,5 +330,21 @@ mod tests {
         assert!(r.allowed("other", Action::Extract));
         assert_eq!(r.affected("root").unwrap(), parents(&["left","right","joined"]));
         assert!(r.affected("other").unwrap().is_empty());
+    }
+
+    #[test]
+    fn debug_omits_source_metadata_and_grant_evidence() {
+        let mut r = Registry::new().unwrap();
+        let mut s = source(SourceKind::Own);
+        s.origin = "private-origin".into();
+        s.edition = "private-edition".into();
+        s.jurisdiction = "private-jurisdiction".into();
+        s.evidence = "private-evidence".into();
+        r.add_source("private-id".into(), s).unwrap();
+        r.grant("private-id", Action::Read, "private-grant".into()).unwrap();
+        let debug = format!("{r:?} {:?}", r.source("private-id").unwrap());
+        for marker in ["private-origin", "private-edition", "private-jurisdiction", "private-evidence", "private-id", "private-grant"] {
+            assert!(!debug.contains(marker));
+        }
     }
 }

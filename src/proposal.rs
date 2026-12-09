@@ -39,13 +39,17 @@ impl Proposal {
         let c = project.chapter(chapter).ok_or(Error::Writing(WritingError::UnknownChapter))?;
         if c.revision() != revision { return Err(Error::Writing(WritingError::Conflict { actual: c.revision() })); }
         let before = crate::text::slice(c.text(), range.clone()).map_err(|_| Error::Writing(WritingError::InvalidRange))?;
-        if before.len().checked_add(after.len()).filter(|n| *n <= HISTORY_BYTES).is_none() {
+        if before.len().checked_add(after.capacity()).filter(|n| *n <= HISTORY_BYTES).is_none() {
             return Err(Error::TooLarge);
         }
         if !permits(registry, &sources) {
             return Err(Error::Denied);
         }
-        Ok(Self { registry: registry.scope(), rights_revision: registry.rights_revision(), chapter, revision, range, before: before.into(), after, sources, state: State::Pending })
+        let before = before.to_owned();
+        if before.capacity().checked_add(after.capacity()).filter(|n| *n <= HISTORY_BYTES).is_none() {
+            return Err(Error::TooLarge);
+        }
+        Ok(Self { registry: registry.scope(), rights_revision: registry.rights_revision(), chapter, revision, range, before, after, sources, state: State::Pending })
     }
 
     pub fn state(&self) -> State { self.state }
@@ -69,13 +73,20 @@ impl Proposal {
     pub fn accept(&mut self, project: &mut Project, registry: &Registry) -> Result<u64, Error> {
         self.check(project, registry)?;
         let next = project.edit_range(self.chapter, self.revision, self.range.clone(), &self.after).map_err(Error::Writing)?;
-        self.state = State::Accepted;
+        self.close(State::Accepted);
         Ok(next)
     }
     pub fn reject(&mut self) -> Result<(), Error> {
         if self.state != State::Pending { return Err(Error::Closed); }
-        self.state = State::Rejected;
+        self.close(State::Rejected);
         Ok(())
+    }
+    // Release owned payloads after terminal transition; not secure erasure.
+    fn close(&mut self, state: State) {
+        self.before = String::new();
+        self.after = String::new();
+        self.sources.clear();
+        self.state = state;
     }
 }
 
@@ -218,5 +229,28 @@ mod tests {
         assert!(!debug.contains("private-replacement-marker"));
         assert!(!debug.contains("private-source-marker"));
         assert!(debug.contains("Pending"));
+    }
+
+    #[test]
+    fn oversized_retained_capacity_rejected() {
+        let (p,r,id) = fixture();
+        let mut after = String::with_capacity(HISTORY_BYTES + 1);
+        after.push('x');
+        assert_eq!(Proposal::new(&p,&r,id,1,0..3,after,BTreeSet::new()).unwrap_err(),Error::TooLarge);
+    }
+
+    #[test]
+    fn terminal_proposals_release_payloads() {
+        let (mut p,mut r,id) = fixture();
+        add_permitted(&mut r, "s");
+        for accept in [false, true] {
+            let mut x = Proposal::new(&p,&r,id,1,0..3,"x".into(),BTreeSet::from(["s".to_owned()])).unwrap();
+            if accept { assert_eq!(x.accept(&mut p,&r),Ok(2)); }
+            else { x.reject().unwrap(); }
+            assert_eq!(x.before.capacity(),0);
+            assert_eq!(x.after.capacity(),0);
+            assert!(x.sources.is_empty());
+            assert_eq!(x.preview(&p,&r),Err(Error::Closed));
+        }
     }
 }

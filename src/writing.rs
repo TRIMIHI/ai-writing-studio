@@ -30,7 +30,6 @@ pub struct SearchHit {
     pub range: std::ops::Range<usize>,
 }
 
-#[derive(Debug)]
 pub struct Chapter {
     id: ChapterId,
     title: String,
@@ -38,6 +37,12 @@ pub struct Chapter {
     revision: u64,
     undo: VecDeque<String>,
     redo: VecDeque<String>,
+}
+
+impl std::fmt::Debug for Chapter {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Chapter").field("revision", &self.revision).finish_non_exhaustive()
+    }
 }
 
 impl Chapter {
@@ -78,12 +83,17 @@ impl Chapter {
     }
 }
 
-#[derive(Debug)]
 pub struct Project {
     title: String,
     chapters: Vec<Chapter>,
     next_id: u64,
     scope: Scope,
+}
+
+impl std::fmt::Debug for Project {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Project").field("chapter_count", &self.chapters.len()).finish_non_exhaustive()
+    }
 }
 
 impl Project {
@@ -488,5 +498,17 @@ mod tests {
         assert_eq!(p.chapter(a).unwrap().revision(), 3);
         assert_eq!(p.redo(a, 3), Ok(4));
         assert_eq!(p.chapter(a).unwrap().text(), "漢");
+    }
+
+    #[test]
+    fn debug_omits_titles_text_and_history() {
+        let mut p = Project::new("private-project-title".into()).unwrap();
+        let id = p.add_chapter("private-chapter-title".into()).unwrap();
+        p.replace_text(id, 0, "private-old-text".into()).unwrap();
+        p.replace_text(id, 1, "private-current-text".into()).unwrap();
+        let debug = format!("{p:?} {:?}", p.chapter(id).unwrap());
+        for marker in ["private-project-title", "private-chapter-title", "private-old-text", "private-current-text"] {
+            assert!(!debug.contains(marker));
+        }
     }
 }
