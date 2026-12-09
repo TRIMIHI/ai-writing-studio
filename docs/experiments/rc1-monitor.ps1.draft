@@ -1,0 +1,176 @@
+# INERT DRAFT: development-only PowerShell, not application code.
+throw 'RC1 MONITOR NOT AUTHORIZED'
+Set-StrictMode -Version Latest
+$ErrorActionPreference = 'Stop'
+
+function New-Rc1Limits {
+    [pscustomobject]@{
+        ElapsedMs = [long]480000
+        GapMs = [long]1000
+        WorkspaceBytes = [long]2147483648
+        WorkingSetBytes = [long]4294967296
+        OutputBytes = [long]1048576
+    }
+}
+
+# Inclusive stop thresholds. Missing, negative or non-integral values fail closed.
+function Assert-Rc1Budget($Sample, $Limits) {
+    foreach ($key in @('ElapsedMs','GapMs','WorkspaceBytes','WorkingSetBytes','OutputBytes')) {
+        $p = $Sample.PSObject.Properties[$key]
+        $q = $Limits.PSObject.Properties[$key]
+        if ($null -eq $p -or $null -eq $q -or $null -eq $p.Value -or $null -eq $q.Value) {
+            throw 'RC1_MISSING_COUNTER'
+        }
+        if (($p.Value -isnot [int] -and $p.Value -isnot [long]) -or
+            ($q.Value -isnot [int] -and $q.Value -isnot [long]) -or
+            $p.Value -lt 0 -or $q.Value -le 0) { throw 'RC1_INVALID_COUNTER' }
+        if ($p.Value -ge $q.Value) { throw "RC1_LIMIT_$key" }
+    }
+}
+
+# Normalize CIM rows. A full snapshot is required, not a process-name filter.
+# This adapter is not yet verified on the target runner.
+function Get-Rc1ProcessRows {
+    $rows = @(Get-CimInstance -ClassName Win32_Process -ErrorAction Stop)
+    if ($rows.Count -eq 0) { throw 'RC1_EMPTY_PROCESS_SNAPSHOT' }
+    foreach ($row in $rows) {
+        if ($null -eq $row.ProcessId -or $null -eq $row.ParentProcessId) {
+            throw 'RC1_MISSING_PROCESS_ID'
+        }
+        # Some system processes can lack counters; validate only tracked members.
+        [pscustomobject]@{
+            Id = [long]$row.ProcessId
+            Parent = [long]$row.ParentProcessId
+            Born = if ($null -ne $row.CreationDate) { $row.CreationDate.ToUniversalTime().Ticks } else { $null }
+            Bytes = if ($null -ne $row.WorkingSetSize) { [decimal]$row.WorkingSetSize } else { $null }
+        }
+    }
+}
+
+# Known contains root PID and its verified creation identity, then all observed
+# descendants, including exited parents. Never discard known identities mid-command.
+# Caller must bind the initial root identity to its owned process handle.
+function Update-Rc1Tree([object[]]$Rows, [hashtable]$Known) {
+    if ($Known.Count -eq 0 -or $Rows.Count -eq 0) { throw 'RC1_EMPTY_PROCESS_SNAPSHOT' }
+    $index = @{}
+    foreach ($row in $Rows) {
+        $id = [long]$row.Id
+        if ($index.ContainsKey($id)) { throw 'RC1_DUPLICATE_PID' }
+        $index[$id] = $row
+    }
+    foreach ($id in @($Known.Keys)) {
+        if ($index.ContainsKey($id)) {
+            $row = $index[$id]
+            if ($null -eq $row.Born -or $row.Born -ne $Known[$id]) {
+                throw 'RC1_PID_IDENTITY'
+            }
+        }
+    }
+    # Fixed point permits a child to appear earlier than its parent in a snapshot.
+    do {
+        $changed = $false
+        foreach ($row in $Rows) {
+            $id = [long]$row.Id
+            $parentId = [long]$row.Parent
+            if ($Known.ContainsKey($id) -or -not $Known.ContainsKey($parentId)) { continue }
+            if ($null -eq $row.Born -or $row.Born -lt $Known[$parentId]) {
+                throw 'RC1_PID_IDENTITY'
+            }
+            $Known[$id] = [long]$row.Born
+            $changed = $true
+        }
+    } while ($changed)
+    $active = @()
+    $total = [decimal]0
+    foreach ($id in @($Known.Keys)) {
+        if (-not $index.ContainsKey($id)) { continue }
+        $row = $index[$id]
+        if ($null -eq $row.Bytes -or $row.Bytes -lt 0) { throw 'RC1_MISSING_COUNTER' }
+        $total += [decimal]$row.Bytes
+        if ($total -gt [long]::MaxValue) { throw 'RC1_COUNTER_OVERFLOW' }
+        $active += $row
+    }
+    [pscustomobject]@{ Active = $active; WorkingSetBytes = [long]$total }
+}
+
+function Assert-Rc1NoObservedDescendants($Tree) {
+    if (@($Tree.Active).Count -ne 0) { throw 'RC1_DESCENDANTS_REMAIN' }
+    # Empty observed set is NOT proof that all descendants are gone.
+}
+
+# Logical file bytes, not allocated disk bytes. No recursive reparse traversal.
+function Measure-Rc1Workspace([string]$Root, [long]$Limit) {
+    if ($Limit -le 0) { throw 'RC1_INVALID_COUNTER' }
+    $stack = [System.Collections.Generic.Stack[string]]::new()
+    $stack.Push([IO.Path]::GetFullPath($Root))
+    $total = [decimal]0
+    while ($stack.Count -gt 0) {
+        $item = Get-Item -LiteralPath ($stack.Pop()) -Force -ErrorAction Stop
+        if (($item.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) {
+            throw 'RC1_REPARSE_POINT'
+        }
+        if ($item.PSIsContainer) {
+            foreach ($child in @(Get-ChildItem -LiteralPath $item.FullName -Force -ErrorAction Stop)) {
+                $stack.Push($child.FullName)
+            }
+        } else {
+            if ($null -eq $item.Length -or $item.Length -lt 0) { throw 'RC1_MISSING_COUNTER' }
+            $total += [decimal]$item.Length
+            if ($total -ge $Limit) { throw 'RC1_LIMIT_WorkspaceBytes' }
+        }
+    }
+    [long]$total
+}
+
+# Append a raw byte chunk only if both streams remain below the shared cap.
+# Future runner must drain both BaseStreams concurrently with fixed-size buffers.
+function Add-Rc1Capture([IO.MemoryStream]$Destination, [IO.MemoryStream]$Other,
+    [byte[]]$Buffer, [int]$Count, [long]$Limit) {
+    if ($Count -lt 0 -or $Count -gt $Buffer.Length -or $Limit -le 0) {
+        throw 'RC1_INVALID_COUNTER'
+    }
+    if (([decimal]$Destination.Length + $Other.Length + $Count) -ge $Limit) {
+        throw 'RC1_LIMIT_OutputBytes'
+    }
+    $Destination.Write($Buffer, 0, $Count)
+}
+
+function Assert-Rc1Exit([int]$ExitCode) {
+    if ($ExitCode -ne 0) { throw 'RC1_CHILD_EXIT' }
+}
+
+# A test summary is insufficient without exact unique test names.
+# The caller must supply complete, untruncated stdout and verify exit/profile.
+function Assert-Rc1Tests([string]$Stdout, [string[]]$Expected) {
+    if ($Expected.Count -ne 54 -or @($Expected | Sort-Object -CaseSensitive -Unique).Count -ne 54) {
+        throw 'RC1_BAD_ORACLE'
+    }
+    $lines = $Stdout -split '\r?\n'
+    $seen = [System.Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+    foreach ($line in $lines) {
+        if ($line -cmatch '^test (.+) \.\.\. ok$') {
+            $name = $Matches[1]
+            if ($Expected -cnotcontains $name -or -not $seen.Add($name)) { throw 'RC1_TEST_NAMES' }
+        } elseif ($line -cmatch '^test ') {
+            # The sole summary line is handled below.
+            if ($line -cnotmatch '^test result: ok\. 54 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in [0-9.]+s$') {
+                throw 'RC1_TEST_NAMES'
+            }
+        }
+    }
+    $summaries = @($lines | Where-Object { $_ -cmatch '^test result: ok\. 54 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in [0-9.]+s$' })
+    if ($seen.Count -ne 54 -or $summaries.Count -ne 1) { throw 'RC1_INCOMPLETE_TEST_LOG' }
+}
+
+# Argument arrays are plans, not invocation. Use direct verified Cargo executable
+# and ProcessStartInfo.ArgumentList only after the environment gate is implemented.
+function Get-Rc1CommandPlan {
+    @(
+        [pscustomobject]@{ Name='metadata'; Args=@('metadata','--locked','--offline','--format-version','1') }
+        [pscustomobject]@{ Name='check'; Args=@('check','--locked','--offline','--all-targets','--target','x86_64-pc-windows-msvc','-j','1') }
+        [pscustomobject]@{ Name='debug'; Args=@('test','--locked','--offline','--lib','--target','x86_64-pc-windows-msvc','-j','1','--','--test-threads=1') }
+        [pscustomobject]@{ Name='release'; Args=@('test','--locked','--offline','--lib','--release','--target','x86_64-pc-windows-msvc','-j','1','--','--test-threads=1') }
+    )
+}
+# No child launcher, kill routine, metadata validator, source acquisition,
+# orchestration, or automatic invocation is present. See review record.

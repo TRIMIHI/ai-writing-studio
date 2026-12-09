@@ -1,0 +1,30 @@
+# INERT DRAFT. Do not register, dispatch, or remove interlocks.
+name: Core RC1 Verification (draft)
+'on':
+  workflow_dispatch:
+permissions: {}
+concurrency:
+  group: core-rc1-verification
+  cancel-in-progress: false
+jobs:
+  verify:
+    if: ${{ false }}
+    runs-on: windows-2025
+    timeout-minutes: 10
+    steps:
+      - name: Block unapproved execution
+        shell: pwsh
+        run: |
+          throw 'RC1 VERIFICATION NOT AUTHORIZED'
+      - name: Future preflight and monitor fixtures
+        shell: pwsh
+        run: |
+          throw 'PREFLIGHT IMPLEMENTATION AND REVIEW REQUIRED'
+      - name: Future source integrity and Cargo verification
+        shell: pwsh
+        run: |
+          throw 'SOURCE AND CARGO EXECUTION NOT AUTHORIZED'
+      - name: Future evidence collection
+        shell: pwsh
+        run: |
+          throw 'EVIDENCE IMPLEMENTATION AND REVIEW REQUIRED'

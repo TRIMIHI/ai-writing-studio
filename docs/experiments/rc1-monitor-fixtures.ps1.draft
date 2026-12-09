@@ -1,0 +1,77 @@
+# INERT DRAFT: fixtures for monitor predicates; do not dot-source or execute.
+throw 'RC1 FIXTURES NOT AUTHORIZED'
+Set-StrictMode -Version Latest
+$ErrorActionPreference = 'Stop'
+
+# Future reviewed harness must load the exact monitor definitions in an isolated
+# approved session. Never strip the guard or use Invoke-Expression as a shortcut.
+function Assert-Rc1Throws([scriptblock]$Body, [string]$Expected) {
+    $caught = $null
+    try { & $Body | Out-Null } catch { $caught = $_.Exception.Message }
+    if ($caught -cne $Expected) { throw "FIXTURE_EXPECTED_$Expected" }
+}
+function New-Rc1Sample {
+    [pscustomobject]@{ ElapsedMs=0L; GapMs=0L; WorkspaceBytes=0L; WorkingSetBytes=0L; OutputBytes=0L }
+}
+function New-Rc1Row([long]$Id,[long]$Parent,[long]$Born,[long]$Bytes) {
+    [pscustomobject]@{ Id=$Id; Parent=$Parent; Born=$Born; Bytes=$Bytes }
+}
+
+function Test-Rc1Predicates([string[]]$ExpectedNames) {
+    $limits = New-Rc1Limits
+    # F01 normal sample and exit; F02 nonzero exit.
+    Assert-Rc1Budget (New-Rc1Sample) $limits
+    Assert-Rc1Exit 0
+    Assert-Rc1Throws { Assert-Rc1Exit 7 } 'RC1_CHILD_EXIT'
+    # F03-F07 exact inclusive limits, including stale sampling gap.
+    foreach ($key in @('ElapsedMs','WorkspaceBytes','WorkingSetBytes','OutputBytes','GapMs')) {
+        $sample = New-Rc1Sample
+        $sample.$key = $limits.$key
+        Assert-Rc1Throws { Assert-Rc1Budget $sample $limits } "RC1_LIMIT_$key"
+    }
+    # F08 missing counter; F09 negative counter.
+    $sample = New-Rc1Sample
+    $sample.WorkingSetBytes = $null
+    Assert-Rc1Throws { Assert-Rc1Budget $sample $limits } 'RC1_MISSING_COUNTER'
+    $sample.WorkingSetBytes = -1L
+    Assert-Rc1Throws { Assert-Rc1Budget $sample $limits } 'RC1_INVALID_COUNTER'
+    # F10 PID reuse; F11 out-of-order descendant and exited parent.
+    $known = @{ ([long]100) = 10L }
+    Assert-Rc1Throws { Update-Rc1Tree @((New-Rc1Row 100 1 11 1)) $known } 'RC1_PID_IDENTITY'
+    $tree = Update-Rc1Tree @((New-Rc1Row 102 101 12 7),(New-Rc1Row 101 100 11 5),(New-Rc1Row 100 1 10 3)) $known
+    if ($tree.WorkingSetBytes -ne 15 -or @($tree.Active).Count -ne 3) { throw 'FIXTURE_TREE_SUM' }
+    $tree = Update-Rc1Tree @((New-Rc1Row 102 101 12 7)) $known
+    if ($tree.WorkingSetBytes -ne 7) { throw 'FIXTURE_EXITED_PARENT' }
+    Assert-Rc1Throws { Assert-Rc1NoObservedDescendants $tree } 'RC1_DESCENDANTS_REMAIN'
+    # F12 duplicate PID; F13 missing tracked working set.
+    Assert-Rc1Throws { Update-Rc1Tree @((New-Rc1Row 102 101 12 7),(New-Rc1Row 102 101 12 7)) $known } 'RC1_DUPLICATE_PID'
+    $row = New-Rc1Row 102 101 12 7
+    $row.Bytes = $null
+    Assert-Rc1Throws { Update-Rc1Tree @($row) $known } 'RC1_MISSING_COUNTER'
+    # F14 combined output cap, no mutation on rejection.
+    $a = [IO.MemoryStream]::new()
+    $b = [IO.MemoryStream]::new()
+    try {
+        $buffer = [byte[]]@(1,2,3,4)
+        Add-Rc1Capture $a $b $buffer 3 8
+        Add-Rc1Capture $b $a $buffer 4 8
+        Assert-Rc1Throws { Add-Rc1Capture $a $b $buffer 1 8 } 'RC1_LIMIT_OutputBytes'
+        if ($a.Length -ne 3 -or $b.Length -ne 4) { throw 'FIXTURE_CAPTURE_MUTATED' }
+    } finally { $a.Dispose(); $b.Dispose() }
+    # F15-F17 exact names, truncated log, duplicate name.
+    $summary = 'test result: ok. 54 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s'
+    $lines = @($ExpectedNames | ForEach-Object { "test $_ ... ok" })
+    $good = (@($lines) + $summary) -join [Environment]::NewLine
+    Assert-Rc1Tests $good $ExpectedNames
+    $short = (@($lines | Select-Object -First 53) + $summary) -join [Environment]::NewLine
+    Assert-Rc1Throws { Assert-Rc1Tests $short $ExpectedNames } 'RC1_INCOMPLETE_TEST_LOG'
+    $duplicate = (@($lines) + $lines[0] + $summary) -join [Environment]::NewLine
+    Assert-Rc1Throws { Assert-Rc1Tests $duplicate $ExpectedNames } 'RC1_TEST_NAMES'
+    # F18 wrong name with correct count.
+    $wrong = @($lines)
+    $wrong[0] = 'test unexpected::tests::fake ... ok'
+    $wrongLog = ($wrong + $summary) -join [Environment]::NewLine
+    Assert-Rc1Throws { Assert-Rc1Tests $wrongLog $ExpectedNames } 'RC1_TEST_NAMES'
+}
+# No automatic invocation. Real Windows process/filesystem fixtures are separate
+# integration requirements, not simulated by the above predicate tests.
