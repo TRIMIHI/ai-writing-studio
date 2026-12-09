@@ -9,4 +9,4 @@ Core First sequencing approved 2026-12-09. R02A/R02B/F01 remain blocked; no rend
 5. QA and publishing.
 6. Extension ecosystem.
 7. Production readiness.
-Current: C01/C02/C03/C04/C05/C06 source authored on dev/core-c01, 54 unit tests NOT RUN; C07 source candidate RC1 frozen at bf0c72767d2214b17482062977a0b8f9007c79ba (see docs/C07_CORE_CANDIDATE_RC1.md); runtime verification and C08 remain blocked. No PASS. No merge or execution authorized. ZERO-COST, Rust-only, Windows-first, local-first.
+Current: C01/C02/C03/C04/C05/C06 source authored on dev/core-c01, 54 unit tests NOT RUN; C07 source candidate RC1 frozen at bf0c72767d2214b17482062977a0b8f9007c79ba (see docs/C07_CORE_CANDIDATE_RC1.md); runtime verification and C08 remain blocked. RC1 Verification Gate protocol v0.1 prepared (docs/C07_RC1_VERIFICATION_GATE.md); Billing, exact inert harness/monitor validation and separate execution approval outstanding. No PASS. No merge or execution authorized. ZERO-COST, Rust-only, Windows-first, local-first.
