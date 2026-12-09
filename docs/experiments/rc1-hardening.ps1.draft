@@ -48,7 +48,7 @@ function Save-Rc1CommandEvidence($Ledger,$Result) {
         }
     }
     $lines.Add((@{type='command-end';seq=$seq} | ConvertTo-Json -Compress))
-    $bytes = [Text.Encoding]::UTF8.GetBytes(($lines -join "\n") + "\n")
+    $bytes = [Text.Encoding]::UTF8.GetBytes(($lines -join "`n") + "`n")
     Assert-Rc1EvidenceBudget $Ledger.Bytes $bytes.Length $false
     try {
         Write-Rc1NewFile (Join-Path $Ledger.Dir ('command-{0:D3}.jsonl' -f $seq)) $bytes
@@ -59,7 +59,7 @@ function Save-Rc1CommandEvidence($Ledger,$Result) {
 function Save-Rc1Terminal($Ledger,[string]$Reason) {
     if ($Ledger.Terminal -or $Ledger.Broken) { throw 'RC1_EVIDENCE_INCOMPLETE' }
     if ($Reason -cnotmatch '^(RC1_[A-Za-z0-9_]{1,80}|sequence-ended-review-required)$') { throw 'RC1_EVIDENCE_LABEL' }
-    $bytes = [Text.Encoding]::UTF8.GetBytes((@{type='terminal';reason=$Reason;commands=$Ledger.Count;priorBytes=$Ledger.Bytes} | ConvertTo-Json -Compress) + "\n")
+    $bytes = [Text.Encoding]::UTF8.GetBytes((@{type='terminal';reason=$Reason;commands=$Ledger.Count;priorBytes=$Ledger.Bytes} | ConvertTo-Json -Compress) + "`n")
     Assert-Rc1EvidenceBudget $Ledger.Bytes $bytes.Length $true
     Assert-Rc1Path $Ledger.Dir
     try { Write-Rc1NewFile (Join-Path $Ledger.Dir 'terminal.jsonl') $bytes }

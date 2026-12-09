@@ -56,7 +56,7 @@ function Test-Rc1HardeningPredicates {
     Assert-Rc1Throws { Assert-Rc1EvidenceBudget 0 (4MB-4096) $false } 'RC1_EVIDENCE_LIMIT'
     Assert-Rc1Throws { Assert-Rc1EvidenceBudget (4MB-4096) 4096 $true } 'RC1_EVIDENCE_LIMIT'
     Assert-Rc1Throws { Assert-Rc1EvidenceBudget 0 -1 $false } 'RC1_INVALID_COUNTER'
-    $version = "rustc 1.100.1 (synthetic)" + "\nrelease: 1.100.1\nhost: x86_64-pc-windows-msvc"
+    $version = "rustc 1.100.1 (synthetic)" + "`nrelease: 1.100.1`nhost: x86_64-pc-windows-msvc"
     Assert-Rc1Version $version 'rustc'
     Assert-Rc1Throws { Assert-Rc1Version ($version.Replace('1.100.1','1.100.0')) 'rustc' } 'RC1_TOOL_VERSION'
     Assert-Rc1Throws { Assert-Rc1Version ($version.Replace('x86_64-pc-windows-msvc','x86_64-unknown-linux-gnu')) 'rustc' } 'RC1_TOOL_VERSION'
