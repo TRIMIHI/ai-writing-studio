@@ -4,6 +4,7 @@ pub struct ChapterId(u64);
 #[derive(Debug, PartialEq, Eq)]
 pub enum Error {
     EmptyTitle,
+    InvalidRange,
     UnknownChapter,
     Conflict { actual: u64 },
     Exhausted,
@@ -48,6 +49,17 @@ impl Project {
     }
     pub fn chapter(&self, id: ChapterId) -> Option<&Chapter> {
         self.chapters.iter().find(|c| c.id == id)
+    }
+    /// Byte-range edit against the current chapter revision.
+    pub fn edit_range(&mut self, id: ChapterId, expected: u64, range: std::ops::Range<usize>, replacement: &str) -> Result<u64, Error> {
+        let c = self.chapters.iter_mut().find(|c| c.id == id).ok_or(Error::UnknownChapter)?;
+        if c.revision != expected { return Err(Error::Conflict { actual: c.revision }); }
+        let selected = crate::text::slice(&c.text, range.clone()).map_err(|_| Error::InvalidRange)?;
+        if selected == replacement { return Ok(c.revision); }
+        let next = c.revision.checked_add(1).ok_or(Error::Exhausted)?;
+        crate::text::replace(&mut c.text, range, replacement).map_err(|_| Error::InvalidRange)?;
+        c.revision = next;
+        Ok(next)
     }
     pub fn replace_text(&mut self, id: ChapterId, expected: u64, text: String) -> Result<u64, Error> {
         let c = self.chapters.iter_mut().find(|c| c.id == id).ok_or(Error::UnknownChapter)?;
@@ -122,5 +134,20 @@ mod tests {
         assert_eq!(p.add_chapter("Một".into()), Err(Error::Exhausted));
         assert!(p.chapters().is_empty());
         assert_eq!(p.next_id, u64::MAX);
+    }
+    #[test]
+    fn range_edit_revision_and_rejection() {
+        let mut p = project();
+        let id = p.add_chapter("Một".into()).unwrap();
+        p.replace_text(id, 0, "ế漢".into()).unwrap();
+        assert_eq!(p.edit_range(id, 1, 1..3, "x"), Err(Error::InvalidRange));
+        assert_eq!(p.edit_range(id, 0, 0..3, "x"), Err(Error::Conflict { actual: 1 }));
+        assert_eq!(p.edit_range(id, 1, 0..3, "ế"), Ok(1));
+        assert_eq!(p.edit_range(id, 1, 3..6, "日"), Ok(2));
+        assert_eq!(p.chapter(id).unwrap().text(), "ế日");
+        p.chapters[0].revision = u64::MAX;
+        assert_eq!(p.edit_range(id, u64::MAX, 0..3, "x"), Err(Error::Exhausted));
+        assert_eq!(p.chapter(id).unwrap().text(), "ế日");
+        assert_eq!(p.chapter(id).unwrap().revision(), u64::MAX);
     }
 }
