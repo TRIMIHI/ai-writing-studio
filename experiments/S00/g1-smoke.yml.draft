@@ -56,7 +56,8 @@ jobs:
           if (-not (Test-Path $sdk)) { throw 'SDK missing' }
           Get-ChildItem $sdk -Directory | Select-Object Name
           $rust = rustup run $toolchain rustc -vV
-          if ($LASTEXITCODE -ne 0 -or -not ($rust -match '^host: x86_64-pc-windows-msvc
+          if ($LASTEXITCODE -ne 0 -or $rust -cnotcontains 'host: x86_64-pc-windows-msvc') { throw 'Rust host mismatch' }
+          Write-Output $rust
           rustup run $toolchain cargo -V
           if ($LASTEXITCODE -ne 0) { throw 'Cargo inventory failed' }
           Get-FileHash Cargo.lock, src/main.rs -Algorithm SHA256
@@ -70,23 +71,6 @@ jobs:
           $negative = rustup run $toolchain cargo test --locked --offline --target x86_64-pc-windows-msvc tests::negative_control -- --ignored --exact --nocapture 2>&1
           $code = $LASTEXITCODE
           $negative = $negative | Out-String
-          Write-Output $negative
-          if ($code -ne 101 -or $negative -notmatch 'S00_EXPECTED_FAILURE' -or $negative -notmatch '1 failed') { throw 'Negative control not established' }
-          rustup run $toolchain cargo test --locked --offline --target x86_64-pc-windows-msvc
-          if ($LASTEXITCODE -ne 0) { throw 'Final positive test failed' }
-)) { throw 'Rust host mismatch' }
-          Write-Output $rust
-          rustup run $toolchain cargo -V
-          if ($LASTEXITCODE -ne 0) { throw 'Cargo inventory failed' }
-          Get-FileHash Cargo.lock, src/main.rs -Algorithm SHA256
-          rustup run $toolchain cargo build --locked --offline --target x86_64-pc-windows-msvc
-          if ($LASTEXITCODE -ne 0) { throw 'Build failed' }
-          $marker = & ./target/x86_64-pc-windows-msvc/debug/s00-smoke.exe
-          if ($LASTEXITCODE -ne 0 -or $marker -cne 'AWS_SMOKE_OK') { throw 'Unexpected binary result' }
-          rustup run $toolchain cargo test --locked --offline --target x86_64-pc-windows-msvc
-          if ($LASTEXITCODE -ne 0) { throw 'Positive test failed' }
-          $negative = rustup run $toolchain cargo test --locked --offline --target x86_64-pc-windows-msvc negative_control -- --ignored --nocapture 2>&1 | Out-String
-          $code = $LASTEXITCODE
           Write-Output $negative
           if ($code -ne 101 -or $negative -notmatch 'S00_EXPECTED_FAILURE' -or $negative -notmatch '1 failed') { throw 'Negative control not established' }
           rustup run $toolchain cargo test --locked --offline --target x86_64-pc-windows-msvc
