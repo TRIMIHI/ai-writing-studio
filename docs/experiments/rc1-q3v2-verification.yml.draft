@@ -1,0 +1,1056 @@
+# INERT DRAFT. Q3 Core RC1 verification v0.2; owner-approved design v0.2 2026-12-10. LOCKED: no run authorized.
+name: Core RC1 Verification (Q3 v0.2 draft)
+'on':
+  workflow_dispatch:
+    inputs:
+      approved_commit:
+        description: Exact separately approved main commit SHA
+        required: true
+        type: string
+permissions: {}
+concurrency:
+  group: core-rc1-verification
+  cancel-in-progress: false
+jobs:
+  q3:
+    if: ${{ false }}
+    runs-on: windows-2025
+    timeout-minutes: 10
+    steps:
+      - name: Block unapproved Q3 run
+        env:
+          Q3_VISIBILITY: ${{ github.event.repository.visibility }}
+          Q3_APPROVED_COMMIT: ${{ inputs.approved_commit }}
+        shell: pwsh
+        run: |
+          Set-StrictMode -Version Latest
+          $ErrorActionPreference = 'Stop'
+          throw 'RC1 Q3 VERIFICATION NOT AUTHORIZED'
+          # EXPIRED PLACEHOLDER. Replace only in a separately reviewed activation candidate.
+          # The dispatch input is a consistency check, not proof of owner approval.
+          $expiry = [DateTimeOffset]::ParseExact('2000-01-01T00:00:00Z', "yyyy-MM-dd'T'HH:mm:ss'Z'", [Globalization.CultureInfo]::InvariantCulture, [Globalization.DateTimeStyles]::AssumeUniversal)
+          if ([DateTimeOffset]::UtcNow -ge $expiry -or
+              $env:GITHUB_REPOSITORY_ID -cne '1489267304' -or
+              $env:GITHUB_ACTOR_ID -cne '366771419' -or
+              $env:GITHUB_ACTOR -cne 'TRIMIHI' -or
+              $env:GITHUB_TRIGGERING_ACTOR -cne 'TRIMIHI' -or
+              $env:Q3_APPROVED_COMMIT -cnotmatch '^[a-f0-9]{40}$' -or
+              $env:Q3_APPROVED_COMMIT -cne $env:GITHUB_SHA) { throw 'Q3_APPROVAL_CONTEXT' }
+          if ($env:GITHUB_REPOSITORY -cne 'TRIMIHI/ai-writing-studio' -or
+              $env:GITHUB_EVENT_NAME -cne 'workflow_dispatch' -or $env:GITHUB_REF -cne 'refs/heads/main' -or
+              $env:GITHUB_RUN_NUMBER -cne '1' -or $env:GITHUB_RUN_ATTEMPT -cne '1' -or
+              $env:GITHUB_WORKFLOW_REF -cne 'TRIMIHI/ai-writing-studio/.github/workflows/core-rc1-verification-v2.yml@refs/heads/main' -or
+              $env:GITHUB_WORKFLOW_SHA -cnotmatch '^[a-f0-9]{40}$' -or $env:GITHUB_WORKFLOW_SHA -cne $env:GITHUB_SHA -or
+              $env:GITHUB_ACTOR_ID -cnotmatch '^[1-9][0-9]*$' -or
+              [string]::IsNullOrWhiteSpace($env:GITHUB_ACTOR) -or $env:GITHUB_ACTOR -cne $env:GITHUB_TRIGGERING_ACTOR -or
+              $env:RUNNER_ENVIRONMENT -cne 'github-hosted' -or $env:RUNNER_OS -cne 'Windows' -or
+              $env:RUNNER_ARCH -cne 'X64' -or $env:Q3_VISIBILITY -cne 'public') { throw 'Q3_CONTEXT' }
+      - name: Q3 verification
+        shell: pwsh
+        run: |
+          Set-StrictMode -Version Latest
+          $ErrorActionPreference = 'Stop'
+          $sources = [ordered]@{}
+          $sources['rc1-monitor'] = @'
+          # INERT DRAFT: development-only PowerShell, not application code.
+          Set-StrictMode -Version Latest
+          $ErrorActionPreference = 'Stop'
+
+          function New-Rc1Limits {
+              [pscustomobject]@{
+                  ElapsedMs = [long]480000
+                  GapMs = [long]1000
+                  WorkspaceBytes = [long]2147483648
+                  WorkingSetBytes = [long]4294967296
+                  OutputBytes = [long]1048576
+              }
+          }
+
+          # Inclusive stop thresholds. Missing, negative or non-integral values fail closed.
+          function Assert-Rc1Budget($Sample, $Limits) {
+              foreach ($key in @('ElapsedMs','GapMs','WorkspaceBytes','WorkingSetBytes','OutputBytes')) {
+                  $p = $Sample.PSObject.Properties[$key]
+                  $q = $Limits.PSObject.Properties[$key]
+                  if ($null -eq $p -or $null -eq $q -or $null -eq $p.Value -or $null -eq $q.Value) {
+                      throw 'RC1_MISSING_COUNTER'
+                  }
+                  if (($p.Value -isnot [int] -and $p.Value -isnot [long]) -or
+                      ($q.Value -isnot [int] -and $q.Value -isnot [long]) -or
+                      $p.Value -lt 0 -or $q.Value -le 0) { throw 'RC1_INVALID_COUNTER' }
+                  if ($p.Value -ge $q.Value) { throw "RC1_LIMIT_$key" }
+              }
+          }
+
+          # Normalize CIM rows. A full snapshot is required, not a process-name filter.
+          # This adapter is not yet verified on the target runner.
+          function Get-Rc1ProcessRows {
+              $rows = @(Get-CimInstance -ClassName Win32_Process -ErrorAction Stop)
+              if ($rows.Count -eq 0) { throw 'RC1_EMPTY_PROCESS_SNAPSHOT' }
+              foreach ($row in $rows) {
+                  if ($null -eq $row.ProcessId -or $null -eq $row.ParentProcessId) {
+                      throw 'RC1_MISSING_PROCESS_ID'
+                  }
+                  # Some system processes can lack counters; validate only tracked members.
+                  [pscustomobject]@{
+                      Id = [long]$row.ProcessId
+                      Parent = [long]$row.ParentProcessId
+                      Born = if ($null -ne $row.CreationDate) { $row.CreationDate.ToUniversalTime().Ticks } else { $null }
+                      Bytes = if ($null -ne $row.WorkingSetSize) { [decimal]$row.WorkingSetSize } else { $null }
+                  }
+              }
+          }
+
+          # Known contains root PID and its verified creation identity, then all observed
+          # descendants, including exited parents. Never discard known identities mid-command.
+          # Caller must bind the initial root identity to its owned process handle.
+          function Update-Rc1Tree([object[]]$Rows, [hashtable]$Known) {
+              if ($Known.Count -eq 0 -or $Rows.Count -eq 0) { throw 'RC1_EMPTY_PROCESS_SNAPSHOT' }
+              $index = @{}
+              foreach ($row in $Rows) {
+                  $id = [long]$row.Id
+                  if ($index.ContainsKey($id)) { throw 'RC1_DUPLICATE_PID' }
+                  $index[$id] = $row
+              }
+              foreach ($id in @($Known.Keys)) {
+                  if ($index.ContainsKey($id)) {
+                      $row = $index[$id]
+                      if ($null -eq $row.Born -or $row.Born -ne $Known[$id]) {
+                          throw 'RC1_PID_IDENTITY'
+                      }
+                  }
+              }
+              # Fixed point permits a child to appear earlier than its parent in a snapshot.
+              do {
+                  $changed = $false
+                  foreach ($row in $Rows) {
+                      $id = [long]$row.Id
+                      $parentId = [long]$row.Parent
+                      if ($Known.ContainsKey($id) -or -not $Known.ContainsKey($parentId)) { continue }
+                      if ($null -eq $row.Born -or $row.Born -lt $Known[$parentId]) {
+                          throw 'RC1_PID_IDENTITY'
+                      }
+                      $Known[$id] = [long]$row.Born
+                      $changed = $true
+                  }
+              } while ($changed)
+              $active = @()
+              $total = [decimal]0
+              foreach ($id in @($Known.Keys)) {
+                  if (-not $index.ContainsKey($id)) { continue }
+                  $row = $index[$id]
+                  if ($null -eq $row.Bytes -or $row.Bytes -lt 0) { throw 'RC1_MISSING_COUNTER' }
+                  $total += [decimal]$row.Bytes
+                  if ($total -gt [long]::MaxValue) { throw 'RC1_COUNTER_OVERFLOW' }
+                  $active += $row
+              }
+              [pscustomobject]@{ Active = $active; WorkingSetBytes = [long]$total }
+          }
+
+          function Assert-Rc1NoObservedDescendants($Tree) {
+              if (@($Tree.Active).Count -ne 0) { throw 'RC1_DESCENDANTS_REMAIN' }
+              # Empty observed set is NOT proof that all descendants are gone.
+          }
+
+          # Logical file bytes, not allocated disk bytes. No recursive reparse traversal.
+          function Measure-Rc1Workspace([string]$Root, [long]$Limit) {
+              if ($Limit -le 0) { throw 'RC1_INVALID_COUNTER' }
+              $stack = [System.Collections.Generic.Stack[string]]::new()
+              $stack.Push([IO.Path]::GetFullPath($Root))
+              $total = [decimal]0
+              while ($stack.Count -gt 0) {
+                  $item = Get-Item -LiteralPath ($stack.Pop()) -Force -ErrorAction Stop
+                  if (($item.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) {
+                      throw 'RC1_REPARSE_POINT'
+                  }
+                  if ($item.PSIsContainer) {
+                      foreach ($child in @(Get-ChildItem -LiteralPath $item.FullName -Force -ErrorAction Stop)) {
+                          $stack.Push($child.FullName)
+                      }
+                  } else {
+                      if ($null -eq $item.Length -or $item.Length -lt 0) { throw 'RC1_MISSING_COUNTER' }
+                      $total += [decimal]$item.Length
+                      if ($total -ge $Limit) { throw 'RC1_LIMIT_WorkspaceBytes' }
+                  }
+              }
+              [long]$total
+          }
+
+          # Append a raw byte chunk only if both streams remain below the shared cap.
+          # Future runner must drain both BaseStreams concurrently with fixed-size buffers.
+          function Add-Rc1Capture([IO.MemoryStream]$Destination, [IO.MemoryStream]$Other,
+              [byte[]]$Buffer, [int]$Count, [long]$Limit) {
+              if ($Count -lt 0 -or $Count -gt $Buffer.Length -or $Limit -le 0) {
+                  throw 'RC1_INVALID_COUNTER'
+              }
+              if (([decimal]$Destination.Length + $Other.Length + $Count) -ge $Limit) {
+                  throw 'RC1_LIMIT_OutputBytes'
+              }
+              $Destination.Write($Buffer, 0, $Count)
+          }
+
+          function Assert-Rc1Exit([int]$ExitCode) {
+              if ($ExitCode -ne 0) { throw 'RC1_CHILD_EXIT' }
+          }
+
+          # A test summary is insufficient without exact unique test names.
+          # The caller must supply complete, untruncated stdout and verify exit/profile.
+          function Assert-Rc1Tests([string]$Stdout, [string[]]$Expected) {
+              if ($Expected.Count -ne 54 -or @($Expected | Sort-Object -CaseSensitive -Unique).Count -ne 54) {
+                  throw 'RC1_BAD_ORACLE'
+              }
+              $lines = $Stdout -split '\r?\n'
+              $seen = [System.Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+              foreach ($line in $lines) {
+                  if ($line -cmatch '^test (.+) \.\.\. ok$') {
+                      $name = $Matches[1]
+                      if ($Expected -cnotcontains $name -or -not $seen.Add($name)) { throw 'RC1_TEST_NAMES' }
+                  } elseif ($line -cmatch '^test ') {
+                      # The sole summary line is handled below.
+                      if ($line -cnotmatch '^test result: ok\. 54 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in [0-9.]+s$') {
+                          throw 'RC1_TEST_NAMES'
+                      }
+                  }
+              }
+              $summaries = @($lines | Where-Object { $_ -cmatch '^test result: ok\. 54 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in [0-9.]+s$' })
+              if ($seen.Count -ne 54 -or $summaries.Count -ne 1) { throw 'RC1_INCOMPLETE_TEST_LOG' }
+          }
+
+          # Argument arrays are plans, not invocation. Use direct verified Cargo executable
+          # and ProcessStartInfo.ArgumentList only after the environment gate is implemented.
+          function Get-Rc1CommandPlan {
+              @(
+                  [pscustomobject]@{ Name='metadata'; Args=@('metadata','--locked','--offline','--format-version','1') }
+                  [pscustomobject]@{ Name='check'; Args=@('check','--locked','--offline','--all-targets','--target','x86_64-pc-windows-msvc','-j','1') }
+                  [pscustomobject]@{ Name='debug'; Args=@('test','--locked','--offline','--lib','--target','x86_64-pc-windows-msvc','-j','1','--','--test-threads=1') }
+                  [pscustomobject]@{ Name='release'; Args=@('test','--locked','--offline','--lib','--release','--target','x86_64-pc-windows-msvc','-j','1','--','--test-threads=1') }
+              )
+          }
+          # No child launcher, kill routine, metadata validator, source acquisition,
+          # orchestration, or automatic invocation is present. See review record.
+          '@
+          $sources['rc1-integration'] = @'
+          # INERT DRAFT. Development infrastructure only; not application code.
+          Set-StrictMode -Version Latest
+          $ErrorActionPreference = 'Stop'
+          # Requires reviewed monitor definitions. Do not strip guards or dot-source drafts.
+          function Get-Rc1FrozenBlobs {
+              [ordered]@{
+                  'Cargo.toml' = 'cd6143be71d909b421e08068c46ccce92c210f7a'
+                  'Cargo.lock' = '79fe46cf88319d0d77d1432ab75b71c7374f741b'
+                  'src/lib.rs' = 'b8099f17e461047b83c04f8c35bd4098f5966bc3'
+                  'src/scope.rs' = 'e5bddecb2ab1da1ff8ae2890fbeba6ca37584fb0'
+                  'src/text.rs' = '5c5e7c00ff57e5fabcc2ae023e9f23b0baa9dc2c'
+                  'src/writing.rs' = '1423cdf2afa5f24d3145e928bfabe45a29d8ea3e'
+                  'src/rights.rs' = 'eb30a4ab8239c25ebde0720b17bf013394dfa4c5'
+                  'src/proposal.rs' = 'e922d254239086cd234d144e11d329274568cabf'
+              }
+          }
+          function Assert-Rc1Path([string]$Path) {
+              # Restrict to local absolute drive paths, not UNC/device/relative/ADS paths.
+              if ($Path -notmatch '^[A-Za-z]:\\' -or $Path.Substring(2).Contains(':')) { throw 'RC1_PATH' }
+              $full = [IO.Path]::GetFullPath($Path)
+              if (-not [string]::Equals($full,$Path,[StringComparison]::OrdinalIgnoreCase)) { throw 'RC1_PATH' }
+              $current = $full
+              while ($null -ne $current) {
+                  $item = Get-Item -LiteralPath $current -Force -ErrorAction Stop
+                  if (($item.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) { throw 'RC1_REPARSE_POINT' }
+                  $current = [IO.Path]::GetDirectoryName($current)
+              }
+          }
+          function Assert-Rc1Inside([string]$Root,[string]$Path) {
+              $prefix = [IO.Path]::GetFullPath($Root).TrimEnd('\') + '\'
+              $full = [IO.Path]::GetFullPath($Path)
+              if (-not $full.StartsWith($prefix,[StringComparison]::OrdinalIgnoreCase)) { throw 'RC1_PATH_ESCAPE' }
+          }
+          function Assert-Rc1CargoAncestors([string]$Source) {
+              Assert-Rc1Path $Source
+              $dir = $Source
+              while ($null -ne $dir) {
+                  foreach ($name in @('.cargo','rust-toolchain','rust-toolchain.toml')) {
+                      if (Test-Path -LiteralPath ([IO.Path]::Combine($dir,$name)) -ErrorAction Stop) { throw 'RC1_INHERITED_CONFIG' }
+                  }
+                  if ($dir -ne $Source -and (Test-Path -LiteralPath ([IO.Path]::Combine($dir,'Cargo.toml')) -ErrorAction Stop)) {
+                      throw 'RC1_INHERITED_MANIFEST'
+                  }
+                  $dir = [IO.Path]::GetDirectoryName($dir)
+              }
+          }
+          function New-Rc1Workspace([string]$RunnerTemp) {
+              Assert-Rc1Path $RunnerTemp
+              $drive = [IO.DriveInfo]::new([IO.Path]::GetPathRoot($RunnerTemp))
+              if ($drive.AvailableFreeSpace -lt 4GB) { throw 'RC1_FREE_DISK' }
+              $root = [IO.Path]::Combine($RunnerTemp,'rc1-' + [guid]::NewGuid().ToString('N'))
+              if (Test-Path -LiteralPath $root -ErrorAction Stop) { throw 'RC1_EXISTING_ROOT' }
+              [void][IO.Directory]::CreateDirectory($root)
+              foreach ($name in @('source','source\src','git','template','home','cargo','target','tmp','logs')) {
+                  [void][IO.Directory]::CreateDirectory([IO.Path]::Combine($root,$name))
+              }
+              Assert-Rc1Path $root
+              $root
+          }
+          function New-Rc1Environment([string]$Root,[string]$Rustc,[string]$Linker,[hashtable]$Reviewed) {
+              # Values must be bound to reviewed runner inventory, not inherited wholesale.
+              $allowed = @('SystemRoot','WINDIR','SystemDrive','ComSpec','PATH','INCLUDE','LIB','LIBPATH','PATHEXT','NUMBER_OF_PROCESSORS','PROCESSOR_ARCHITECTURE')
+              foreach ($key in $Reviewed.Keys) {
+                  if ($key -notin $allowed -or $Reviewed[$key] -isnot [string]) { throw 'RC1_ENVIRONMENT' }
+              }
+              foreach ($key in @('SystemRoot','PATH','INCLUDE','LIB')) {
+                  if ([string]::IsNullOrWhiteSpace($Reviewed[$key])) { throw 'RC1_ENVIRONMENT' }
+              }
+              foreach ($key in @('PATH','INCLUDE','LIB','LIBPATH')) {
+                  if ($Reviewed.ContainsKey($key)) {
+                      foreach ($dir in $Reviewed[$key].Split(';')) {
+                          Assert-Rc1Path $dir
+                          if (-not [IO.Directory]::Exists($dir)) { throw 'RC1_ENVIRONMENT' }
+                      }
+                  }
+              }
+              Assert-Rc1Path $Rustc
+              Assert-Rc1Path $Linker
+              $envMap = @{}
+              foreach ($key in $Reviewed.Keys) { $envMap[$key] = $Reviewed[$key] }
+              $envMap['HOME'] = Join-Path $Root 'home'
+              $envMap['USERPROFILE'] = $envMap['HOME']
+              $envMap['TEMP'] = Join-Path $Root 'tmp'
+              $envMap['TMP'] = $envMap['TEMP']
+              $envMap['CARGO_HOME'] = Join-Path $Root 'cargo'
+              $envMap['CARGO_TARGET_DIR'] = Join-Path $Root 'target'
+              $envMap['CARGO_NET_OFFLINE'] = 'true'
+              $envMap['CARGO_BUILD_JOBS'] = '1'
+              $envMap['CARGO_TERM_COLOR'] = 'never'
+              $envMap['RUSTC'] = $Rustc
+              $envMap['CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_LINKER'] = $Linker
+              $envMap['GIT_CONFIG_NOSYSTEM'] = '1'
+              $envMap['GIT_CONFIG_GLOBAL'] = Join-Path $Root 'home\empty.gitconfig'
+              $envMap['GIT_TERMINAL_PROMPT'] = '0'
+              $envMap['GIT_LFS_SKIP_SMUDGE'] = '1'
+              $envMap
+          }
+          function Get-Rc1Birth($Process) {
+              # CIM creation dates are microsecond precision; normalize handle ticks.
+              $ticks = $Process.StartTime.ToUniversalTime().Ticks
+              [long]($ticks - ($ticks % 10))
+          }
+          function Stop-Rc1Owned($RootProcess,[hashtable]$Known) {
+              # Best-effort screening only. Kill owned root handle, then observed identities.
+              # Never kill a PID whose creation identity does not match.
+              if (-not $RootProcess.HasExited) { $RootProcess.Kill() }
+              $deadline = [Diagnostics.Stopwatch]::StartNew()
+              $empty = 0
+              while ($deadline.ElapsedMilliseconds -lt 5000) {
+                  $tree = Update-Rc1Tree @(Get-Rc1ProcessRows) $Known
+                  foreach ($row in @($tree.Active)) {
+                      $child = $null
+                      try {
+                          $child = [Diagnostics.Process]::GetProcessById([int]$row.Id)
+                          [void]$child.Handle
+                          if ((Get-Rc1Birth $child) -ne $row.Born) { throw 'RC1_PID_IDENTITY' }
+                          if (-not $child.HasExited) { $child.Kill() }
+                      } catch [ArgumentException] {
+                          # It may have exited; only a later fresh snapshot can clear it.
+                      } finally { if ($null -ne $child) { $child.Dispose() } }
+                  }
+                  if (@($tree.Active).Count -eq 0 -and $RootProcess.HasExited) { $empty++ } else { $empty=0 }
+                  if ($empty -ge 2) { return }
+                  Start-Sleep -Milliseconds 100
+              }
+              throw 'RC1_CLEANUP_UNCERTAIN'
+          }
+          function Invoke-Rc1Monitored([string]$Exe,[string[]]$Arguments,[string]$Working,
+              [string]$Root,[hashtable]$Environment,[Diagnostics.Stopwatch]$Clock,$Limits,$Evidence) {
+              Assert-Rc1Path $Exe
+              Assert-Rc1Path $Working
+              Assert-Rc1Inside $Root $Working
+              if ($Clock.ElapsedMilliseconds -ge $Limits.ElapsedMs) { throw 'RC1_LIMIT_ElapsedMs' }
+              $psi = [Diagnostics.ProcessStartInfo]::new()
+              $psi.FileName = $Exe
+              $psi.WorkingDirectory = $Working
+              $psi.UseShellExecute = $false
+              $psi.RedirectStandardInput = $true
+              $psi.RedirectStandardOutput = $true
+              $psi.RedirectStandardError = $true
+              $psi.CreateNoWindow = $true
+              $psi.Environment.Clear()
+              foreach ($key in $Environment.Keys) { $psi.Environment[$key] = $Environment[$key] }
+              foreach ($arg in $Arguments) { $psi.ArgumentList.Add($arg) }
+              $p = [Diagnostics.Process]::new()
+              $p.StartInfo = $psi
+              $out = [IO.MemoryStream]::new()
+              $err = [IO.MemoryStream]::new()
+              $known = @{}
+              $started = $false
+              $last = $Clock.ElapsedMilliseconds
+              $peakRam = 0L
+              $peakDisk = 0L
+              $od = $false; $ed = $false
+              $exitCode = $null
+              $cleanup = 'not-started'
+              $reason = 'none'
+              $failure = $false
+              try {
+                  if (-not $p.Start()) { throw 'RC1_CHILD_START' }
+                  $started = $true
+                  [void]$p.Handle
+                  $known[[long]$p.Id] = Get-Rc1Birth $p
+                  $p.StandardInput.Close()
+                  $ob = [byte[]]::new(4096)
+                  $eb = [byte[]]::new(4096)
+                  $os = $p.StandardOutput.BaseStream
+                  $es = $p.StandardError.BaseStream
+                  $ot = $os.ReadAsync($ob,0,$ob.Length)
+                  $et = $es.ReadAsync($eb,0,$eb.Length)
+                  $od = $false
+                  $ed = $false
+                  do {
+                      # At most one completed chunk per stream per iteration; no unbounded drain.
+                      if (-not $od -and $ot.IsCompleted) {
+                          $n = $ot.GetAwaiter().GetResult()
+                          if ($n -eq 0) { $od=$true } else {
+                              Add-Rc1Capture $out $err $ob $n $Limits.OutputBytes
+                              $ot = $os.ReadAsync($ob,0,$ob.Length)
+                          }
+                      }
+                      if (-not $ed -and $et.IsCompleted) {
+                          $n = $et.GetAwaiter().GetResult()
+                          if ($n -eq 0) { $ed=$true } else {
+                              Add-Rc1Capture $err $out $eb $n $Limits.OutputBytes
+                              $et = $es.ReadAsync($eb,0,$eb.Length)
+                          }
+                      }
+                      $tree = Update-Rc1Tree @(Get-Rc1ProcessRows) $known
+                      $disk = Measure-Rc1Workspace $Root $Limits.WorkspaceBytes
+                      $now = $Clock.ElapsedMilliseconds
+                      Assert-Rc1Budget ([pscustomobject]@{
+                          ElapsedMs=[long]$now; GapMs=[long]($now-$last); WorkspaceBytes=[long]$disk
+                          WorkingSetBytes=[long]$tree.WorkingSetBytes; OutputBytes=[long]($out.Length+$err.Length)
+                      }) $Limits
+                      $last = $now
+                      $peakRam = [Math]::Max($peakRam,[long]$tree.WorkingSetBytes)
+                      $peakDisk = [Math]::Max($peakDisk,[long]$disk)
+                      if ($p.HasExited -and $od -and $ed) {
+                          Assert-Rc1NoObservedDescendants $tree
+                          Start-Sleep -Milliseconds 100
+                          $finalTree = Update-Rc1Tree @(Get-Rc1ProcessRows) $known
+                          Assert-Rc1NoObservedDescendants $finalTree
+                          $finalDisk = Measure-Rc1Workspace $Root $Limits.WorkspaceBytes
+                          $end = $Clock.ElapsedMilliseconds
+                          Assert-Rc1Budget ([pscustomobject]@{ElapsedMs=[long]$end; GapMs=[long]($end-$last); WorkspaceBytes=[long]$finalDisk; WorkingSetBytes=[long]$finalTree.WorkingSetBytes; OutputBytes=[long]($out.Length+$err.Length)}) $Limits
+                          $peakDisk = [Math]::Max($peakDisk,[long]$finalDisk)
+                          break
+                      }
+                      Start-Sleep -Milliseconds 20
+                  } while ($true)
+                  $exitCode = $p.ExitCode
+                  $cleanup = 'observed-empty'
+                  Assert-Rc1Exit $exitCode
+              } catch {
+                  $failure = $true
+                  $reason = Get-Rc1Reason $_
+                  if ($started) {
+                      $cleanup = 'uncertain'
+                      try {
+                          if ($known.Count -eq 0) {
+                              if (-not $p.HasExited) { $p.Kill() }
+                          } else {
+                              Stop-Rc1Owned $p $known
+                              $cleanup = 'observed-empty'
+                          }
+                      } catch {
+                          # Preserve the original failure; never advance on cleanup uncertainty.
+                          $cleanup = 'uncertain'
+                      }
+                  }
+              } finally {
+                  # Retain accepted byte prefixes even on nonzero exit, cap, or cleanup failure.
+                  # EOF flags are required for complete streams; partial logs are not success evidence.
+                  $result = [pscustomobject]@{ ExitCode=$exitCode; Out=$out.ToArray(); Err=$err.ToArray()
+                      PeakRam=$peakRam; PeakDisk=$peakDisk; ElapsedMs=$Clock.ElapsedMilliseconds
+                      OutEof=$od; ErrEof=$ed; Cleanup=$cleanup; Reason=$reason; Failed=$failure }
+                  try { $p.Dispose() } finally { $out.Dispose(); $err.Dispose() }
+              }
+              Save-Rc1CommandEvidence $Evidence $result
+              if ($failure) { throw $reason }
+              $result
+          }
+          function Convert-Rc1Utf8([byte[]]$Bytes) {
+              [Text.UTF8Encoding]::new($false,$true).GetString($Bytes)
+          }
+          function Get-Rc1BlobHash([byte[]]$Bytes) {
+              $header = [Text.Encoding]::ASCII.GetBytes(('blob ' + $Bytes.Length + [char]0))
+              $hash = [Security.Cryptography.IncrementalHash]::CreateHash([Security.Cryptography.HashAlgorithmName]::SHA1)
+              try {
+                  $hash.AppendData($header)
+                  $hash.AppendData($Bytes)
+                  [Convert]::ToHexString($hash.GetHashAndReset()).ToLowerInvariant()
+              } finally { $hash.Dispose() }
+          }
+          function Assert-Rc1Blob([byte[]]$Bytes,[string]$Expected) {
+              if ((Get-Rc1BlobHash $Bytes) -cne $Expected) { throw 'RC1_BLOB_DRIFT' }
+          }
+          function Assert-Rc1Source([string]$Source) {
+              Assert-Rc1CargoAncestors $Source
+              Assert-Rc1Path (Join-Path $Source 'src')
+              $blobs = Get-Rc1FrozenBlobs
+              $top = @(Get-ChildItem -LiteralPath $Source -Force -ErrorAction Stop)
+              if ($top.Count -ne 3 -or @($top | Where-Object { $_.Name -cnotin @('Cargo.toml','Cargo.lock','src') }).Count -ne 0) {
+                  throw 'RC1_SOURCE_FILESET'
+              }
+              $rs = @(Get-ChildItem -LiteralPath (Join-Path $Source 'src') -Force -ErrorAction Stop)
+              if ($rs.Count -ne 6 -or @($rs | Where-Object { $_.PSIsContainer -or -not $blobs.Contains('src/'+$_.Name) }).Count -ne 0) {
+                  throw 'RC1_SOURCE_FILESET'
+              }
+              foreach ($name in $blobs.Keys) {
+                  $path = Join-Path $Source $name
+                  Assert-Rc1Path $path
+                  $item = Get-Item -LiteralPath $path -Force -ErrorAction Stop
+                  if ($item.PSIsContainer -or $item.Length -gt 1MB) { throw 'RC1_SOURCE_FILESET' }
+                  Assert-Rc1Blob ([IO.File]::ReadAllBytes($path)) $blobs[$name]
+              }
+          }
+          function Assert-Rc1Metadata([string]$Json,[string]$Source,[string]$Target) {
+              $m = ConvertFrom-Json -InputObject $Json -AsHashtable -ErrorAction Stop
+              if ($m.version -ne 1 -or $m.packages -isnot [array] -or $m.packages.Count -ne 1 -or
+                  $m.workspace_members -isnot [array] -or $m.workspace_members.Count -ne 1 -or
+                  $null -eq $m.resolve -or $m.resolve.nodes -isnot [array] -or $m.resolve.nodes.Count -ne 1) {
+                  throw 'RC1_METADATA_GRAPH'
+              }
+              $p = $m.packages[0]
+              $n = $m.resolve.nodes[0]
+              if ($p.name -cne 'ai-writing-studio' -or $p.version -cne '0.0.0' -or
+                  $p.edition -cne '2024' -or $p.rust_version -cne '1.95' -or $null -ne $p.source -or
+                  [string]::IsNullOrEmpty($p.id) -or $p.id -cne $m.workspace_members[0] -or
+                  $p.id -cne $m.resolve.root -or $p.id -cne $n.id) { throw 'RC1_METADATA_ID' }
+              foreach ($a in @('dependencies','targets')) {
+                  if ($p[$a] -isnot [array]) { throw 'RC1_METADATA_GRAPH' }
+              }
+              if ($p.dependencies.Count -ne 0 -or $n.dependencies -isnot [array] -or $n.dependencies.Count -ne 0 -or
+                  $n.deps -isnot [array] -or $n.deps.Count -ne 0 -or $p.targets.Count -ne 1) { throw 'RC1_METADATA_GRAPH' }
+              $t = $p.targets[0]
+              if ($t.kind -isnot [array] -or $t.kind.Count -ne 1 -or $t.kind[0] -cne 'lib' -or
+                  $t.name -cne 'ai_writing_studio') { throw 'RC1_METADATA_TARGET' }
+              foreach ($pair in @(
+                  @{Actual=$m.workspace_root; Expected=$Source},
+                  @{Actual=$m.target_directory; Expected=$Target},
+                  @{Actual=$p.manifest_path; Expected=(Join-Path $Source 'Cargo.toml')},
+                  @{Actual=$t.src_path; Expected=(Join-Path $Source 'src\lib.rs')}
+              )) {
+                  if ($pair.Actual -isnot [string] -or -not [string]::Equals([IO.Path]::GetFullPath($pair.Actual),
+                      [IO.Path]::GetFullPath($pair.Expected),[StringComparison]::OrdinalIgnoreCase)) { throw 'RC1_METADATA_PATH' }
+              }
+          }
+          function Import-Rc1Source([string]$Git,[string]$Root,[hashtable]$EnvMap,[Diagnostics.Stopwatch]$Clock,$Limits,$Evidence) {
+              $sha = 'bf0c72767d2214b17482062977a0b8f9007c79ba'
+              $gitDir = Join-Path $Root 'git'
+              $source = Join-Path $Root 'source'
+              $prefix = @('-c','credential.helper=','-c','http.followRedirects=false','-c','http.sslVerify=true',
+                  '-c','protocol.allow=never','-c','protocol.https.allow=always','-c',('core.hooksPath='+(Join-Path $Root 'template')),
+                  '-c','gc.auto=0','-c','maintenance.auto=false')
+              $fetchLimits = New-Rc1Limits
+              $fetchLimits.WorkspaceBytes = 64MB
+              $null = Invoke-Rc1Monitored $Git ($prefix+@('init','--bare','--object-format=sha1',('--template='+(Join-Path $Root 'template')),$gitDir)) $gitDir $Root $EnvMap $Clock $fetchLimits $Evidence
+              $null = Invoke-Rc1Monitored $Git ($prefix+@('fetch','--depth=1','--no-tags','--no-recurse-submodules','https://github.com/TRIMIHI/ai-writing-studio.git',$sha)) $gitDir $Root $EnvMap $Clock $fetchLimits $Evidence
+              $result = Invoke-Rc1Monitored $Git ($prefix+@('rev-parse','FETCH_HEAD')) $gitDir $Root $EnvMap $Clock $fetchLimits $Evidence
+              if ((Convert-Rc1Utf8 $result.Out).Trim() -cne $sha) { throw 'RC1_COMMIT_DRIFT' }
+              $result = Invoke-Rc1Monitored $Git ($prefix+@('ls-tree','-r','--full-tree',$sha)) $gitDir $Root $EnvMap $Clock $fetchLimits $Evidence
+              $blobs = Get-Rc1FrozenBlobs
+              $seen = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+              foreach ($line in ((Convert-Rc1Utf8 $result.Out) -split '\r?\n')) {
+                  if ($line -eq '') { continue }
+                  if ($line -cnotmatch '^100644 blob ([a-f0-9]{40})\t([A-Za-z0-9_./-]+)$') { throw 'RC1_TREE_ENTRY' }
+                  $oid = $Matches[1]; $name = $Matches[2]
+                  if ($blobs.Contains($name)) {
+                      if ($oid -cne $blobs[$name] -or -not $seen.Add($name)) { throw 'RC1_TREE_DRIFT' }
+                  } elseif ($name -cnotmatch '^(docs/|\.github/workflows/|README\.md$|ROADMAP\.md$|\.gitignore$)') {
+                      throw 'RC1_TREE_ENTRY'
+                  }
+              }
+              if ($seen.Count -ne 8) { throw 'RC1_TREE_DRIFT' }
+              foreach ($name in $blobs.Keys) {
+                  $result = Invoke-Rc1Monitored $Git ($prefix+@('cat-file','blob',$blobs[$name])) $gitDir $Root $EnvMap $Clock $fetchLimits $Evidence
+                  Assert-Rc1Blob $result.Out $blobs[$name]
+                  $dest = Join-Path $source $name
+                  Assert-Rc1Inside $source $dest
+                  if (Test-Path -LiteralPath $dest -ErrorAction Stop) { throw 'RC1_EXISTING_FILE' }
+                  Assert-Rc1Path ([IO.Path]::GetDirectoryName($dest))
+                  [IO.File]::WriteAllBytes($dest,$result.Out)
+              }
+              Assert-Rc1Source $source
+          }
+          function Invoke-Rc1Sequence([string]$Git,[string]$Cargo,[string]$Rustc,[string]$Linker,
+              [string]$RunnerTemp,[hashtable]$ReviewedEnvironment,[string[]]$ExpectedNames,$Binding) {
+              # Second unconditional interlock: no parameter or environment variable bypass.
+              throw 'RC1 SEQUENCE NOT AUTHORIZED'
+              # I05/I06 must bind exact reviewed runner/SDK/toolchain paths and versions,
+              # Billing, owner authorization and acceptance of screening limitations.
+              $clock = [Diagnostics.Stopwatch]::StartNew()
+              $limits = New-Rc1Limits
+              $root = New-Rc1Workspace $RunnerTemp
+              $envMap = New-Rc1Environment $root $Rustc $Linker $ReviewedEnvironment
+              $source = Join-Path $root 'source'
+              $target = Join-Path $root 'target'
+              $evidence = New-Rc1Evidence $root
+              try {
+                  Assert-Rc1ToolBinding $Binding $Git $Cargo $Rustc $Linker $ReviewedEnvironment
+                  $evidence.Label = 'rustc-version'
+                  $v = Invoke-Rc1Monitored $Rustc @('-vV') $source $root $envMap $clock $limits $evidence
+                  Assert-Rc1Version (Convert-Rc1Utf8 $v.Out) 'rustc'
+                  $evidence.Label = 'cargo-version'
+                  $v = Invoke-Rc1Monitored $Cargo @('-vV') $source $root $envMap $clock $limits $evidence
+                  Assert-Rc1Version (Convert-Rc1Utf8 $v.Out) 'cargo'
+                  $evidence.Label = 'git-source'
+                  Import-Rc1Source $Git $root $envMap $clock $limits $evidence
+                  foreach ($stage in Get-Rc1CommandPlan) {
+                      $evidence.Label = $stage.Name
+                      Assert-Rc1Source $source
+                      Assert-Rc1ToolBinding $Binding $Git $Cargo $Rustc $Linker $ReviewedEnvironment
+                      $result = Invoke-Rc1Monitored $Cargo $stage.Args $source $root $envMap $clock $limits $evidence
+                      Assert-Rc1Source $source
+                      if ($stage.Name -eq 'metadata') { Assert-Rc1Metadata (Convert-Rc1Utf8 $result.Out) $source $target }
+                      if ($stage.Name -cin @('debug','release')) { Assert-Rc1Tests (Convert-Rc1Utf8 $result.Out) $ExpectedNames }
+                      $null = Measure-Rc1Workspace $root $limits.WorkspaceBytes
+                      if ($clock.ElapsedMilliseconds -ge $limits.ElapsedMs) { throw 'RC1_LIMIT_ElapsedMs' }
+                  }
+                  Save-Rc1Terminal $evidence 'sequence-ended-review-required'
+              } catch {
+                  Save-Rc1Terminal $evidence (Get-Rc1Reason $_)
+                  throw
+              }
+              # Local evidence only. No workflow log emission, upload, or PASS marker.
+          }
+          # No automatic invocation. Do not register or run.
+          '@
+          $sources['rc1-hardening'] = @'
+          # INERT DRAFT. Development-only support for integration v0.3.
+          Set-StrictMode -Version Latest
+          $ErrorActionPreference = 'Stop'
+
+          function Get-Rc1Reason($ErrorRecord) {
+              $message = $ErrorRecord.Exception.Message
+              # Only fixed-format reason tokens; never serialize arbitrary exception text.
+              if ($message -cmatch '^RC1_[A-Za-z0-9_]{1,80}$') { return $message }
+              'RC1_UNCLASSIFIED_ERROR'
+          }
+          function New-Rc1Evidence([string]$Root) {
+              $dir = Join-Path $Root 'logs'
+              Assert-Rc1Path $dir
+              [pscustomobject]@{Dir=$dir; Bytes=0L; Count=0; Label='preflight'; Terminal=$false; Broken=$false}
+          }
+          function Write-Rc1NewFile([string]$Path,[byte[]]$Bytes) {
+              $stream = [IO.File]::Open($Path,[IO.FileMode]::CreateNew,[IO.FileAccess]::Write,[IO.FileShare]::None)
+              try { $stream.Write($Bytes,0,$Bytes.Length); $stream.Flush() } finally { $stream.Dispose() }
+          }
+          function Get-Rc1Sha256([byte[]]$Bytes) {
+              [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($Bytes)).ToLowerInvariant()
+          }
+          function Assert-Rc1EvidenceBudget([long]$Used,[long]$Next,[bool]$Terminal) {
+              if ($Used -lt 0 -or $Next -lt 0) { throw 'RC1_INVALID_COUNTER' }
+              $limit = if ($Terminal) { 4MB } else { 4MB - 4096 }
+              if (([decimal]$Used + $Next) -ge $limit -or ($Terminal -and $Next -gt 4096)) { throw 'RC1_EVIDENCE_LIMIT' }
+          }
+          function Save-Rc1CommandEvidence($Ledger,$Result) {
+              if ($Ledger.Broken -or $Ledger.Terminal -or $Ledger.Count -ge 64) { throw 'RC1_EVIDENCE_STATE' }
+              if ($Ledger.Label -cnotmatch '^[a-z0-9-]{1,32}$') { throw 'RC1_EVIDENCE_LABEL' }
+              if (([decimal]$Result.Out.Length + $Result.Err.Length) -ge 1MB) { throw 'RC1_EVIDENCE_LIMIT' }
+              Assert-Rc1Path $Ledger.Dir
+              $seq = $Ledger.Count + 1
+              $lines = [Collections.Generic.List[string]]::new()
+              $header = [ordered]@{type='command';seq=$seq;label=$Ledger.Label;exit=$Result.ExitCode
+                  failed=$Result.Failed;reason=$Result.Reason;cleanup=$Result.Cleanup
+                  stdoutEof=$Result.OutEof;stderrEof=$Result.ErrEof
+                  elapsedMs=$Result.ElapsedMs;peakRam=$Result.PeakRam;peakDisk=$Result.PeakDisk
+                  stdoutBytes=$Result.Out.Length;stderrBytes=$Result.Err.Length
+                  stdoutSha256=(Get-Rc1Sha256 $Result.Out);stderrSha256=(Get-Rc1Sha256 $Result.Err)}
+              $lines.Add(($header | ConvertTo-Json -Compress))
+              foreach ($name in @('Out','Err')) {
+                  $encoded = [Convert]::ToBase64String($Result.$name)
+                  for ($offset=0; $offset -lt $encoded.Length; $offset+=3000) {
+                      $chunk = $encoded.Substring($offset,[Math]::Min(3000,$encoded.Length-$offset))
+                      $lines.Add((@{type='chunk';seq=$seq;stream=$name;offset=$offset;data=$chunk} | ConvertTo-Json -Compress))
+                  }
+              }
+              $lines.Add((@{type='command-end';seq=$seq} | ConvertTo-Json -Compress))
+              $bytes = [Text.Encoding]::UTF8.GetBytes(($lines -join "`n") + "`n")
+              Assert-Rc1EvidenceBudget $Ledger.Bytes $bytes.Length $false
+              try {
+                  Write-Rc1NewFile (Join-Path $Ledger.Dir ('command-{0:D3}.jsonl' -f $seq)) $bytes
+              } catch { $Ledger.Broken=$true; throw 'RC1_EVIDENCE_WRITE' }
+              $Ledger.Bytes += $bytes.Length
+              $Ledger.Count = $seq
+          }
+          function Save-Rc1Terminal($Ledger,[string]$Reason) {
+              if ($Ledger.Terminal -or $Ledger.Broken) { throw 'RC1_EVIDENCE_INCOMPLETE' }
+              if ($Reason -cnotmatch '^(RC1_[A-Za-z0-9_]{1,80}|sequence-ended-review-required)$') { throw 'RC1_EVIDENCE_LABEL' }
+              $bytes = [Text.Encoding]::UTF8.GetBytes((@{type='terminal';reason=$Reason;commands=$Ledger.Count;priorBytes=$Ledger.Bytes} | ConvertTo-Json -Compress) + "`n")
+              Assert-Rc1EvidenceBudget $Ledger.Bytes $bytes.Length $true
+              Assert-Rc1Path $Ledger.Dir
+              try { Write-Rc1NewFile (Join-Path $Ledger.Dir 'terminal.jsonl') $bytes }
+              catch { $Ledger.Broken=$true; throw 'RC1_EVIDENCE_WRITE' }
+              $Ledger.Bytes += $bytes.Length
+              $Ledger.Terminal=$true
+          }
+          # The local JSONL budget includes Base64, record framing and LF bytes.
+          # No emitter: Actions log prefix/line limits and independent decoder are I06 work.
+          # A terminal record is not proof of complete execution, cleanup or PASS.
+
+          function Assert-Rc1Version([string]$Text,[string]$Tool) {
+              if ($Tool -cnotin @('rustc','cargo')) { throw 'RC1_TOOL_VERSION' }
+              $lines = $Text -split '\r?\n'
+              if ($lines[0] -cnotmatch ('^'+$Tool+' 1\.100\.1(?: |$)') -or
+                  @($lines | Where-Object { $_ -cmatch '^release: 1\.100\.1$' }).Count -ne 1 -or
+                  @($lines | Where-Object { $_ -cmatch '^host: x86_64-pc-windows-msvc$' }).Count -ne 1) {
+                  throw 'RC1_TOOL_VERSION'
+              }
+          }
+          function Assert-Rc1PinnedFile($Entry,[string]$Path) {
+              if ($null -eq $Entry -or $Entry.Path -cne $Path -or $Entry.Sha256 -cnotmatch '^[a-f0-9]{64}$') { throw 'RC1_TOOL_BINDING' }
+              Assert-Rc1Path $Path
+              $item = Get-Item -LiteralPath $Path -Force -ErrorAction Stop
+              if ($item.PSIsContainer -or $item.Length -le 0 -or $item.Length -gt 256MB) { throw 'RC1_TOOL_BINDING' }
+              $stream = [IO.File]::OpenRead($Path)
+              try { $actual = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($stream)).ToLowerInvariant() }
+              finally { $stream.Dispose() }
+              if ($actual -cne $Entry.Sha256) { throw 'RC1_TOOL_HASH' }
+          }
+          function Assert-Rc1ToolBinding($Binding,[string]$Git,[string]$Cargo,[string]$Rustc,[string]$Linker,[hashtable]$Reviewed) {
+              # No actual inventory supplied in v0.3. Values must come from a separately
+              # reviewed immutable approval record, not hashes generated and trusted in one run.
+              if ($null -eq $Binding -or $Binding.ImageVersion -cnotmatch '^[0-9.]+$' -or
+                  $env:ImageVersion -cne $Binding.ImageVersion -or $env:RUNNER_ENVIRONMENT -cne 'github-hosted' -or
+                  $env:RUNNER_OS -cne 'Windows' -or $env:RUNNER_ARCH -cne 'X64') { throw 'RC1_RUNNER_BINDING' }
+              if ([IO.Path]::GetFileName($Cargo) -cne 'cargo.exe' -or [IO.Path]::GetFileName($Rustc) -cne 'rustc.exe' -or
+                  [IO.Path]::GetDirectoryName($Cargo) -cne [IO.Path]::GetDirectoryName($Rustc) -or
+                  [IO.Path]::GetFileName($Linker) -cne 'link.exe') { throw 'RC1_TOOL_BINDING' }
+              foreach ($pair in @(@{Key='Git';Path=$Git},@{Key='Cargo';Path=$Cargo},@{Key='Rustc';Path=$Rustc},@{Key='Linker';Path=$Linker})) {
+                  Assert-Rc1PinnedFile $Binding.Files[$pair.Key] $pair.Path
+              }
+              if ($Binding.Environment.Count -ne $Reviewed.Count) { throw 'RC1_ENVIRONMENT' }
+              foreach ($key in $Reviewed.Keys) {
+                  if (-not $Binding.Environment.ContainsKey($key) -or $Binding.Environment[$key] -cne $Reviewed[$key]) { throw 'RC1_ENVIRONMENT' }
+              }
+              # Pin representative SDK/MSVC inputs; not a complete loaded-module audit.
+              foreach ($key in @('Kernel32Lib','UcrtLib','LibcmtLib','WindowsHeader','RustStd','Pwsh')) {
+                  $entry = $Binding.Files[$key]
+                  Assert-Rc1PinnedFile $entry $entry.Path
+              }
+          }
+          # No auto-invocation, no trusted binding, no install or fallback.
+          '@
+          $sources['rc1-q3v2-verification'] = @'
+          # INERT DRAFT. Q3 Core RC1 verification v0.2; owner-approved design v0.2 2026-12-10 07:32 UTC.
+          Set-StrictMode -Version Latest
+          $ErrorActionPreference = 'Stop'
+          # Requires the monitor, integration and hardening definitions (each minus its line 2) loaded first.
+          # Pins come from the owner-accepted Q1 inventory (run 48486882344, accepted 2026-12-10 06:28 UTC), all from
+          # runner image 20261129.326.1; Q3 run 48495395501 observed the same ten files again on that image.
+          # Nothing observed in this run is trusted as a pin; observations are only printed for review.
+
+          function Get-Rc1Q3Pins {
+              [ordered]@{
+                  'Pwsh' = @{Path='C:\Program Files\PowerShell\7\pwsh.exe'; Bytes=[long]301384; Sha256='e94166ed9f376559c1359bafb08bc49e463a494c330f67644ec1d9f1ffeb5ee5'}
+                  'Cargo' = @{Path='C:\Users\runneradmin\.rustup\toolchains\stable-x86_64-pc-windows-msvc\bin\cargo.exe'; Bytes=[long]27369472; Sha256='2f6ad610878d6bfcb3440ec9164f4260a009527446dde776917dd5d15ce01786'}
+                  'Rustc' = @{Path='C:\Users\runneradmin\.rustup\toolchains\stable-x86_64-pc-windows-msvc\bin\rustc.exe'; Bytes=[long]111104; Sha256='f541bdcfb8aa8d620aaefd9d61ef2766261e8aac163f63e210935093d72f92d2'}
+                  'RustStd' = @{Path='C:\Users\runneradmin\.rustup\toolchains\stable-x86_64-pc-windows-msvc\lib\rustlib\x86_64-pc-windows-msvc\lib\libstd-1f187c4060916d30.rlib'; Bytes=[long]6049828; Sha256='508ce284672c8c3836f5376f0c6957abefe0c3fe454503dde1c7daae2d2253e5'}
+                  'Linker' = @{Path='C:\Program Files\Microsoft Visual Studio\18\Enterprise\VC\Tools\MSVC\14.52.37025\bin\Hostx64\x64\link.exe'; Bytes=[long]3592544; Sha256='6089fbb8ca5d7beb5a69e625bf614ef23ebe07100a987c8a32b121f906e3fb51'}
+                  'LibcmtLib' = @{Path='C:\Program Files\Microsoft Visual Studio\18\Enterprise\VC\Tools\MSVC\14.52.37025\lib\x64\libcmt.lib'; Bytes=[long]6516864; Sha256='3e31fc7708c00abdc5f3af055e09b56c846f703754ca85666a4d3493ed2434e8'}
+                  'Kernel32Lib' = @{Path='C:\Program Files (x86)\Windows Kits\10\Lib\10.0.26100.0\um\x64\kernel32.lib'; Bytes=[long]311908; Sha256='842f5ce7ad8cf5aab7491b791e7968d2be510ae93f4019d3311797289399d221'}
+                  'UcrtLib' = @{Path='C:\Program Files (x86)\Windows Kits\10\Lib\10.0.26100.0\ucrt\x64\ucrt.lib'; Bytes=[long]285588; Sha256='7ef4eac926bf597d2f243f16cdfed7e0db22cb3ca34a1d7e088a84c994a03d66'}
+                  'WindowsHeader' = @{Path='C:\Program Files (x86)\Windows Kits\10\Include\10.0.26100.0\um\Windows.h'; Bytes=[long]7511; Sha256='b337d661d03a4abefb7b86a2742ce1ad5d19b57cd8b858bd13e7bbcc1dbeeaaa'}
+                  'Git' = @{Path='C:\Program Files\Git\cmd\git.exe'; Bytes=[long]44872; Sha256='177bc8a9af84fa3a400c694c975fda731d048279c074e1a93947ce8b067ebb48'}
+              }
+          }
+
+          function Get-Rc1Q3FileRow([string]$Kind,[string]$Path) {
+              # Observation only: size, SHA-256 and file version of an existing local file. Nothing is executed.
+              $row = [ordered]@{Kind=$Kind; Path=$Path; Exists=$false; Bytes=0L; Sha256='none'; FileVersion=''}
+              try {
+                  Assert-Rc1Path $Path
+                  $item = Get-Item -LiteralPath $Path -Force -ErrorAction Stop
+                  if (-not $item.PSIsContainer -and $item.Length -gt 0 -and $item.Length -le 256MB) {
+                      $stream = [IO.File]::OpenRead($Path)
+                      try { $sha = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($stream)).ToLowerInvariant() }
+                      finally { $stream.Dispose() }
+                      $version = [string][Diagnostics.FileVersionInfo]::GetVersionInfo($Path).FileVersion
+                      if ($version -cnotmatch '^[ -~]{0,80}$') { $version = 'unprintable' }
+                      $row.Bytes = [long]$item.Length
+                      $row.Sha256 = $sha
+                      $row.FileVersion = $version
+                      $row.Exists = $true
+                  }
+              } catch {
+                  $row.Exists = $false; $row.Bytes = 0L; $row.Sha256 = 'none'; $row.FileVersion = ''
+              }
+              [pscustomobject]$row
+          }
+
+          function Test-Rc1Q3Binding {
+              # Observe every pin before deciding, so a drifted image yields a complete observation.
+              $rows = [Collections.Generic.List[object]]::new()
+              $pins = Get-Rc1Q3Pins
+              foreach ($kind in @($pins.Keys)) {
+                  $pin = $pins[$kind]
+                  $row = Get-Rc1Q3FileRow $kind $pin.Path
+                  $verdict = 'DRIFT'
+                  if (-not $row.Exists) { $verdict = 'MISSING' }
+                  elseif ($row.Bytes -eq $pin.Bytes -and $row.Sha256 -ceq $pin.Sha256) { $verdict = 'MATCH' }
+                  $row | Add-Member -NotePropertyName Verdict -NotePropertyValue $verdict
+                  $rows.Add($row)
+              }
+              $rows.ToArray()
+          }
+
+          function Get-Rc1Q3GitObservation {
+              # Observation only (design v0.2 section 4.4): the binary the pinned launcher starts. Never trusted, never gated.
+              Get-Rc1Q3FileRow 'GitBinary' 'C:\Program Files\Git\mingw64\bin\git.exe'
+          }
+
+          function Get-Rc1Q3GitSystemConfig {
+              # Observation only (design v0.2 section 4.4): the image's own Git system config. The child environment sets
+              # GIT_CONFIG_NOSYSTEM, so this file does not affect the run; it is printed to explain a transport failure.
+              $empty = [ordered]@{bytes=0L; sha256='none'; ssl=@()}
+              try {
+                  $path = 'C:\Program Files\Git\etc\gitconfig'
+                  Assert-Rc1Path $path
+                  if (-not [IO.File]::Exists($path)) { return $empty }
+                  $bytes = [IO.File]::ReadAllBytes($path)
+                  if ($bytes.Length -le 0 -or $bytes.Length -gt 65536) { return $empty }
+                  $lines = [Collections.Generic.List[string]]::new()
+                  foreach ($line in ([Text.Encoding]::ASCII.GetString($bytes) -split '\r?\n')) {
+                      $t = $line.Trim()
+                      if ($lines.Count -lt 12 -and ($t -match '^\[http' -or $t -match 'ssl')) {
+                          if ($t.Length -gt 160) { $t = $t.Substring(0,160) }
+                          if ($t -cnotmatch '^[ -~]*$') { $t = 'unprintable' }
+                          $lines.Add($t)
+                      }
+                  }
+                  [ordered]@{bytes=[long]$bytes.Length; sha256=(Get-Rc1Q3Sha256 $bytes); ssl=$lines.ToArray()}
+              } catch {
+                  $empty
+              }
+          }
+
+          function Assert-Rc1Q3Binding {
+              if ($env:RUNNER_ENVIRONMENT -cne 'github-hosted' -or $env:RUNNER_OS -cne 'Windows' -or $env:RUNNER_ARCH -cne 'X64') {
+                  throw 'RC1_RUNNER_BINDING'
+              }
+              foreach ($row in @(Test-Rc1Q3Binding)) {
+                  if ($row.Verdict -ceq 'MISSING') { throw 'RC1_TOOL_BINDING' }
+                  if ($row.Verdict -ceq 'DRIFT') { throw 'RC1_TOOL_HASH' }
+              }
+          }
+
+          function Get-Rc1Q3Environment {
+              # Reviewed constant map for child processes (spec section 10). Every directory must exist on the runner.
+              $msvc = 'C:\Program Files\Microsoft Visual Studio\18\Enterprise\VC\Tools\MSVC\14.52.37025'
+              $kits = 'C:\Program Files (x86)\Windows Kits\10'
+              $sdk = '10.0.26100.0'
+              @{
+                  SystemRoot = 'C:\Windows'
+                  WINDIR = 'C:\Windows'
+                  SystemDrive = 'C:'
+                  ComSpec = 'C:\Windows\system32\cmd.exe'
+                  PATHEXT = '.COM;.EXE;.BAT;.CMD'
+                  NUMBER_OF_PROCESSORS = '4'
+                  PROCESSOR_ARCHITECTURE = 'AMD64'
+                  PATH = ('C:\Users\runneradmin\.rustup\toolchains\stable-x86_64-pc-windows-msvc\bin;' + $msvc + '\bin\Hostx64\x64;C:\Windows\System32;C:\Windows')
+                  INCLUDE = ($msvc + '\include;' + $kits + '\Include\' + $sdk + '\ucrt;' + $kits + '\Include\' + $sdk + '\um;' + $kits + '\Include\' + $sdk + '\shared')
+                  LIB = ($msvc + '\lib\x64;' + $kits + '\Lib\' + $sdk + '\um\x64;' + $kits + '\Lib\' + $sdk + '\ucrt\x64')
+              }
+          }
+
+          function Assert-Rc1Q3GitVersion([string]$Text) {
+              $lines = @($Text -split '\r?\n' | Where-Object { $_ -ne '' })
+              if ($lines.Count -ne 1 -or $lines[0] -cne 'git version 2.56.1.windows.1') { throw 'RC1_TOOL_VERSION' }
+          }
+
+          function Invoke-Rc1Q3Sequence([string]$RunnerTemp,[string[]]$ExpectedNames) {
+              # The frozen Invoke-Rc1Sequence steps, with the Q3 binding and a Git version probe.
+              # Any stop is recorded as the terminal reason; nothing is retried.
+              $clock = [Diagnostics.Stopwatch]::StartNew()
+              $limits = New-Rc1Limits
+              $root = New-Rc1Workspace $RunnerTemp
+              $evidence = New-Rc1Evidence $root
+              $reason = 'sequence-ended-review-required'
+              try {
+                  Assert-Rc1Q3Binding
+                  $pins = Get-Rc1Q3Pins
+                  $cargo = $pins['Cargo'].Path
+                  $rustc = $pins['Rustc'].Path
+                  $linker = $pins['Linker'].Path
+                  $git = $pins['Git'].Path
+                  $envMap = New-Rc1Environment $root $rustc $linker (Get-Rc1Q3Environment)
+                  # Design v0.2 section 4.3: HTTPS through Windows Secure Channel and the Windows certificate store, no CA file.
+                  $envMap['GIT_CONFIG_COUNT'] = '1'
+                  $envMap['GIT_CONFIG_KEY_0'] = 'http.sslBackend'
+                  $envMap['GIT_CONFIG_VALUE_0'] = 'schannel'
+                  $source = Join-Path $root 'source'
+                  $target = Join-Path $root 'target'
+                  $evidence.Label = 'rustc-version'
+                  $v = Invoke-Rc1Monitored $rustc @('-vV') $source $root $envMap $clock $limits $evidence
+                  Assert-Rc1Version (Convert-Rc1Utf8 $v.Out) 'rustc'
+                  $evidence.Label = 'cargo-version'
+                  $v = Invoke-Rc1Monitored $cargo @('-vV') $source $root $envMap $clock $limits $evidence
+                  Assert-Rc1Version (Convert-Rc1Utf8 $v.Out) 'cargo'
+                  $evidence.Label = 'git-version'
+                  $v = Invoke-Rc1Monitored $git @('--version') $source $root $envMap $clock $limits $evidence
+                  Assert-Rc1Q3GitVersion (Convert-Rc1Utf8 $v.Out)
+                  $evidence.Label = 'git-source'
+                  Import-Rc1Source $git $root $envMap $clock $limits $evidence
+                  foreach ($stage in Get-Rc1CommandPlan) {
+                      $evidence.Label = $stage.Name
+                      Assert-Rc1Source $source
+                      Assert-Rc1Q3Binding
+                      $result = Invoke-Rc1Monitored $cargo $stage.Args $source $root $envMap $clock $limits $evidence
+                      Assert-Rc1Source $source
+                      if ($stage.Name -eq 'metadata') { Assert-Rc1Metadata (Convert-Rc1Utf8 $result.Out) $source $target }
+                      if ($stage.Name -cin @('debug','release')) { Assert-Rc1Tests (Convert-Rc1Utf8 $result.Out) $ExpectedNames }
+                      $null = Measure-Rc1Workspace $root $limits.WorkspaceBytes
+                      if ($clock.ElapsedMilliseconds -ge $limits.ElapsedMs) { throw 'RC1_LIMIT_ElapsedMs' }
+                  }
+              } catch {
+                  $reason = Get-Rc1Reason $_
+              }
+              try { Save-Rc1Terminal $evidence $reason } catch { $reason = Get-Rc1Reason $_ }
+              [pscustomobject]@{Root=$root; Ledger=$evidence; Reason=$reason}
+          }
+
+          function Get-Rc1Q3Sha256([byte[]]$Bytes) {
+              [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($Bytes)).ToLowerInvariant()
+          }
+
+          function Write-Rc1Q3Inv([System.Collections.IDictionary]$Record) {
+              $raw = [Text.Encoding]::UTF8.GetBytes(($Record | ConvertTo-Json -Compress -Depth 4))
+              if ($raw.Length -le 0 -or $raw.Length -gt 4096) { throw 'RC1_EVIDENCE_LIMIT' }
+              Write-Output ('RC1Q3 INV ' + (Get-Rc1Q3Sha256 $raw) + ' ' + [Convert]::ToBase64String($raw))
+          }
+
+          function Write-Rc1Q3Evidence($Ledger,[string]$Reason) {
+              # Re-emit the local JSONL ledger line by line; the reader rebuilds and re-checks it.
+              $count = 0
+              $total = 0L
+              if ($null -ne $Ledger -and [IO.Directory]::Exists($Ledger.Dir)) {
+                  $files = [IO.Directory]::GetFiles($Ledger.Dir,'command-*.jsonl')
+                  [Array]::Sort($files,[StringComparer]::Ordinal)
+                  $all = [Collections.Generic.List[string]]::new()
+                  foreach ($file in $files) { $all.Add($file) }
+                  $terminal = Join-Path $Ledger.Dir 'terminal.jsonl'
+                  if ([IO.File]::Exists($terminal)) { $all.Add($terminal) }
+                  foreach ($file in $all) {
+                      $bytes = [IO.File]::ReadAllBytes($file)
+                      $total += $bytes.Length
+                      $text = [Text.UTF8Encoding]::new($false,$true).GetString($bytes)
+                      foreach ($line in ($text -split [string][char]10)) {
+                          if ($line -ceq '') { continue }
+                          $raw = [Text.Encoding]::UTF8.GetBytes($line)
+                          Write-Output ('RC1Q3 REC ' + (Get-Rc1Q3Sha256 $raw) + ' ' + [Convert]::ToBase64String($raw))
+                          $count++
+                      }
+                  }
+              }
+              Write-Output ('RC1Q3 LEDGER_END ' + $count + ' ' + $total)
+              Write-Output ('RC1Q3 TERMINAL ' + $Reason)
+              Write-Output 'RC1Q3 END REVIEW_REQUIRED'
+          }
+
+          function Invoke-Rc1Q3All([string]$RunnerTemp,[string[]]$ExpectedNames) {
+              $rows = @(Test-Rc1Q3Binding)
+              foreach ($row in $rows) {
+                  Write-Output ('RC1Q3 BIND ' + $row.Kind + ' ' + $row.Verdict + ' ' + $row.Sha256 + ' ' + $row.Bytes)
+              }
+              Write-Rc1Q3Inv ([ordered]@{type='runner'; image=[string]$env:ImageVersion; imageOS=[string]$env:ImageOS
+                  os=[string]$env:RUNNER_OS; arch=[string]$env:RUNNER_ARCH; gitSystemConfig=(Get-Rc1Q3GitSystemConfig)})
+              foreach ($row in $rows) {
+                  Write-Rc1Q3Inv ([ordered]@{type='file'; kind=$row.Kind; path=$row.Path; bytes=$row.Bytes
+                      sha256=$row.Sha256; fileVersion=$row.FileVersion; verdict=$row.Verdict})
+              }
+              $gitBin = Get-Rc1Q3GitObservation
+              Write-Rc1Q3Inv ([ordered]@{type='observe'; kind=$gitBin.Kind; path=$gitBin.Path; bytes=$gitBin.Bytes
+                  sha256=$gitBin.Sha256; fileVersion=$gitBin.FileVersion})
+              Write-Output ('RC1Q3 INVENTORY_END ' + (2 + $rows.Count))
+              $ledger = $null
+              $reason = 'RC1_UNCLASSIFIED_ERROR'
+              try {
+                  $result = Invoke-Rc1Q3Sequence $RunnerTemp $ExpectedNames
+                  $ledger = $result.Ledger
+                  $reason = $result.Reason
+              } catch {
+                  $reason = Get-Rc1Reason $_
+              }
+              Write-Rc1Q3Evidence $ledger $reason
+              if ($reason -cne 'sequence-ended-review-required') { exit 1 }
+          }
+          # No automatic invocation. The workflow calls Invoke-Rc1Q3All only after every embedded script parsed with zero errors.
+          '@
+          $oracle = @'
+          proposal::tests::foreign_project_and_registry
+          proposal::tests::invalid_unicode_and_size
+          proposal::tests::noop_accept_is_still_terminal
+          proposal::tests::oversized_retained_capacity_rejected
+          proposal::tests::preview_accept_undo_redo_once
+          proposal::tests::proposal_debug_omits_sensitive_fields
+          proposal::tests::regrant_does_not_reactivate_old_proposal
+          proposal::tests::reject_is_terminal
+          proposal::tests::revoked_source_blocks_preview_and_accept
+          proposal::tests::stale_even_after_undo
+          proposal::tests::terminal_proposals_release_payloads
+          proposal::tests::transitive_withdrawal_blocks_proposal
+          proposal::tests::unrelated_grant_invalidates_only_source_using_proposals
+          rights::tests::all_categories_default_deny
+          rights::tests::debug_omits_source_metadata_and_grant_evidence
+          rights::tests::independent_actions_and_revocation
+          rights::tests::invalid_lineage_and_duplicate_ids
+          rights::tests::lineage_requires_all_parents_and_no_implicit_grant
+          rights::tests::missing_evidence_and_unknown_denied
+          rights::tests::rights_revision_changes_only_for_mutations
+          rights::tests::saturated_revision_fails_closed
+          rights::tests::shared_ancestor_revocation_and_unrelated_source
+          rights::tests::withdrawal_traces_model_and_blocks_future_use
+          text::tests::all_byte_pairs_match_scalar_boundary_oracle
+          text::tests::insert_delete_and_noop
+          text::tests::invalid_ranges_preserve_bytes
+          text::tests::multilingual_ranges
+          text::tests::preserve_normalization_and_line_endings
+          text::tests::scalar_boundary_is_not_grapheme_boundary
+          writing::tests::bulk_preview_bounded
+          writing::tests::byte_budget_and_oversized_snapshot
+          writing::tests::debug_omits_titles_text_and_history
+          writing::tests::duplicate_titles_distinct_ids
+          writing::tests::empty_titles_rejected
+          writing::tests::empty_unknown_and_overflow_restore
+          writing::tests::exact_normalization_and_nonoverlap
+          writing::tests::failed_range_preserves_redo_and_revision
+          writing::tests::foreign_chapter_and_hit_rejected
+          writing::tests::history_entry_limit_and_chapter_isolation
+          writing::tests::id_overflow_preserves_state
+          writing::tests::invalid_organization_preserves_state
+          writing::tests::oversized_current_on_undo_clears_disconnected_history
+          writing::tests::preview_bulk_then_guarded_commit
+          writing::tests::range_edit_revision_and_rejection
+          writing::tests::redo_survives_rejected_and_noop_edits_only
+          writing::tests::rename_move_preserve_history_and_ids
+          writing::tests::replace_hit_checks_revision_and_content
+          writing::tests::revision_overflow_preserves_state
+          writing::tests::search_hard_cap_and_zero_limit
+          writing::tests::search_unicode_order_and_limit
+          writing::tests::stale_revision_preserves_text
+          writing::tests::undo_redo_exact_unicode_and_monotonic_revision
+          writing::tests::unicode_exact_and_noop
+          writing::tests::unknown_chapter_rejected
+          '@
+          $lf = [string][char]10
+          foreach ($name in @($sources.Keys)) {
+              $source = $sources[$name].Replace(([string][char]13 + $lf),$lf) + $lf
+              $bytes = [Text.Encoding]::UTF8.GetBytes($source)
+              $sha = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($bytes)).ToLowerInvariant()
+              $tokens = $null; $errors = $null
+              $null = [System.Management.Automation.Language.Parser]::ParseInput($source,[ref]$tokens,[ref]$errors)
+              Write-Output ('RC1Q3 AST ' + $name + ' ' + $sha + ' ' + $bytes.Length + ' ' + @($errors).Count)
+              if (@($errors).Count -ne 0) { throw 'Q3_AST_ERROR' }
+          }
+          $oracleText = $oracle.Replace(([string][char]13 + $lf),$lf) + $lf
+          $oracleSha = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($oracleText))).ToLowerInvariant()
+          $names = @($oracleText.Split($lf) | Where-Object { $_ -ne '' })
+          Write-Output ('RC1Q3 ORACLE ' + $oracleSha + ' ' + $names.Count)
+          if ($oracleSha -cne '2cabc77240b3cfe57609f7355cc3d57f449b4453012498256473674284a66129' -or $names.Count -ne 54) { throw 'Q3_ORACLE' }
+          # All four sources parsed with zero errors and the oracle matched; only now load them.
+          foreach ($name in @($sources.Keys)) { . ([scriptblock]::Create($sources[$name])) }
+          Invoke-Rc1Q3All $env:RUNNER_TEMP $names
