@@ -1,0 +1,276 @@
+# INERT DRAFT. Synthetic tests for rc1-q3v2-evidence-reader.py.draft (Q3 design v0.2; Python 3.13+ stdlib).
+# Usage (local only, never CI): python3 -I -B <this file> <reader path>
+# Synthetic logs only; no real Q3 log exists. Owner approved running these with the Q3 design.
+import base64, hashlib, importlib.util, json, sys
+from importlib.machinery import SourceFileLoader
+
+AST = [("rc1-monitor", "a" * 64, 7923), ("rc1-integration", "b" * 64, 19979),
+       ("rc1-hardening", "c" * 64, 6826), ("rc1-q3v2-verification", "d" * 64, 13429)]
+RC1 = "bf0c72767d2214b17482062977a0b8f9007c79ba"
+FILES = ["Cargo.toml", "Cargo.lock", "src/lib.rs", "src/scope.rs", "src/text.rs",
+         "src/writing.rs", "src/rights.rs", "src/proposal.rs"]
+CONTENT = {name: ("// synthetic %s\n" % name).encode() * (40 if name == "src/writing.rs" else 1) for name in FILES}
+
+def blob(data):
+    return hashlib.sha1(b"blob %d\x00" % len(data) + data).hexdigest()
+
+FROZEN = {name: blob(CONTENT[name]) for name in FILES}
+NAMES = ["mod%02d::tests::case_%02d" % (i // 6, i) for i in range(54)]
+KINDS = ["Pwsh", "Cargo", "Rustc", "RustStd", "Linker", "LibcmtLib", "Kernel32Lib", "UcrtLib", "WindowsHeader"]
+LABELS = ["rustc-version", "cargo-version", "git-version"] + ["git-source"] * 12 + ["metadata", "check", "debug", "release"]
+
+def b64(raw):
+    return base64.b64encode(raw).decode()
+
+def sha(raw):
+    return hashlib.sha256(raw).hexdigest()
+
+def cargo_test_stdout(names=NAMES, summary=True):
+    lines = ["", "running %d tests" % len(names)] + ["test %s ... ok" % n for n in names]
+    if summary:
+        lines += ["", "test result: ok. 54 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s", ""]
+    return ("\n".join(lines) + "\n").encode()
+
+def outputs():
+    tree = "".join("100644 blob %s\t%s\n" % (FROZEN[n], n) for n in sorted(FILES)) + "100644 blob %s\tREADME.md\n" % ("e" * 40)
+    meta = {"packages": [{"name": "ai-writing-studio", "id": "path+file:///D:/a/_temp/rc1-x/source#0.0.0",
+                          "dependencies": [], "targets": [{"name": "ai_writing_studio"}]}],
+            "workspace_members": ["path+file:///D:/a/_temp/rc1-x/source#0.0.0"],
+            "resolve": {"root": "path+file:///D:/a/_temp/rc1-x/source#0.0.0",
+                        "nodes": [{"id": "path+file:///D:/a/_temp/rc1-x/source#0.0.0", "deps": []}]}}
+    out = [b"rustc 1.100.1 (20ddd0171 2026-11-25)\nbinary: rustc\nrelease: 1.100.1\nhost: x86_64-pc-windows-msvc\n",
+           b"cargo 1.100.1 (abc 2026-11-20)\nrelease: 1.100.1\nhost: x86_64-pc-windows-msvc\n",
+           b"git version 2.56.1.windows.1\n",
+           b"", b"", (RC1 + "\n").encode(), tree.encode()]
+    out += [CONTENT[n] for n in FILES]
+    out += [json.dumps(meta).encode(), b"", cargo_test_stdout(), cargo_test_stdout()]
+    return out
+
+def command_lines(seq, label, out, err=b"", exit_code=0, failed=False, reason="none", cleanup="observed-empty"):
+    header = {"type": "command", "seq": seq, "label": label, "exit": exit_code, "failed": failed, "reason": reason,
+              "cleanup": cleanup, "stdoutEof": True, "stderrEof": True, "elapsedMs": 1000 * seq,
+              "peakRam": 1048576, "peakDisk": 65536, "stdoutBytes": len(out), "stderrBytes": len(err),
+              "stdoutSha256": sha(out), "stderrSha256": sha(err)}
+    lines = [json.dumps(header, separators=(",", ":"))]
+    for name, data in (("Out", out), ("Err", err)):
+        enc = b64(data)
+        for off in range(0, len(enc), 3000):
+            lines.append(json.dumps({"seq": seq, "offset": off, "stream": name, "type": "chunk",
+                                     "data": enc[off:off + 3000]}, separators=(",", ":")))
+    lines.append(json.dumps({"seq": seq, "type": "command-end"}, separators=(",", ":")))
+    return lines
+
+def ledger(n=len(LABELS), reason="sequence-ended-review-required", outs=None, labels=LABELS, last=None):
+    outs = outs or outputs()
+    recs, total = [], 0
+    for i in range(n):
+        kw = last if (last and i == n - 1) else {}
+        lines = command_lines(i + 1, labels[i], outs[i], **kw)
+        recs += lines
+        total += sum(len(l) + 1 for l in lines)
+    term = json.dumps({"reason": reason, "type": "terminal", "commands": n, "priorBytes": total}, separators=(",", ":"))
+    recs.append(term)
+    return recs
+
+def inv(record):
+    raw = json.dumps(record, separators=(",", ":")).encode()
+    return "RC1Q3 INV %s %s" % (sha(raw), b64(raw))
+
+def markers(binds=None, recs=None, terminal=None, observe=True, **over):
+    binds = binds or {k: "MATCH" for k in KINDS}
+    ast = ["RC1Q3 AST %s %s %d 0" % row for row in AST]
+    oracle = ["RC1Q3 ORACLE %s 54" % sha(("\n".join(NAMES) + "\n").encode())]
+    rows = [(k, binds.get(k, "MATCH"), ("%02x" % i) * 32, 1000 + i) for i, k in enumerate(KINDS)]
+    rows.append(("Git", binds.get("Git", "MATCH"), "f" * 64, 44872))
+    bind = ["RC1Q3 BIND %s %s %s %d" % r for r in rows]
+    invs = [inv({"type": "runner", "image": "20261129.326.1", "imageOS": "win25-vs2026", "os": "Windows", "arch": "X64",
+                 "gitSystemConfig": {"bytes": 512, "sha256": "9" * 64, "ssl": ["[http]", "sslBackend = openssl"]}})]
+    invs += [inv({"type": "file", "kind": k, "path": "C:\\x\\" + k, "bytes": b, "sha256": s,
+                  "fileVersion": "", "verdict": v}) for k, v, s, b in rows]
+    invs += [inv({"type": "observe", "kind": "GitBinary", "path": "C:\\Program Files\\Git\\mingw64\\bin\\git.exe",
+                  "bytes": 4000000, "sha256": "8" * 64, "fileVersion": "2.56.1.windows.1"})] if observe else []
+    recs = ledger() if recs is None else recs
+    total = sum(len(r) + 1 for r in recs)
+    term = terminal or json.loads(recs[-1])["reason"]
+    parts = {"ast": ast, "oracle": oracle, "bind": bind, "invs": invs, "invend": ["RC1Q3 INVENTORY_END %d" % len(invs)],
+             "recs": ["RC1Q3 REC %s %s" % (sha(r.encode()), b64(r.encode())) for r in recs],
+             "end": ["RC1Q3 LEDGER_END %d %d" % (len(recs), total), "RC1Q3 TERMINAL " + term, "RC1Q3 END REVIEW_REQUIRED"]}
+    parts.update(over)
+    return [l for key in ("ast", "oracle", "bind", "invs", "invend", "recs", "end") for l in parts[key]]
+
+def log(lines, echo=True):
+    out, t = [], 0
+    def emit(payload):
+        nonlocal t
+        t += 1
+        out.append("2026-12-10T08:00:%02d.%07dZ %s" % (min(t // 100, 59), t, payload))
+    emit("Current runner version: '2.338.2'")
+    emit("##[group]Run Set-StrictMode -Version Latest")
+    if echo:
+        emit("\x1b[36;1mWrite-Output 'RC1Q3 END REVIEW_REQUIRED'\x1b[0m")
+        emit("\x1b[36;1m    Write-Output ('RC1Q3 BIND ' + $row.Kind)\x1b[0m")
+    emit("##[endgroup]")
+    for line in lines:
+        emit(line)
+    emit("Cleaning up orphan processes")
+    return b"\xef\xbb\xbf" + ("\r\n".join(out) + "\r\n").encode()
+
+def review(R, raw):
+    return R.review(raw, AST, FROZEN, NAMES)
+
+def rejects(R, raw):
+    try:
+        review(R, raw)
+    except ValueError:
+        return True
+    return False
+
+def test_complete_log_accepted(R):
+    r = review(R, log(markers()))
+    assert r["status"] == "Q3_COMPLETE_REVIEW_REQUIRED", r["status"]
+    assert r["commands"] == 19 and r["tests"] == {"debug": 54, "release": 54}, r
+
+def test_missing_end_rejected(R):
+    m = markers()
+    assert rejects(R, log(m[:-1]))
+
+def test_ast_mismatch_rejected(R):
+    m = markers()
+    m[0] = m[0].replace("a" * 64, "0" * 64)
+    assert rejects(R, log(m))
+
+def test_oracle_mismatch_rejected(R):
+    m = markers(oracle=["RC1Q3 ORACLE %s 54" % ("0" * 64)])
+    assert rejects(R, log(m))
+
+def test_rec_hash_mismatch_rejected(R):
+    m = markers()
+    i = next(k for k, l in enumerate(m) if l.startswith("RC1Q3 REC "))
+    parts = m[i].split(" ")
+    m[i] = " ".join(parts[:2] + ["0" * 64] + parts[3:])
+    assert rejects(R, log(m))
+
+def test_chunk_gap_rejected(R):
+    outs = outputs()
+    outs[16] = b"x" * 6000  # check-stage stdout > 3000 base64 chars, so several chunks
+    recs = ledger(outs=outs)
+    i = next(k for k, r in enumerate(recs) if '"offset":3000' in r)
+    del recs[i]
+    assert rejects(R, log(markers(recs=recs)))
+
+def test_terminal_count_mismatch_rejected(R):
+    recs = ledger()
+    t = json.loads(recs[-1]); t["commands"] = 18
+    recs[-1] = json.dumps(t, separators=(",", ":"))
+    assert rejects(R, log(markers(recs=recs)))
+
+def test_success_claim_with_53_names_rejected(R):
+    outs = outputs()
+    outs[17] = cargo_test_stdout(NAMES[:53])
+    assert rejects(R, log(markers(recs=ledger(outs=outs))))
+
+def test_duplicate_test_name_rejected(R):
+    outs = outputs()
+    outs[18] = cargo_test_stdout(NAMES + [NAMES[0]])  # all 54 present plus one repeat
+    assert rejects(R, log(markers(recs=ledger(outs=outs))))
+
+def test_git_version_drift_rejected(R):
+    outs = outputs()
+    outs[2] = b"git version 2.56.1.windows.2\n"
+    assert rejects(R, log(markers(recs=ledger(outs=outs))))
+
+def test_git_hash_drift_stops_before_commands(R):
+    recs = ledger(n=0, reason="RC1_TOOL_HASH")
+    r = review(R, log(markers(binds={"Git": "DRIFT"}, recs=recs)))
+    assert r["status"] == "Q3_STOPPED_BINDING" and r["drift"] == ["Git"], r
+
+def test_git_present_verdict_rejected(R):
+    # v0.1 grammar: Git PRESENT is no longer a valid verdict, even on a stop before commands.
+    assert rejects(R, log(markers(binds={"Git": "PRESENT"}, recs=ledger(n=0, reason="RC1_TOOL_HASH"))))
+
+def test_observe_record_required(R):
+    assert rejects(R, log(markers(observe=False)))
+
+def test_old_runner_record_rejected(R):
+    m = markers()
+    i = next(k for k, l in enumerate(m) if l.startswith("RC1Q3 INV "))
+    m[i] = inv({"type": "runner", "image": "20261129.326.1", "imageOS": "win25-vs2026", "os": "Windows",
+                "arch": "X64", "gitCaBundle": "absent"})
+    assert rejects(R, log(m))
+
+def test_wrong_commit_rejected(R):
+    outs = outputs()
+    outs[5] = ("0" * 40 + "\n").encode()
+    assert rejects(R, log(markers(recs=ledger(outs=outs))))
+
+def test_prior_bytes_mismatch_rejected(R):
+    recs = ledger()
+    t = json.loads(recs[-1]); t["priorBytes"] += 1
+    recs[-1] = json.dumps(t, separators=(",", ":"))
+    assert rejects(R, log(markers(recs=recs)))
+
+def test_binding_drift_stops_before_commands(R):
+    recs = ledger(n=0, reason="RC1_TOOL_HASH")
+    r = review(R, log(markers(binds={"Linker": "DRIFT"}, recs=recs)))
+    assert r["status"] == "Q3_STOPPED_BINDING" and r["reason"] == "RC1_TOOL_HASH", r
+    assert r["drift"] == ["Linker"], r
+
+def test_drift_with_commands_rejected(R):
+    assert rejects(R, log(markers(binds={"Rustc": "DRIFT"})))
+
+def test_stage_failure_reported(R):
+    recs = ledger(n=5, reason="RC1_CHILD_EXIT",
+                  last={"exit_code": 128, "failed": True, "reason": "RC1_CHILD_EXIT", "err": b"fatal: unable to access\n"})
+    r = review(R, log(markers(recs=recs)))
+    assert r["status"] == "Q3_STOPPED" and r["stage"] == "git-source" and r["reason"] == "RC1_CHILD_EXIT", r
+
+def test_blob_bytes_mismatch_rejected(R):
+    outs = outputs()
+    outs[9] = outs[9] + b" "
+    assert rejects(R, log(markers(recs=ledger(outs=outs))))
+
+def test_label_order_rejected(R):
+    labels = list(LABELS)
+    labels[16], labels[17] = labels[17], labels[16]
+    assert rejects(R, log(markers(recs=ledger(labels=labels))))
+
+def test_run_echo_ignored(R):
+    r = review(R, log(markers(), echo=True))
+    assert r["status"] == "Q3_COMPLETE_REVIEW_REQUIRED"
+
+def test_oversized_log_rejected(R):
+    raw = log(markers())
+    assert rejects(R, raw + b"2026-12-10T08:00:59.0000000Z " + b"x" * (8 * 1024 * 1024) + b"\r\n")
+
+def test_runner_inv_first(R):
+    m = markers()
+    i = next(k for k, l in enumerate(m) if l.startswith("RC1Q3 INV "))
+    m[i], m[i + 1] = m[i + 1], m[i]
+    assert rejects(R, log(m))
+
+def test_ledger_end_mismatch_rejected(R):
+    m = markers()
+    i = next(k for k, l in enumerate(m) if l.startswith("RC1Q3 LEDGER_END "))
+    p = m[i].split(" ")
+    m[i] = "RC1Q3 LEDGER_END %s %d" % (p[2], int(p[3]) + 1)
+    assert rejects(R, log(m))
+
+def main():
+    loader = SourceFileLoader("rc1_q3_reader", sys.argv[1])
+    spec = importlib.util.spec_from_loader("rc1_q3_reader", loader)
+    reader = importlib.util.module_from_spec(spec)
+    loader.exec_module(reader)
+    tests = [(n, f) for n, f in sorted(globals().items()) if n.startswith("test_")]
+    failed = 0
+    for name, fn in tests:
+        try:
+            fn(reader)
+            print("ok  ", name)
+        except Exception as e:
+            failed += 1
+            print("FAIL", name, type(e).__name__, e)
+    print("RESULT %d/%d passed" % (len(tests) - failed, len(tests)))
+    sys.exit(1 if failed else 0)
+
+if __name__ == "__main__":
+    main()
