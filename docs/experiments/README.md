@@ -29,3 +29,7 @@ Mọi file ở đây là bản nháp **không tự chạy**: workflow nằm ngo�
 | `rc1-q1-activation.patch.draft` | Bản vá kích hoạt Q1 với ngày hết hạn giả, không bao giờ áp dụng | `C07_RC1_Q1_FINAL_ACTIVATION_READINESS.md` |
 | `rc1-q1-evidence-reader.py.draft` | Bộ đọc bằng chứng Q1; đã chạy trên nhật ký lần chạy 1 ngày 10/12 (kết quả `STRUCTURE_REVIEW_REQUIRED`) | `C07_RC1_Q1_PRE_ACTIVATION_REVIEW.md` |
 | `rc1-q1-evidence-reader-fixtures.py.draft` | 95 ca thử tổng hợp cho bộ đọc bằng chứng | `C07_RC1_Q1_EVIDENCE_READER_VALIDATION.md` |
+| `rc1-q2-fixtures.ps1.draft` | Bộ điều khiển Q2 và 12 tình huống W01–W12 | `C07_RC1_Q2_DRAFT_REVIEW.md` |
+| `rc1-q2-fixtures.yml.draft` | Workflow Q2 nháp, **đang khoá** (dựng từ 4 script trên) | `C07_RC1_Q2_DRAFT_REVIEW.md` |
+| `rc1-q2-evidence-reader.py.draft` | Bộ đọc bằng chứng Q2 (chỉ kiểm cấu trúc) | `C07_RC1_Q2_DRAFT_REVIEW.md` |
+| `rc1-q2-evidence-reader-fixtures.py.draft` | 16 ca thử tổng hợp cho bộ đọc Q2 (16/16 đạt) | `C07_RC1_Q2_DRAFT_REVIEW.md` |
