@@ -1,0 +1,243 @@
+# INERT DRAFT. Independent Q3 evidence reader, NOT the Harness or app code.
+# Development-only Python 3.13+ standard library; no app dependency.
+# Input: complete decoded GitHub job log bytes; the expected AST table [(name, sha256, bytes)]
+# computed from the reviewed workflow bytes; the frozen blob map {path: git blob id};
+# the 54 expected test names. It rebuilds the ledger from RC1Q3 REC lines and re-checks it
+# independently (blob SHA-1, test names, version text). No PASS verdict: run metadata,
+# Billing and the owner's decision are separate.
+import base64
+import hashlib
+import json
+import re
+from datetime import datetime
+
+MAX_LOG = 8 * 1024 * 1024
+RC1 = "bf0c72767d2214b17482062977a0b8f9007c79ba"
+KINDS = ["Pwsh", "Cargo", "Rustc", "RustStd", "Linker", "LibcmtLib", "Kernel32Lib", "UcrtLib", "WindowsHeader"]
+FILE_ORDER = ["Cargo.toml", "Cargo.lock", "src/lib.rs", "src/scope.rs", "src/text.rs",
+              "src/writing.rs", "src/rights.rs", "src/proposal.rs"]
+LABELS = (["rustc-version", "cargo-version", "git-version"] + ["git-source"] * 12
+          + ["metadata", "check", "debug", "release"])
+BINDING_REASONS = {"RC1_TOOL_HASH", "RC1_TOOL_BINDING", "RC1_RUNNER_BINDING"}
+SUCCESS = "sequence-ended-review-required"
+STAMP = re.compile(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,9})?Z (.*)", re.ASCII)
+REASON = re.compile(r"RC1_[A-Za-z0-9_]{1,80}", re.ASCII)
+HEX64 = re.compile(r"[0-9a-f]{64}", re.ASCII)
+B64 = re.compile(r"[A-Za-z0-9+/]+={0,2}", re.ASCII)
+SUMMARY = re.compile(r"test result: ok\. 54 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in [0-9.]+s")
+HEADER_KEYS = {"type", "seq", "label", "exit", "failed", "reason", "cleanup", "stdoutEof", "stderrEof",
+               "elapsedMs", "peakRam", "peakDisk", "stdoutBytes", "stderrBytes", "stdoutSha256", "stderrSha256"}
+
+def require(condition, reason):
+    if not condition:
+        raise ValueError(reason)
+
+def unique_object(pairs):
+    result = {}
+    for key, value in pairs:
+        require(key not in result, "duplicate JSON key")
+        result[key] = value
+    return result
+
+def bad_constant(_):
+    raise ValueError("nonfinite JSON constant")
+
+def strict_json(raw):
+    return json.loads(raw.decode("utf-8", errors="strict"), object_pairs_hook=unique_object, parse_constant=bad_constant)
+
+def markers(raw):
+    require(len(raw) <= MAX_LOG, "log limit")
+    text = raw.decode("utf-8-sig", errors="strict").replace("\r\n", "\n")
+    require("\r" not in text and "\x00" not in text, "log controls")
+    require(text.endswith("\n"), "missing final newline; review transport")
+    group = None
+    result = []
+    for line in text[:-1].split("\n"):
+        match = STAMP.fullmatch(line)
+        require(match is not None, "timestamp format")
+        datetime.fromisoformat(line[:19])
+        payload = match.group(1)
+        if payload.startswith("##[group]"):
+            require(group is None, "nested log group")
+            group = payload[len("##[group]"):]
+            require(bool(group.strip()) and all(32 <= ord(c) <= 126 for c in group), "group label")
+        elif payload.startswith("##[endgroup]"):
+            require(payload == "##[endgroup]", "malformed endgroup")
+            require(group is not None, "unmatched endgroup")
+            group = None
+        elif "RC1Q3" in payload:
+            if group is not None and group.startswith("Run "):
+                continue  # shell echo of the script, never evidence
+            require(group is None, "marker in unexpected group")
+            require(payload.startswith("RC1Q3 ") and payload.isascii()
+                    and all(32 <= ord(c) <= 126 for c in payload), "marker format")
+            result.append(payload)
+    require(group is None, "unclosed log group")
+    return result
+
+def decode_envelope(line, prefix, cap):
+    match = re.fullmatch(re.escape(prefix) + r" ([0-9a-f]{64}) ([A-Za-z0-9+/]+={0,2})", line)
+    require(match is not None, prefix + " envelope")
+    digest, encoded = match.groups()
+    raw = base64.b64decode(encoded, validate=True)
+    require(0 < len(raw) <= cap, prefix + " size")
+    require(base64.b64encode(raw).decode("ascii") == encoded, prefix + " noncanonical base64")
+    require(hashlib.sha256(raw).hexdigest() == digest, prefix + " digest")
+    return raw
+
+def git_blob(data):
+    return hashlib.sha1(b"blob %d\x00" % len(data) + data).hexdigest()
+
+def parse_bind(line, kind):
+    parts = line.split(" ")
+    require(len(parts) == 6 and parts[:3] == ["RC1Q3", "BIND", kind], "bind order")
+    verdict, digest, size = parts[3:]
+    allowed = {"PRESENT", "MISSING"} if kind == "Git" else {"MATCH", "DRIFT", "MISSING"}
+    require(verdict in allowed, "bind verdict")
+    require(digest == "none" if verdict == "MISSING" else HEX64.fullmatch(digest) is not None, "bind digest")
+    require(re.fullmatch(r"0|[1-9][0-9]{0,11}", size) is not None, "bind size")
+    return {"kind": kind, "verdict": verdict, "sha256": digest, "bytes": int(size)}
+
+def rebuild_ledger(records):
+    """Group REC JSON objects into command records and the terminal record."""
+    commands, i = [], 0
+    while i < len(records) and records[i].get("type") == "command":
+        head = records[i]
+        require(set(head) == HEADER_KEYS, "command header keys")
+        seq = len(commands) + 1
+        require(head["seq"] == seq and type(head["seq"]) is int, "command sequence")
+        require(type(head["label"]) is str and re.fullmatch(r"[a-z0-9-]{1,32}", head["label"]) is not None, "label")
+        require(head["exit"] is None or type(head["exit"]) is int, "exit type")
+        for key in ("failed", "stdoutEof", "stderrEof"):
+            require(type(head[key]) is bool, key + " type")
+        for key in ("elapsedMs", "peakRam", "peakDisk", "stdoutBytes", "stderrBytes"):
+            require(type(head[key]) is int and head[key] >= 0, key + " type")
+        require(head["reason"] == "none" or REASON.fullmatch(str(head["reason"])) is not None, "command reason")
+        require(head["cleanup"] in ("observed-empty", "uncertain", "not-started"), "command cleanup")
+        i += 1
+        streams = {"Out": "", "Err": ""}
+        for name in ("Out", "Err"):
+            while i < len(records) and records[i].get("type") == "chunk" and records[i].get("stream") == name:
+                chunk = records[i]
+                require(set(chunk) == {"type", "seq", "stream", "offset", "data"}, "chunk keys")
+                require(chunk["seq"] == seq and chunk["offset"] == len(streams[name]), "chunk offset")
+                require(type(chunk["data"]) is str and 0 < len(chunk["data"]) <= 3000
+                        and B64.fullmatch(chunk["data"]) is not None, "chunk data")
+                if len(streams[name]) > 0:
+                    require(len(streams[name]) % 3000 == 0, "short chunk before last")
+                streams[name] += chunk["data"]
+                i += 1
+        require(i < len(records) and records[i] == {"type": "command-end", "seq": seq}, "command end")
+        i += 1
+        out = base64.b64decode(streams["Out"], validate=True)
+        err = base64.b64decode(streams["Err"], validate=True)
+        require(len(out) == head["stdoutBytes"] and hashlib.sha256(out).hexdigest() == head["stdoutSha256"], "stdout bytes")
+        require(len(err) == head["stderrBytes"] and hashlib.sha256(err).hexdigest() == head["stderrSha256"], "stderr bytes")
+        commands.append({"head": head, "out": out, "err": err})
+    require(i == len(records) - 1, "records after commands must be exactly one terminal")
+    terminal = records[i]
+    require(set(terminal) == {"type", "reason", "commands", "priorBytes"} and terminal["type"] == "terminal", "terminal keys")
+    require(terminal["reason"] == SUCCESS or REASON.fullmatch(str(terminal["reason"])) is not None, "terminal reason")
+    require(terminal["commands"] == len(commands), "terminal command count")
+    return commands, terminal
+
+def ok_command(head):
+    return (head["exit"] == 0 and head["failed"] is False and head["reason"] == "none"
+            and head["cleanup"] == "observed-empty" and head["stdoutEof"] and head["stderrEof"])
+
+def check_version(text, tool):
+    lines = text.splitlines()
+    require(len(lines) > 0 and re.fullmatch(tool + r" 1\.100\.1(?: .*)?", lines[0]) is not None, tool + " version")
+    require(lines.count("release: 1.100.1") == 1 and lines.count("host: x86_64-pc-windows-msvc") == 1, tool + " release/host")
+
+def check_tests(out, names):
+    seen, summaries = set(), 0
+    for line in out.decode("utf-8", errors="strict").splitlines():
+        match = re.fullmatch(r"test (.+) \.\.\. ok", line)
+        if match:
+            require(match.group(1) in names and match.group(1) not in seen, "test name")
+            seen.add(match.group(1))
+        elif line.startswith("test "):
+            require(SUMMARY.fullmatch(line) is not None, "test summary")
+            summaries += 1
+    require(len(seen) == 54 and summaries == 1, "incomplete test log")
+    return len(seen)
+
+def check_success(commands, frozen, names):
+    require([c["head"]["label"] for c in commands] == LABELS, "label order")
+    require(all(ok_command(c["head"]) for c in commands), "command status")
+    check_version(commands[0]["out"].decode("utf-8"), "rustc")
+    check_version(commands[1]["out"].decode("utf-8"), "cargo")
+    require(commands[2]["out"].decode("utf-8").strip() == "git version 2.56.1.windows.2", "git version")
+    require(commands[5]["out"].decode("ascii").strip() == RC1, "fetched commit")
+    tree = {}
+    for line in commands[6]["out"].decode("utf-8").splitlines():
+        match = re.fullmatch(r"100644 blob ([0-9a-f]{40})\t([A-Za-z0-9_./-]+)", line)
+        require(match is not None, "tree entry")
+        tree[match.group(2)] = match.group(1)
+    require(all(tree.get(path) == frozen[path] for path in FILE_ORDER), "tree blobs")
+    for offset, path in enumerate(FILE_ORDER):
+        require(git_blob(commands[7 + offset]["out"]) == frozen[path], "source blob " + path)
+    meta = strict_json(commands[15]["out"])
+    require(type(meta) is dict and len(meta.get("packages", [])) == 1 and meta["packages"][0].get("dependencies") == []
+            and len(meta.get("workspace_members", [])) == 1, "metadata graph")
+    return {"debug": check_tests(commands[17]["out"], names), "release": check_tests(commands[18]["out"], names)}
+
+def review(raw, ast, frozen, names):
+    require(type(ast) is list and len(ast) == 4, "expected AST table")
+    require(type(frozen) is dict and list(frozen) == FILE_ORDER, "expected frozen blob map")
+    require(type(names) is list and len(names) == 54 and len(set(names)) == 54, "expected names")
+    lines = markers(raw)
+    require(len(lines) >= 4 + 1 + 10 + 11 + 1 + 1 + 3, "missing markers")
+    for i, (name, digest, size) in enumerate(ast):
+        require(lines[i] == "RC1Q3 AST %s %s %d 0" % (name, digest, size), "AST marker")
+    oracle = hashlib.sha256(("\n".join(names) + "\n").encode("utf-8")).hexdigest()
+    require(lines[4] == "RC1Q3 ORACLE %s 54" % oracle, "oracle marker")
+    binds = [parse_bind(lines[5 + k], kind) for k, kind in enumerate(KINDS + ["Git"])]
+    runner = strict_json(decode_envelope(lines[15], "RC1Q3 INV", 4096))
+    require(type(runner) is dict and runner.get("type") == "runner"
+            and set(runner) == {"type", "image", "imageOS", "os", "arch", "gitCaBundle"}, "runner record first")
+    files = []
+    for k, bind in enumerate(binds):
+        rec = strict_json(decode_envelope(lines[16 + k], "RC1Q3 INV", 4096))
+        require(type(rec) is dict and set(rec) == {"type", "kind", "path", "bytes", "sha256", "fileVersion", "verdict"}
+                and rec["type"] == "file", "file record")
+        require(rec["kind"] == bind["kind"] and rec["verdict"] == bind["verdict"] and rec["sha256"] == bind["sha256"]
+                and rec["bytes"] == bind["bytes"], "file record matches bind")
+        files.append(rec)
+    require(lines[26] == "RC1Q3 INVENTORY_END 11", "inventory end")
+    require(lines[-1] == "RC1Q3 END REVIEW_REQUIRED", "missing END marker")
+    term_line = lines[-2]
+    require(term_line.startswith("RC1Q3 TERMINAL "), "terminal marker")
+    end = re.fullmatch(r"RC1Q3 LEDGER_END (0|[1-9][0-9]{0,6}) (0|[1-9][0-9]{0,8})", lines[-3])
+    require(end is not None, "ledger end")
+    recs = lines[27:-3]
+    require(len(recs) == int(end.group(1)), "ledger record count")
+    records, sizes = [], []
+    for line in recs:
+        raw_rec = decode_envelope(line, "RC1Q3 REC", 8192)
+        sizes.append(len(raw_rec) + 1)
+        records.append(strict_json(raw_rec))
+    require(sum(sizes) == int(end.group(2)), "ledger byte count")
+    commands, terminal = rebuild_ledger(records)
+    require(type(terminal["priorBytes"]) is int and terminal["priorBytes"] == sum(sizes[:-1]), "terminal prior bytes")
+    require(term_line == "RC1Q3 TERMINAL " + terminal["reason"], "terminal marker matches ledger")
+    reason = terminal["reason"]
+    drift = [b["kind"] for b in binds if b["verdict"] not in ("MATCH", "PRESENT")]
+    result = {"bind": binds, "inventory": {"runner": runner, "files": files}, "commands": len(commands),
+              "reason": reason, "drift": drift, "stage": None, "tests": None}
+    if drift:
+        require(len(commands) == 0 and reason in BINDING_REASONS, "drift must stop before any command")
+        result["status"] = "Q3_STOPPED_BINDING"
+        return result
+    if reason == SUCCESS:
+        result["tests"] = check_success(commands, frozen, names)
+        result["stage"] = "release"
+        result["status"] = "Q3_COMPLETE_REVIEW_REQUIRED"
+        return result
+    labels = [c["head"]["label"] for c in commands]
+    require(labels == LABELS[:len(labels)], "label order")
+    require(all(ok_command(c["head"]) for c in commands[:-1]), "only the last command may fail")
+    result["stage"] = labels[-1] if labels else "preflight"
+    result["status"] = "Q3_STOPPED"
+    return result
