@@ -1,0 +1,212 @@
+# INERT DRAFT. Q2 fixtures; owner-approved design 2026-12-10 (docs/superpowers/specs/2026-12-10-q2-windows-fixtures-design.md).
+throw 'RC1 Q2 FIXTURES NOT AUTHORIZED'
+Set-StrictMode -Version Latest
+$ErrorActionPreference = 'Stop'
+# Requires the monitor, integration and hardening definitions loaded first.
+# Children are only the pinned pwsh; no network, no compiler, no external tools.
+
+function Get-Rc1Q2PwshPath { 'C:\Program Files\PowerShell\7\pwsh.exe' }
+
+function Get-Rc1Q2PinLine([string]$Pwsh) {
+    # Q1 run 48486882344 inventory: pwsh 301384 bytes, SHA-256 below.
+    if ($Pwsh -cne (Get-Rc1Q2PwshPath)) { throw 'RC1_Q2_PWSH_PATH' }
+    $item = Get-Item -LiteralPath $Pwsh -Force -ErrorAction Stop
+    $stream = [IO.File]::OpenRead($Pwsh)
+    try { $sha = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($stream)).ToLowerInvariant() }
+    finally { $stream.Dispose() }
+    $state = 'DRIFT'
+    if ($sha -ceq 'e94166ed9f376559c1359bafb08bc49e463a494c330f67644ec1d9f1ffeb5ee5' -and $item.Length -eq 301384) { $state = 'MATCH' }
+    'RC1Q2 PIN pwsh ' + $state + ' ' + $sha + ' ' + $item.Length
+}
+
+function New-Rc1Q2ChildEnvironment([string]$Root,[string]$Pwsh) {
+    if ($Pwsh -cne (Get-Rc1Q2PwshPath)) { throw 'RC1_Q2_PWSH_PATH' }
+    $map = @{}
+    foreach ($key in @('SystemRoot','WINDIR','SystemDrive','ComSpec','PATHEXT')) {
+        $value = [Environment]::GetEnvironmentVariable($key)
+        if ([string]::IsNullOrWhiteSpace($value)) { throw 'RC1_ENVIRONMENT' }
+        $map[$key] = $value
+    }
+    $homeDir = Join-Path $Root 'home'
+    $appData = Join-Path $homeDir 'AppData\Roaming'
+    $localData = Join-Path $homeDir 'AppData\Local'
+    [void][IO.Directory]::CreateDirectory($appData)
+    [void][IO.Directory]::CreateDirectory($localData)
+    $map['PATH'] = (Join-Path $map['SystemRoot'] 'System32') + ';' + [IO.Path]::GetDirectoryName($Pwsh)
+    $map['TEMP'] = Join-Path $Root 'tmp'
+    $map['TMP'] = $map['TEMP']
+    $map['USERPROFILE'] = $homeDir
+    $map['HOME'] = $homeDir
+    $map['APPDATA'] = $appData
+    $map['LOCALAPPDATA'] = $localData
+    $map['POWERSHELL_TELEMETRY_OPTOUT'] = '1'
+    $map['POWERSHELL_UPDATECHECK'] = 'Off'
+    $map
+}
+
+function Read-Rc1Q2Ledger($Ledger) {
+    # Oracles read the persisted record, never only the exception text.
+    if ($Ledger.Count -ne 1 -or $Ledger.Broken) { throw 'RC1_FIXTURE_EVIDENCE' }
+    $lines = [IO.File]::ReadAllLines((Join-Path $Ledger.Dir 'command-001.jsonl'))
+    $header = $lines[0] | ConvertFrom-Json
+    $text = [Text.StringBuilder]::new()
+    foreach ($line in $lines) {
+        $rec = $line | ConvertFrom-Json
+        if ($rec.type -ceq 'chunk' -and $rec.stream -ceq 'Out') { [void]$text.Append($rec.data) }
+    }
+    [pscustomobject]@{ Header = $header; Out = [Convert]::FromBase64String($text.ToString()) }
+}
+
+function Get-Rc1Q2GrandchildProof([byte[]]$Out) {
+    $text = ''
+    try { $text = Convert-Rc1Utf8 $Out } catch { return 'gc-unknown' }
+    if ($text -cnotmatch '^[1-9][0-9]{0,9}$') { return 'gc-unknown' }
+    $alive = Get-Process -Id ([int]$text) -ErrorAction SilentlyContinue
+    if ($null -eq $alive) { return 'gc-gone' }
+    'gc-alive'
+}
+
+function Invoke-Rc1Q2Fixture([string]$Pwsh,[string]$RunnerTemp,[string]$Id) {
+    $expected = @{ W01='none'; W02='RC1_CHILD_EXIT'; W03='RC1_LIMIT_OutputBytes'; W04='RC1_LIMIT_ElapsedMs'
+        W05='RC1_LIMIT_WorkingSetBytes'; W06='RC1_LIMIT_WorkspaceBytes'; W07='RC1_MISSING_COUNTER'
+        W08='RC1_LIMIT_ElapsedMs'; W09='RC1_DESCENDANTS_REMAIN'; W10='RC1_REPARSE_POINT'
+        W11='RC1_BLOB_DRIFT'; W12='RC1_EVIDENCE_LIMIT' }
+    $expectedProof = @{ W01='exact-bytes'; W02='ledger'; W03='ledger'; W04='ledger'; W05='ledger'
+        W06='file-present'; W07='injected-once'; W08='gc-gone'; W09='gc-gone'; W10='junction'
+        W11='kat-ok'; W12='saved2-terminal' }
+    if (-not $expected.ContainsKey($Id)) { throw 'RC1_FIXTURE_ID' }
+    $reason = 'none'; $cleanup = 'unknown'; $failed = $true; $proof = 'none'
+    try {
+        if ($Pwsh -cne (Get-Rc1Q2PwshPath)) { throw 'RC1_Q2_PWSH_PATH' }
+        $root = New-Rc1Workspace $RunnerTemp
+        $limits = New-Rc1Limits
+        $limits.ElapsedMs = 15000L
+        $limits.OutputBytes = 65536L
+        $grand = 'Start-Process -FilePath ''' + $Pwsh + ''' -ArgumentList ''-NoLogo'',''-NoProfile'',''-NonInteractive'',''-Command'',''Start-Sleep -Seconds 60'' -WindowStyle Hidden -PassThru'
+        $code = $null
+        switch -CaseSensitive ($Id) {
+        'W01' { $code = '[Console]::Out.Write("ok");[Console]::Error.Write("err");Start-Sleep -Milliseconds 500;exit 0' }
+        'W02' { $code = '[Console]::Error.Write("synthetic failure");Start-Sleep -Milliseconds 500;exit 7' }
+        'W03' { $code = 'Start-Sleep -Milliseconds 500;for($i=0;$i -lt 32;$i++){[Console]::Out.Write("o"*4096);[Console]::Error.Write("e"*4096)}' }
+        'W04' { $limits.ElapsedMs = 2000L; $code = 'Start-Sleep -Seconds 5' }
+        'W05' {
+            $limits.WorkingSetBytes = 536870912L
+            $code = '$a=[byte[]]::new(805306368);[Array]::Fill($a,[byte]1);Start-Sleep -Seconds 10'
+        }
+        'W06' {
+            $limits.WorkspaceBytes = 1048576L
+            $code = '[IO.File]::WriteAllBytes((Join-Path (Get-Location) "fixture.bin"),[byte[]]::new(1048576));Start-Sleep -Seconds 3'
+        }
+        'W07' {
+            # Injected fault at the snapshot seam: the first sample loses WorkingSetSize.
+            # Later calls (cleanup) use the real snapshot. Not an OS-produced fault.
+            $rc1Q2RealRows = ${function:Get-Rc1ProcessRows}
+            $rc1Q2Fault = [pscustomobject]@{ Count = 0 }
+            function Get-Rc1ProcessRows {
+                $rows = @(& $rc1Q2RealRows)
+                $rc1Q2Fault.Count++
+                if ($rc1Q2Fault.Count -eq 1) { foreach ($row in $rows) { $row.Bytes = $null } }
+                $rows
+            }
+            $code = 'Start-Sleep -Seconds 5'
+        }
+        'W08' {
+            $limits.ElapsedMs = 4000L
+            $code = '$g=' + $grand + ';[Console]::Out.Write([string]$g.Id);Start-Sleep -Seconds 30'
+        }
+        'W09' {
+            $code = '$g=' + $grand + ';[Console]::Out.Write([string]$g.Id);Start-Sleep -Milliseconds 1500;exit 0'
+        }
+        'W10' {
+            $code = '$null=New-Item -ItemType Junction -Path (Join-Path (Get-Location) "j") -Target $env:TEMP;Start-Sleep -Seconds 5'
+        }
+        'W11' {
+            Assert-Rc1Blob ([byte[]]::new(0)) 'e69de29bb2d1d6434b8b29ae775ad8c2e48c5391'
+            $proof = 'kat-ok'
+            $blobs = Get-Rc1FrozenBlobs
+            $path = Join-Path $root 'source\Cargo.toml'
+            [IO.File]::WriteAllBytes($path,[byte[]]@(0x5b))
+            try { Assert-Rc1Blob ([IO.File]::ReadAllBytes($path)) $blobs['Cargo.toml'] } catch { $reason = Get-Rc1Reason $_ }
+            $cleanup = 'not-applicable'
+        }
+        'W12' {
+            $ledger = New-Rc1Evidence $root
+            $ledger.Label = 'w12'
+            $synthetic = [pscustomobject]@{ ExitCode=0; Out=[byte[]]::new(1048575); Err=[byte[]]::new(0)
+                PeakRam=0L; PeakDisk=0L; ElapsedMs=0L; OutEof=$true; ErrEof=$true
+                Cleanup='observed-empty'; Reason='none'; Failed=$false }
+            try { for ($i = 0; $i -lt 3; $i++) { Save-Rc1CommandEvidence $ledger $synthetic } }
+            catch { $reason = Get-Rc1Reason $_ }
+            Save-Rc1Terminal $ledger 'sequence-ended-review-required'
+            if ($ledger.Terminal) { $proof = 'saved' + $ledger.Count + '-terminal' }
+            $cleanup = 'not-applicable'
+        }
+        }
+        if ($null -ne $code) {
+            $ledger = New-Rc1Evidence $root
+            $ledger.Label = $Id.ToLowerInvariant()
+            $envMap = New-Rc1Q2ChildEnvironment $root $Pwsh
+            $clock = [Diagnostics.Stopwatch]::StartNew()
+            $result = $null
+            try {
+                $result = Invoke-Rc1Monitored $Pwsh @('-NoLogo','-NoProfile','-NonInteractive','-Command',$code) (Join-Path $root 'source') $root $envMap $clock $limits $ledger
+            } catch { $reason = Get-Rc1Reason $_ }
+            $record = Read-Rc1Q2Ledger $ledger
+            $cleanup = [string]$record.Header.cleanup
+            if ([string]$record.Header.reason -cne $reason) { throw 'RC1_FIXTURE_EVIDENCE' }
+            $proof = 'ledger'
+            if ($Id -ceq 'W01') {
+                if ($null -ne $result -and (Convert-Rc1Utf8 $result.Out) -ceq 'ok' -and (Convert-Rc1Utf8 $result.Err) -ceq 'err') { $proof = 'exact-bytes' }
+            } elseif ($Id -ceq 'W06') {
+                $bin = Join-Path $root 'source\fixture.bin'
+                if ([IO.File]::Exists($bin)) { $proof = 'file-present' }
+            } elseif ($Id -ceq 'W07') {
+                if ($rc1Q2Fault.Count -ge 2) { $proof = 'injected-once' }
+            } elseif ($Id -ceq 'W08' -or $Id -ceq 'W09') {
+                $proof = Get-Rc1Q2GrandchildProof $record.Out
+                if ($proof -cne 'gc-gone') { $cleanup = 'uncertain' }
+            } elseif ($Id -ceq 'W10') {
+                $j = Join-Path $root 'source\j'
+                if ([IO.Directory]::Exists($j) -and (([IO.DirectoryInfo]::new($j)).Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) { $proof = 'junction' }
+            }
+        }
+        $failed = ($reason -cne 'none')
+    } catch {
+        $reason = Get-Rc1Reason $_
+        $cleanup = 'unknown'
+        $failed = $true
+    }
+    $expectedCleanup = 'observed-empty'
+    if ($Id -ceq 'W11' -or $Id -ceq 'W12') { $expectedCleanup = 'not-applicable' }
+    $outcome = 'ORACLE_MISMATCH'
+    if ($reason -ceq $expected[$Id] -and $proof -ceq $expectedProof[$Id] -and $cleanup -ceq $expectedCleanup -and
+        $failed -eq ($Id -cne 'W01')) { $outcome = 'ORACLE_MATCH' }
+    [pscustomobject]@{ Id = $Id; Outcome = $outcome; Reason = $reason; Cleanup = $cleanup; Failed = $failed; Proof = $proof }
+}
+
+function Format-Rc1Q2Fix($Result) {
+    foreach ($v in @($Result.Id,$Result.Outcome,$Result.Reason,$Result.Cleanup,$Result.Proof)) {
+        if ([string]$v -cnotmatch '^[A-Za-z0-9_-]{1,80}$') { throw 'RC1_Q2_MARKER' }
+    }
+    $f = 'false'
+    if ($Result.Failed) { $f = 'true' }
+    'RC1Q2 FIX ' + $Result.Id + ' ' + $Result.Outcome + ' ' + $Result.Reason + ' ' + $Result.Cleanup + ' ' + $f + ' ' + $Result.Proof
+}
+
+function Invoke-Rc1Q2All([string]$Pwsh,[string]$RunnerTemp) {
+    # Warm the CIM provider once so the first fixture's first sample is not a cold-start gap.
+    $null = @(Get-Rc1ProcessRows)
+    $stop = $false
+    foreach ($id in @('W01','W02','W03','W04','W05','W06','W07','W08','W09','W10','W11','W12')) {
+        if ($stop) {
+            $r = [pscustomobject]@{ Id = $id; Outcome = 'NOT_RUN_AFTER_UNCERTAIN_CLEANUP'; Reason = 'none'
+                Cleanup = 'not-started'; Failed = $false; Proof = 'none' }
+        } else {
+            $r = Invoke-Rc1Q2Fixture $Pwsh $RunnerTemp $id
+            if ($r.Cleanup -cin @('uncertain','unknown')) { $stop = $true }
+        }
+        [Console]::Out.WriteLine((Format-Rc1Q2Fix $r))
+    }
+    [Console]::Out.Flush()
+}
+# No automatic invocation. The Q2 workflow loads this after AST checks.
