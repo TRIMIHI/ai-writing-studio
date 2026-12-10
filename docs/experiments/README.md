@@ -41,3 +41,7 @@ Mọi file ở đây là bản nháp **không tự chạy**: workflow nằm ngo�
 | `rc1-q3v2-verification.yml.draft` | Workflow Q3 v0.2 nháp, **đang khoá** (file tương lai `core-rc1-verification-v2.yml`) | `C07_RC1_Q3V2_DRAFT_REVIEW.md` |
 | `rc1-q3v2-evidence-reader.py.draft` | Bộ đọc bằng chứng Q3 v0.2 | `C07_RC1_Q3V2_DRAFT_REVIEW.md` |
 | `rc1-q3v2-evidence-reader-fixtures.py.draft` | 25 ca thử tổng hợp cho bộ đọc Q3 v0.2 (25/25 đạt) | `C07_RC1_Q3V2_DRAFT_REVIEW.md` |
+| `rc1-q3v3-verification.ps1.draft` | Bộ điều khiển Q3 v0.3: Git nhận đúng hai bản đã duyệt (máy cũ, máy mới), mỗi bản gắn chữ phiên bản riêng | `C07_RC1_Q3V3_DRAFT_REVIEW.md` |
+| `rc1-q3v3-verification.yml.draft` | Workflow Q3 v0.3 nháp, **đang khoá** (file tương lai `core-rc1-verification-v3.yml`) | `C07_RC1_Q3V3_DRAFT_REVIEW.md` |
+| `rc1-q3v3-evidence-reader.py.draft` | Bộ đọc bằng chứng Q3 v0.3 | `C07_RC1_Q3V3_DRAFT_REVIEW.md` |
+| `rc1-q3v3-evidence-reader-fixtures.py.draft` | 40 ca thử tổng hợp cho bộ đọc Q3 v0.3 (40/40 đạt) | `C07_RC1_Q3V3_DRAFT_REVIEW.md` |
