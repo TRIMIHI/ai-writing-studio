@@ -1,0 +1,171 @@
+# INERT DRAFT. Synthetic tests for rc1-q2-evidence-reader.py.draft (Python 3.13+ stdlib).
+# Usage (local only, never CI): python3 -I -B <this file> <reader path>
+# Synthetic logs only; no real Q2 log exists. Owner approved running these with the Q2 design.
+import base64, hashlib, importlib.util, json, sys
+from importlib.machinery import SourceFileLoader
+
+AST = [("rc1-monitor", "a" * 64, 7923), ("rc1-integration", "b" * 64, 19979),
+       ("rc1-hardening", "c" * 64, 6826), ("rc1-q2-fixtures", "d" * 64, 11031)]
+PIN_SHA = "e94166ed9f376559c1359bafb08bc49e463a494c330f67644ec1d9f1ffeb5ee5"
+IDS = ["W%02d" % i for i in range(1, 13)]
+EXPECT = {"W01": ("none", "false", "exact-bytes"), "W02": ("RC1_CHILD_EXIT", "true", "ledger"),
+          "W03": ("RC1_LIMIT_OutputBytes", "true", "ledger"), "W04": ("RC1_LIMIT_ElapsedMs", "true", "ledger"),
+          "W05": ("RC1_LIMIT_WorkingSetBytes", "true", "ledger"), "W06": ("RC1_LIMIT_WorkspaceBytes", "true", "file-present"),
+          "W07": ("RC1_MISSING_COUNTER", "true", "injected-once"), "W08": ("RC1_LIMIT_ElapsedMs", "true", "gc-gone"),
+          "W09": ("RC1_DESCENDANTS_REMAIN", "true", "gc-gone"), "W10": ("RC1_REPARSE_POINT", "true", "junction"),
+          "W11": ("RC1_BLOB_DRIFT", "true", "kat-ok"), "W12": ("RC1_EVIDENCE_LIMIT", "true", "saved2-terminal")}
+
+def inv(record):
+    raw = json.dumps(record, separators=(",", ":")).encode()
+    return "RC1Q2 INV %s %s" % (hashlib.sha256(raw).hexdigest(), base64.b64encode(raw).decode())
+
+def fix_line(i, outcome="ORACLE_MATCH", reason=None, cleanup=None, failed=None, proof=None):
+    r, f, p = EXPECT[i]
+    c = "not-applicable" if i in ("W11", "W12") else "observed-empty"
+    return "RC1Q2 FIX %s %s %s %s %s %s" % (i, outcome, reason or r, cleanup or c, failed or f, proof or p)
+
+def markers(**over):
+    ast = ["RC1Q2 AST %s %s %d 0" % row for row in AST]
+    pin = ["RC1Q2 PIN pwsh MATCH %s 301384" % PIN_SHA]
+    fixes = [fix_line(i) for i in IDS]
+    invs = [inv({"type": "runner", "image": "20261129.326.1", "os": "Windows", "arch": "X64"}),
+            inv({"type": "msvc-version-file", "name": "Microsoft.VCToolsVersion.default.txt", "value": "14.52.37025"}),
+            inv({"type": "msvc-toolsets", "value": "14.29.30133,14.44.35207,14.52.37025"})]
+    parts = {"ast": ast, "pin": pin, "fixes": fixes, "invs": invs,
+             "end": ["RC1Q2 INVENTORY_END %d" % len(invs), "RC1Q2 END REVIEW_REQUIRED"]}
+    parts.update(over)
+    return parts["ast"] + parts["pin"] + parts["fixes"] + parts["invs"] + parts["end"]
+
+def log(lines, echo=True, crlf=True, bom=True, groups=True):
+    out, t = [], 0
+    def emit(payload):
+        nonlocal t
+        t += 1
+        out.append("2026-12-10T07:00:%02d.%07dZ %s" % (t // 10, t, payload))
+    emit("Current runner version: '2.338.2'")
+    if groups:
+        emit("##[group]Runner Image Provisioner"); emit("Hosted Compute Agent"); emit("##[endgroup]")
+        emit("##[group]Run Set-StrictMode -Version Latest")
+        if echo:
+            emit("\x1b[36;1mWrite-Output 'RC1Q2 END REVIEW_REQUIRED'\x1b[0m")
+            emit("\x1b[36;1m'RC1Q2 FIX W01 ORACLE_MATCH none observed-empty false exact-bytes'\x1b[0m")
+        emit("##[endgroup]")
+    for line in lines:
+        emit(line)
+    emit("Cleaning up orphan processes")
+    text = ("\r\n" if crlf else "\n").join(out) + ("\r\n" if crlf else "\n")
+    return (b"\xef\xbb\xbf" if bom else b"") + text.encode()
+
+def accepts(reader, raw):
+    return reader.review(raw, AST)
+
+def rejects(reader, raw):
+    try:
+        reader.review(raw, AST)
+    except ValueError:
+        return True  # defects must be ValueError; any other exception is a reader bug
+    return False
+
+def test_valid_log(R):
+    out = accepts(R, log(markers()))
+    assert out["status"] == "STRUCTURE_REVIEW_REQUIRED"
+    assert [f["id"] for f in out["fixtures"]] == IDS and out["matchCount"] == 12
+    assert out["pin"] == "MATCH" and len(out["inventory"]) == 3
+
+def test_fix_mismatch_is_structure_only(R):
+    fixes = [fix_line(i) for i in IDS]
+    fixes[0] = fix_line("W01", "ORACLE_MISMATCH", "RC1_DESCENDANTS_REMAIN", failed="true", proof="ledger")
+    out = accepts(R, log(markers(fixes=fixes)))
+    assert out["status"] == "STRUCTURE_REVIEW_REQUIRED" and out["matchCount"] == 11
+    assert out["fixtures"][0]["outcome"] == "ORACLE_MISMATCH"
+
+def test_pin_drift_accepted_and_reported(R):
+    out = accepts(R, log(markers(pin=["RC1Q2 PIN pwsh DRIFT %s 301400" % ("f" * 64)])))
+    assert out["pin"] == "DRIFT"
+
+def test_pin_match_with_wrong_hash_rejected(R):
+    assert rejects(R, log(markers(pin=["RC1Q2 PIN pwsh MATCH %s 301384" % ("f" * 64)])))
+
+def test_missing_end_rejected(R):
+    m = markers()
+    assert rejects(R, log(m[:-1]))
+    assert rejects(R, log(m[:20]))
+
+def test_fix_out_of_order_rejected(R):
+    fixes = [fix_line(i) for i in IDS]
+    fixes[1], fixes[2] = fixes[2], fixes[1]
+    assert rejects(R, log(markers(fixes=fixes)))
+
+def test_duplicate_fix_rejected(R):
+    fixes = [fix_line(i) for i in IDS]
+    assert rejects(R, log(markers(fixes=fixes[:1] + fixes)))
+
+def test_unknown_outcome_rejected(R):
+    fixes = [fix_line(i) for i in IDS]
+    fixes[3] = fix_line("W04", "PASS")
+    assert rejects(R, log(markers(fixes=fixes)))
+    fixes[3] = fix_line("W04", cleanup="gone")
+    assert rejects(R, log(markers(fixes=fixes)))
+
+def test_echoed_marker_ignored(R):
+    assert accepts(R, log(markers(), echo=True))["matchCount"] == 12
+
+def test_ast_nonzero_errors_rejected(R):
+    ast = ["RC1Q2 AST %s %s %d 0" % row for row in AST]
+    ast[2] = ast[2][:-1] + "1"
+    assert rejects(R, log(markers(ast=ast)))
+
+def test_ast_hash_mismatch_rejected(R):
+    ast = ["RC1Q2 AST %s %s %d 0" % row for row in AST]
+    ast[0] = ast[0].replace("a" * 64, "e" * 64)
+    assert rejects(R, log(markers(ast=ast)))
+
+def test_not_run_only_after_uncertain(R):
+    nr = "RC1Q2 FIX %s NOT_RUN_AFTER_UNCERTAIN_CLEANUP none not-started false none"
+    fixes = [fix_line(i) for i in IDS[:7]]
+    fixes.append(fix_line("W08", "ORACLE_MISMATCH", "RC1_LIMIT_ElapsedMs", "uncertain", "true", "gc-alive"))
+    fixes += [nr % i for i in IDS[8:]]
+    out = accepts(R, log(markers(fixes=fixes)))
+    assert out["fixtures"][11]["outcome"] == "NOT_RUN_AFTER_UNCERTAIN_CLEANUP"
+    bad = [fix_line(i) for i in IDS]
+    bad[5] = nr % "W06"
+    assert rejects(R, log(markers(fixes=bad)))
+    resumed = fixes[:9] + [fix_line("W10")] + fixes[10:]
+    assert rejects(R, log(markers(fixes=resumed)))
+
+def test_bad_inv_digest_rejected(R):
+    good = inv({"type": "msvc-toolsets", "value": "14.52.37025"})
+    bad = good[:10] + ("0" if good[10] != "0" else "1") + good[11:]
+    invs = [inv({"type": "runner", "image": "1", "os": "Windows", "arch": "X64"}), bad]
+    assert rejects(R, log(markers(invs=invs, end=["RC1Q2 INVENTORY_END 2", "RC1Q2 END REVIEW_REQUIRED"])))
+
+def test_inventory_end_count_mismatch_rejected(R):
+    assert rejects(R, log(markers(end=["RC1Q2 INVENTORY_END 4", "RC1Q2 END REVIEW_REQUIRED"])))
+
+def test_unclosed_group_rejected(R):
+    raw = log(markers())
+    assert rejects(R, raw.replace(b"Z ##[endgroup]", b"Z ##[endgroupX]", 1))
+
+def test_oversize_rejected(R):
+    raw = log(markers())
+    assert rejects(R, raw + b"2026-12-10T07:00:59.0000000Z " + b"x" * (2 * 1024 * 1024) + b"\r\n")
+
+def main():
+    loader = SourceFileLoader("rc1_q2_reader", sys.argv[1])
+    spec = importlib.util.spec_from_loader("rc1_q2_reader", loader)
+    reader = importlib.util.module_from_spec(spec)
+    loader.exec_module(reader)
+    tests = [(n, f) for n, f in sorted(globals().items()) if n.startswith("test_")]
+    failed = 0
+    for name, fn in tests:
+        try:
+            fn(reader)
+            print("ok  ", name)
+        except Exception as e:
+            failed += 1
+            print("FAIL", name, type(e).__name__, e)
+    print("RESULT %d/%d passed" % (len(tests) - failed, len(tests)))
+    sys.exit(1 if failed else 0)
+
+if __name__ == "__main__":
+    main()

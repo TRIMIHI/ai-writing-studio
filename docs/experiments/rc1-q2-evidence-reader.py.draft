@@ -1,0 +1,139 @@
+# INERT DRAFT. Independent Q2 evidence reader, NOT the Harness or app code.
+# Development-only Python 3.13+ standard library; no app dependency.
+# Input: complete decoded GitHub job log bytes, plus the expected AST table
+# [(name, sha256, bytes)] computed independently from the reviewed workflow bytes.
+# Output: structural evidence only. No PASS verdict; Billing, run metadata and owner review are separate.
+import base64
+import hashlib
+import json
+import re
+from datetime import datetime
+
+MAX_LOG = 2 * 1024 * 1024
+PIN_SHA = "e94166ed9f376559c1359bafb08bc49e463a494c330f67644ec1d9f1ffeb5ee5"
+PIN_BYTES = 301384
+IDS = ["W%02d" % i for i in range(1, 13)]
+OUTCOMES = {"ORACLE_MATCH", "ORACLE_MISMATCH", "NOT_RUN_AFTER_UNCERTAIN_CLEANUP"}
+CLEANUPS = {"observed-empty", "uncertain", "unknown", "not-started", "not-applicable"}
+STAMP = re.compile(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,9})?Z (.*)", re.ASCII)
+TOKEN = re.compile(r"[A-Za-z0-9_-]{1,80}", re.ASCII)
+
+def require(condition, reason):
+    if not condition:
+        raise ValueError(reason)
+
+def unique_object(pairs):
+    result = {}
+    for key, value in pairs:
+        require(key not in result, "duplicate JSON key")
+        result[key] = value
+    return result
+
+def bad_constant(_):
+    raise ValueError("nonfinite JSON constant")
+
+def markers(raw):
+    require(len(raw) <= MAX_LOG, "log limit")
+    text = raw.decode("utf-8-sig", errors="strict").replace("\r\n", "\n")
+    require("\r" not in text and "\x00" not in text, "log controls")
+    require(text.endswith("\n"), "missing final newline; review transport")
+    group = None
+    result = []
+    for line in text[:-1].split("\n"):
+        match = STAMP.fullmatch(line)
+        require(match is not None, "timestamp format")
+        datetime.fromisoformat(line[:19])
+        payload = match.group(1)
+        if payload.startswith("##[group]"):
+            require(group is None, "nested log group")
+            group = payload[len("##[group]"):]
+            require(bool(group.strip()) and all(32 <= ord(c) <= 126 for c in group), "group label")
+        elif payload.startswith("##[endgroup]"):
+            require(payload == "##[endgroup]", "malformed endgroup")
+            require(group is not None, "unmatched endgroup")
+            group = None
+        elif "RC1Q2" in payload:
+            if group is not None and group.startswith("Run "):
+                continue  # shell echo of the script, never evidence
+            require(group is None, "marker in unexpected group")
+            require(payload.startswith("RC1Q2 ") and payload.isascii()
+                    and all(32 <= ord(c) <= 126 for c in payload), "marker format")
+            result.append(payload)
+    require(group is None, "unclosed log group")
+    return result
+
+def decode_inv(line):
+    match = re.fullmatch(r"RC1Q2 INV ([0-9a-f]{64}) ([A-Za-z0-9+/]+={0,2})", line)
+    require(match is not None, "inventory envelope")
+    digest, encoded = match.groups()
+    require(len(encoded) <= 2732, "record encoding limit")
+    raw = base64.b64decode(encoded, validate=True)
+    require(0 < len(raw) <= 2048, "record size")
+    require(base64.b64encode(raw).decode("ascii") == encoded, "noncanonical base64")
+    require(hashlib.sha256(raw).hexdigest() == digest, "record digest")
+    value = json.loads(raw.decode("utf-8", errors="strict"),
+                       object_pairs_hook=unique_object, parse_constant=bad_constant)
+    require(type(value) is dict and all(type(v) is str for v in value.values()), "record type")
+    for field in value.values():
+        field.encode("utf-8", errors="strict")
+    return value
+
+def parse_fix(line, expected_id):
+    parts = line.split(" ")
+    require(len(parts) == 8 and parts[:2] == ["RC1Q2", "FIX"], "fix shape")
+    _, _, fid, outcome, reason, cleanup, failed, proof = parts
+    require(fid == expected_id, "fix order")
+    require(outcome in OUTCOMES, "fix outcome")
+    require(reason == "none" or re.fullmatch(r"RC1_[A-Za-z0-9_]{1,80}", reason) is not None, "fix reason")
+    require(cleanup in CLEANUPS, "fix cleanup")
+    require(failed in ("true", "false"), "fix failed flag")
+    require(TOKEN.fullmatch(proof) is not None, "fix proof")
+    return {"id": fid, "outcome": outcome, "reason": reason, "cleanup": cleanup,
+            "failed": failed == "true", "proof": proof}
+
+def review(raw, ast):
+    require(type(ast) is list and len(ast) == 4, "expected AST table")
+    lines = markers(raw)
+    require(len(lines) >= 4 + 1 + 12 + 1 + 2, "missing markers")
+    for i, (name, digest, size) in enumerate(ast):
+        require(lines[i] == "RC1Q2 AST %s %s %d 0" % (name, digest, size), "AST marker")
+    pin = re.fullmatch(r"RC1Q2 PIN pwsh (MATCH|DRIFT) ([0-9a-f]{64}) ([1-9][0-9]{0,9})", lines[4])
+    require(pin is not None, "pin marker")
+    same = pin.group(2) == PIN_SHA and int(pin.group(3)) == PIN_BYTES
+    require((pin.group(1) == "MATCH") == same, "pin state inconsistent")
+    fixes = []
+    stopped = False
+    for offset, fid in enumerate(IDS):
+        fix = parse_fix(lines[5 + offset], fid)
+        if fix["outcome"] == "NOT_RUN_AFTER_UNCERTAIN_CLEANUP":
+            require(stopped, "not-run without prior uncertain cleanup")
+            require((fix["reason"], fix["cleanup"], fix["failed"], fix["proof"])
+                    == ("none", "not-started", False, "none"), "not-run fields")
+        else:
+            require(not stopped, "fixture ran after uncertain cleanup")
+            require(fix["cleanup"] != "not-started", "ran fixture with not-started cleanup")
+            if fix["cleanup"] in ("uncertain", "unknown"):
+                stopped = True
+        fixes.append(fix)
+    require(lines[-1] == "RC1Q2 END REVIEW_REQUIRED", "terminal evidence")
+    end = re.fullmatch(r"RC1Q2 INVENTORY_END ([1-9][0-9]?)", lines[-2])
+    require(end is not None, "inventory end")
+    inv_lines = lines[17:-2]
+    require(len(inv_lines) == int(end.group(1)) and 2 <= len(inv_lines) <= 10, "inventory count")
+    inventory = [decode_inv(line) for line in inv_lines]
+    require(set(inventory[0]) == {"type", "image", "os", "arch"} and inventory[0]["type"] == "runner"
+            and inventory[0]["os"] == "Windows" and inventory[0]["arch"] == "X64", "runner record")
+    for rec in inventory[1:-1]:
+        require(set(rec) == {"type", "name", "value"} and rec["type"] == "msvc-version-file"
+                and re.fullmatch(r"Microsoft\.VCToolsVersion[A-Za-z0-9.]*\.txt", rec["name"]) is not None
+                and (rec["value"] == "unparsed" or re.fullmatch(r"\d{2}\.\d{2}\.\d{5}", rec["value"])),
+                "version file record")
+    last = inventory[-1]
+    require(set(last) == {"type", "value"} and last["type"] == "msvc-toolsets"
+            and re.fullmatch(r"(\d{2}\.\d{2}\.\d{5}(,\d{2}\.\d{2}\.\d{5})*)?", last["value"]), "toolsets record")
+    return {"status": "STRUCTURE_REVIEW_REQUIRED", "ast": [row[0] for row in ast], "pin": pin.group(1),
+            "fixtures": fixes, "matchCount": sum(f["outcome"] == "ORACLE_MATCH" for f in fixes),
+            "inventory": inventory}
+
+# Deliberately no executable entry point. A caller bounded-reads MAX_LOG + 1 bytes,
+# supplies the independently computed AST table, and treats any exception as incomplete evidence.
