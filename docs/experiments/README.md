@@ -37,3 +37,7 @@ Mọi file ở đây là bản nháp **không tự chạy**: workflow nằm ngo�
 | `rc1-q3-verification.yml.draft` | Workflow Q3 nháp, **đang khoá** (dựng từ 4 script và danh sách 54 tên) | `C07_RC1_Q3_DRAFT_REVIEW.md` |
 | `rc1-q3-evidence-reader.py.draft` | Bộ đọc bằng chứng Q3 (dựng lại sổ ghi, kiểm blob và 54 tên) | `C07_RC1_Q3_DRAFT_REVIEW.md` |
 | `rc1-q3-evidence-reader-fixtures.py.draft` | 21 ca thử tổng hợp cho bộ đọc Q3 (21/21 đạt) | `C07_RC1_Q3_DRAFT_REVIEW.md` |
+| `rc1-q3v2-verification.ps1.draft` | Bộ điều khiển Q3 v0.2: ghim cả Git bằng mã băm, lấy mã qua HTTPS bằng Schannel | `C07_RC1_Q3V2_DRAFT_REVIEW.md` |
+| `rc1-q3v2-verification.yml.draft` | Workflow Q3 v0.2 nháp, **đang khoá** (file tương lai `core-rc1-verification-v2.yml`) | `C07_RC1_Q3V2_DRAFT_REVIEW.md` |
+| `rc1-q3v2-evidence-reader.py.draft` | Bộ đọc bằng chứng Q3 v0.2 | `C07_RC1_Q3V2_DRAFT_REVIEW.md` |
+| `rc1-q3v2-evidence-reader-fixtures.py.draft` | 25 ca thử tổng hợp cho bộ đọc Q3 v0.2 (25/25 đạt) | `C07_RC1_Q3V2_DRAFT_REVIEW.md` |
