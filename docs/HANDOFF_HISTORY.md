@@ -82,3 +82,12 @@ Chủ dự án hỏi các việc bị chặn trên bảng tiến độ có giả
 Không cài, không tải thư viện, không build, không đổi Core, Cargo, workflow hay `main`.
 
 **2026-12-10, Luồng A, Q3 thiết kế v0.2 và bản nháp.** Chủ dự án chọn làm thiết kế v0.2 (07:28 UTC) và duyệt (07:32 UTC). Thay đổi so với v0.1: Git thành công cụ ghim thứ mười bằng mã băm (`cmd\git.exe` 44872 byte, `177bc8a9…eb48`, từ kiểm kê Q1, lần chạy 1 thấy lại), chữ phiên bản `git version 2.56.1.windows.1`; bỏ cách dùng file chứng chỉ, thêm `GIT_CONFIG_COUNT/KEY_0/VALUE_0` để Git dùng Schannel; thêm hai bản ghi quan sát (cấu hình hệ thống của Git, file `mingw64\bin\git.exe`), không dùng để quyết định. File workflow tương lai `core-rc1-verification-v2.yml`. Bản nháp `rc1-q3v2-*` trên `dev/core-c01`; bản v0.1 giữ nguyên làm hồ sơ lần chạy 1. Kiểm tra: màn lọc PowerShell và YAML đạt, 12 đột biến bị bắt; bộ đọc 25/25 ca giả. Chi tiết: `docs/gates/c07-core-rc1/C07_RC1_Q3V2_DRAFT_REVIEW.md`. Không chạy gì, không đổi `main`.
+
+### 2026-12-10: R02A chạy 1 lần trong máy ảo của Claude; chọn giấy phép (Claude)
+Chủ dự án chọn "Duyệt chạy R02 một lần" (07:34:57 UTC) và "GPL-3.0-or-later (đề xuất cũ)" (07:35:02 UTC) trên thẻ quyết định.
+- R02A chạy 07:35:20–07:35:23 UTC bằng đúng gói `blocked/r02a-container/` (mã băm từng file trong `blocked/r02a-run1/package-sha256.txt`), cargo/rustc 1.97.0. Mã thoát: ứng viên A 0, redb 0, proxy 0 (không chạm ngưỡng). Nhận 24 844 640 byte, gửi 38 639 byte, 2 kết nối đều tới `index.crates.io`, 0 bị từ chối; ổ tạm dùng 25 686 016 byte rồi được gỡ.
+- `candidate-a.Cargo.lock` 94 243 byte, SHA256 `f92723f553e6c0dc02cfb422834a5f943cecae963f93408fa20cd7b66ae2f2a6`, 364 gói (339 tên), chỉ nguồn crates.io; eframe, egui, egui-wgpu, egui-winit, epaint 0.38.0; wgpu 30.0.0 (ghim) nhưng wgpu-core/hal/types và naga 30.0.2; winit 0.30.13; accesskit 0.25.2; windows 0.62.2; không có `webbrowser`, `glow`, `ron`. Chọn `parlance` 0.1.1 vì 0.1.2 cần Rust 1.96.
+- `f04-redb.Cargo.lock` 595 byte, SHA256 `77429eb78c98e5b000dd659f15b07e43d1aefda2f39e390c6d7e3c804ef2e2ab`: redb 5.0.1 và libc 0.2.191.
+- Bộ kiểm kê: REVIEW_REQUIRED, 0 điểm dừng, cho cả hai. Không phải PASS, chưa có đồ thị cho Windows, chưa rà giấy phép, lỗ hổng, build script.
+- Giấy phép ứng dụng: GPL-3.0-or-later. File giấy phép thêm sau khi Q3 xong.
+
