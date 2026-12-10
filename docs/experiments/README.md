@@ -45,3 +45,7 @@ Mọi file ở đây là bản nháp **không tự chạy**: workflow nằm ngo�
 | `rc1-q3v3-verification.yml.draft` | Workflow Q3 v0.3 nháp, **đang khoá** (file tương lai `core-rc1-verification-v3.yml`) | `C07_RC1_Q3V3_DRAFT_REVIEW.md` |
 | `rc1-q3v3-evidence-reader.py.draft` | Bộ đọc bằng chứng Q3 v0.3 | `C07_RC1_Q3V3_DRAFT_REVIEW.md` |
 | `rc1-q3v3-evidence-reader-fixtures.py.draft` | 40 ca thử tổng hợp cho bộ đọc Q3 v0.3 (40/40 đạt) | `C07_RC1_Q3V3_DRAFT_REVIEW.md` |
+| `rc1-q3v4-verification.ps1.draft` | Bộ điều khiển Q3 v0.4: như v0.3, thêm một lần xem chỉ đọc sau khi dừng để ghi tên file gây dừng (dòng POST) | `C07_RC1_Q3V4_DRAFT_REVIEW.md` |
+| `rc1-q3v4-verification.yml.draft` | Workflow Q3 v0.4 nháp, **đang khoá** (file tương lai `core-rc1-verification-v4.yml`) | `C07_RC1_Q3V4_DRAFT_REVIEW.md` |
+| `rc1-q3v4-evidence-reader.py.draft` | Bộ đọc bằng chứng Q3 v0.4 (đọc thêm dòng POST) | `C07_RC1_Q3V4_DRAFT_REVIEW.md` |
+| `rc1-q3v4-evidence-reader-fixtures.py.draft` | 65 ca thử tổng hợp cho bộ đọc Q3 v0.4 (65/65 đạt) | `C07_RC1_Q3V4_DRAFT_REVIEW.md` |
