@@ -91,3 +91,5 @@ Chủ dự án chọn "Duyệt chạy R02 một lần" (07:34:57 UTC) và "GPL-3
 - Bộ kiểm kê: REVIEW_REQUIRED, 0 điểm dừng, cho cả hai. Không phải PASS, chưa có đồ thị cho Windows, chưa rà giấy phép, lỗ hổng, build script.
 - Giấy phép ứng dụng: GPL-3.0-or-later. File giấy phép thêm sau khi Q3 xong.
 
+
+**2026-12-10, Luồng A, Q3 v0.2 duyệt A và ghi lên `main`.** Chủ dự án gửi 2 ảnh actionlint của bản v0.2 lúc 07:37 UTC (bản khoá: đúng một cảnh báo `if-cond` ở dòng 16; bản mẫu 2099: không lỗi) và chọn "Duyệt A, ghi lên main" lúc 07:38:32 UTC. Claude ghi đúng một file mới `.github/workflows/core-rc1-verification-v2.yml` bằng git push: commit `e861da8ae2aa66d0607808ae398d9ff1e8120424`, cha `a7138cb`, 65476 byte, sha256 `a2734b65…2e77`, blob `81b05d474d28320a464cfd90e4ba237d1d5debcf`; chỉ khác bản mẫu ở giờ hạn (2026-12-10T09:00:00Z). Đọc lại khớp; các file Q1, Q2, Q3 v0.1 vẫn khoá; workflow mới ID `448072642`, chỉ `workflow_dispatch`; chạy 0 lần, tổng 5. Gói duyệt và bản đọc lại trong thư mục `mr03/q3/v2-approval-a/` của tài liệu dự án trên Claude (cục bộ).
