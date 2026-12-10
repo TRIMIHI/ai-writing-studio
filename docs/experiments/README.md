@@ -49,7 +49,7 @@ Mọi file ở đây là bản nháp **không tự chạy**: workflow nằm ngo�
 | `rc1-q3v4-verification.yml.draft` | Workflow Q3 v0.4 nháp, **đang khoá** (file tương lai `core-rc1-verification-v4.yml`) | `C07_RC1_Q3V4_DRAFT_REVIEW.md` |
 | `rc1-q3v4-evidence-reader.py.draft` | Bộ đọc bằng chứng Q3 v0.4 (đọc thêm dòng POST) | `C07_RC1_Q3V4_DRAFT_REVIEW.md` |
 | `rc1-q3v4-evidence-reader-fixtures.py.draft` | 65 ca thử tổng hợp cho bộ đọc Q3 v0.4 (65/65 đạt) | `C07_RC1_Q3V4_DRAFT_REVIEW.md` |
-| `rc1-q3v5-verification.ps1.draft` | Driver v0.5 INERT | `C07_RC1_Q3V5_DRAFT_REVIEW.md` |
-| `rc1-q3v5-verification.yml.draft` | Workflow v0.5 **đang khoá** | `C07_RC1_Q3V5_DRAFT_REVIEW.md` |
-| `rc1-q3v5-evidence-reader.py.draft` | Evidence reader v0.5 NOT RUN | `C07_RC1_Q3V5_DRAFT_REVIEW.md` |
-| `rc1-q3v5-evidence-reader-fixtures.py.draft` | 68 synthetic fixtures NOT RUN | `C07_RC1_Q3V5_DRAFT_REVIEW.md` |
+| `rc1-q3v5-verification.ps1.draft` | Bộ điều khiển Q3 v0.5 INERT: thêm một biến môi trường cho tiến trình con (VSCMD_SKIP_SENDTELEMETRY=1) và lần xem chỉ đọc có giới hạn; đã sửa SV05, SV02, SV04 | `C07_RC1_Q3V5_DRAFT_REVIEW.md`, `C07_RC1_Q3V5_FIX_REVIEW.md` |
+| `rc1-q3v5-verification.yml.draft` | Workflow Q3 v0.5 nháp, **đang khoá** (file tương lai `core-rc1-verification-v5.yml`), dựng lại sau lần sửa | `C07_RC1_Q3V5_DRAFT_REVIEW.md`, `C07_RC1_Q3V5_FIX_REVIEW.md` |
+| `rc1-q3v5-evidence-reader.py.draft` | Bộ đọc bằng chứng Q3 v0.5; đã sửa SV01–SV04 (kiểm mã băm công cụ, metadata, kiểu số, thuộc tính) | `C07_RC1_Q3V5_DRAFT_REVIEW.md`, `C07_RC1_Q3V5_FIX_REVIEW.md` |
+| `rc1-q3v5-evidence-reader-fixtures.py.draft` | 81 ca thử tổng hợp cho bộ đọc Q3 v0.5 (81/81 đạt, chạy trên máy của Claude) | `C07_RC1_Q3V5_DRAFT_REVIEW.md`, `C07_RC1_Q3V5_FIX_REVIEW.md` |

@@ -7,7 +7,8 @@
 # profiles, and its version text must follow the matched hash. v0.4 adds one POST observation line
 # (reparse items left in the workspace after the sequence): its shape is checked strictly, its
 # content is reported, never gated. No PASS verdict: run metadata, Billing and the owner's decision
-# are separate.
+# are separate. Fix pass 2026-12-10: the nine pins (SV01), POST cleanup only when no command record can
+# be missing (SV02), the checks of Assert-Rc1Metadata (SV03), attribute names, dir and number types (SV04).
 import base64
 import hashlib
 import json
@@ -28,6 +29,20 @@ GIT_PROFILES = {
     "eb67dcd0f977339831558d5cbd0e8896c3b3b78eef50f707df403830e2c6e696": ("G2", 43864, "git version 2.56.1.windows.2"),
 }
 GIT_ROOT = "C:\\Program Files\\Git"
+GIT_PATH = "C:\\Program Files\\Git\\cmd\\git.exe"
+# SV01: the driver's nine fixed pins (Get-Rc1Q3Pins): kind -> (path, bytes, sha256). check_q3v5.py --parity keeps them equal.
+PINS = {
+    "Pwsh": ("C:\\Program Files\\PowerShell\\7\\pwsh.exe", 301384, "e94166ed9f376559c1359bafb08bc49e463a494c330f67644ec1d9f1ffeb5ee5"),
+    "Cargo": ("C:\\Users\\runneradmin\\.rustup\\toolchains\\stable-x86_64-pc-windows-msvc\\bin\\cargo.exe", 27369472, "2f6ad610878d6bfcb3440ec9164f4260a009527446dde776917dd5d15ce01786"),
+    "Rustc": ("C:\\Users\\runneradmin\\.rustup\\toolchains\\stable-x86_64-pc-windows-msvc\\bin\\rustc.exe", 111104, "f541bdcfb8aa8d620aaefd9d61ef2766261e8aac163f63e210935093d72f92d2"),
+    "RustStd": ("C:\\Users\\runneradmin\\.rustup\\toolchains\\stable-x86_64-pc-windows-msvc\\lib\\rustlib\\x86_64-pc-windows-msvc\\lib\\libstd-1f187c4060916d30.rlib", 6049828, "508ce284672c8c3836f5376f0c6957abefe0c3fe454503dde1c7daae2d2253e5"),
+    "Linker": ("C:\\Program Files\\Microsoft Visual Studio\\18\\Enterprise\\VC\\Tools\\MSVC\\14.52.37025\\bin\\Hostx64\\x64\\link.exe", 3592544, "6089fbb8ca5d7beb5a69e625bf614ef23ebe07100a987c8a32b121f906e3fb51"),
+    "LibcmtLib": ("C:\\Program Files\\Microsoft Visual Studio\\18\\Enterprise\\VC\\Tools\\MSVC\\14.52.37025\\lib\\x64\\libcmt.lib", 6516864, "3e31fc7708c00abdc5f3af055e09b56c846f703754ca85666a4d3493ed2434e8"),
+    "Kernel32Lib": ("C:\\Program Files (x86)\\Windows Kits\\10\\Lib\\10.0.26100.0\\um\\x64\\kernel32.lib", 311908, "842f5ce7ad8cf5aab7491b791e7968d2be510ae93f4019d3311797289399d221"),
+    "UcrtLib": ("C:\\Program Files (x86)\\Windows Kits\\10\\Lib\\10.0.26100.0\\ucrt\\x64\\ucrt.lib", 285588, "7ef4eac926bf597d2f243f16cdfed7e0db22cb3ca34a1d7e088a84c994a03d66"),
+    "WindowsHeader": ("C:\\Program Files (x86)\\Windows Kits\\10\\Include\\10.0.26100.0\\um\\Windows.h", 7511, "b337d661d03a4abefb7b86a2742ce1ad5d19b57cd8b858bd13e7bbcc1dbeeaaa"),
+}
+MAX_TOOL_BYTES = 256 * 1024 * 1024
 LAYOUT_ENTRY = re.compile(r"[ -~]{1,60}(?: \(link\))?", re.ASCII)
 SUCCESS = "sequence-ended-review-required"
 # Design v0.4 section 3.1: the POST record. Strings are printable ASCII without '"' and '\' (paths use '/').
@@ -35,7 +50,12 @@ POST_KEYS = {"type", "kind", "status", "cleanup", "driveFormat", "visited", "tru
 ITEM_KEYS = {"path", "dir", "attributes", "bytes", "created", "linkTarget"}
 SAFE = r"[ !#-\[\]-~]"
 POST_PATH = re.compile(SAFE + r"{1,160}", re.ASCII)
-POST_ATTRIBUTES = re.compile(SAFE + r"{1,80}", re.ASCII)
+# SV04: the driver prints only these attribute names, each at most once, in this order (Get-Rc1Q3AttributeText).
+ATTRIBUTE_ORDER = ["ReadOnly", "Hidden", "System", "Directory", "ReparsePoint", "NotContentIndexed", "Other"]
+# SV02: reasons the frozen save path can raise before the record of the command that just ran is written.
+NO_OBSERVE = re.compile(r"RC1_(EVIDENCE_[A-Za-z0-9_]+|INVALID_COUNTER|PATH|REPARSE_POINT|UNCLASSIFIED_ERROR)", re.ASCII)
+# SV03: run root <RUNNER_TEMP>\rc1-<32 hex>, matched on the lower-cased path (the runner compares ignoring case).
+RUN_ROOT = re.compile(r"[a-z]:\\(?:[a-z0-9_.-]+\\)*rc1-[0-9a-f]{32}", re.ASCII)
 POST_TARGET = re.compile(SAFE + r"{0,120}", re.ASCII)
 POST_DRIVE = re.compile(SAFE + r"{0,16}", re.ASCII)
 POST_NAME = re.compile(SAFE + r"{1,40}(?: \(link\))?", re.ASCII)
@@ -117,6 +137,19 @@ def parse_bind(line, kind):
     require(re.fullmatch(r"0|[1-9][0-9]{0,11}", size) is not None, "bind size")
     return {"kind": kind, "verdict": verdict, "sha256": digest, "bytes": int(size)}
 
+def check_bind_values(bind):
+    """SV01: MATCH carries the pin (Git: an accepted profile), DRIFT differs from it, MISSING is none with size 0."""
+    verdict, digest, size = bind["verdict"], bind["sha256"], bind["bytes"]
+    if verdict == "MISSING":
+        require(digest == "none" and size == 0, "missing row")
+        return
+    require(0 < size <= MAX_TOOL_BYTES, "observed size")
+    if bind["kind"] == "Git":
+        profile = GIT_PROFILES.get(digest)
+        require((verdict == "MATCH") == (profile is not None and profile[1] == size), "git profile")
+    else:
+        require((verdict == "MATCH") == ((digest, size) == (PINS[bind["kind"]][2], PINS[bind["kind"]][1])), "pin " + bind["kind"])
+
 def rebuild_ledger(records):
     """Group REC JSON objects into command records and the terminal record."""
     commands, i = [], 0
@@ -139,14 +172,17 @@ def rebuild_ledger(records):
             while i < len(records) and records[i].get("type") == "chunk" and records[i].get("stream") == name:
                 chunk = records[i]
                 require(set(chunk) == {"type", "seq", "stream", "offset", "data"}, "chunk keys")
-                require(chunk["seq"] == seq and chunk["offset"] == len(streams[name]), "chunk offset")
+                require(type(chunk["seq"]) is int and type(chunk["offset"]) is int
+                        and chunk["seq"] == seq and chunk["offset"] == len(streams[name]), "chunk offset")
                 require(type(chunk["data"]) is str and 0 < len(chunk["data"]) <= 3000
                         and B64.fullmatch(chunk["data"]) is not None, "chunk data")
                 if len(streams[name]) > 0:
                     require(len(streams[name]) % 3000 == 0, "short chunk before last")
                 streams[name] += chunk["data"]
                 i += 1
-        require(i < len(records) and records[i] == {"type": "command-end", "seq": seq}, "command end")
+        end = records[i] if i < len(records) else None
+        require(type(end) is dict and set(end) == {"type", "seq"} and end["type"] == "command-end"
+                and type(end["seq"]) is int and end["seq"] == seq, "command end")
         i += 1
         out = base64.b64decode(streams["Out"], validate=True)
         err = base64.b64decode(streams["Err"], validate=True)
@@ -157,7 +193,7 @@ def rebuild_ledger(records):
     terminal = records[i]
     require(set(terminal) == {"type", "reason", "commands", "priorBytes"} and terminal["type"] == "terminal", "terminal keys")
     require(terminal["reason"] == SUCCESS or REASON.fullmatch(str(terminal["reason"])) is not None, "terminal reason")
-    require(terminal["commands"] == len(commands), "terminal command count")
+    require(type(terminal["commands"]) is int and terminal["commands"] == len(commands), "terminal command count")
     return commands, terminal
 
 def is_int(value):
@@ -171,6 +207,16 @@ def safe_relative(value, maximum):
     return (re.fullmatch(r"[A-Za-z0-9_.() /-]+", value, re.ASCII) is not None
             and all(part not in ("", ".", "..") and not part.endswith((".", " "))
                     for part in value.split("/")))
+
+def attribute_text_ok(text, is_dir):
+    """SV04: known names only, each once, in driver order; ReparsePoint always; Directory exactly when dir is true."""
+    if type(text) is not str:
+        return False
+    tokens = text.split(", ")
+    if any(token not in ATTRIBUTE_ORDER for token in tokens):
+        return False
+    order = [ATTRIBUTE_ORDER.index(token) for token in tokens]
+    return order == sorted(set(order)) and "ReparsePoint" in tokens and ("Directory" in tokens) == is_dir
 
 def check_post(line):
     """Bounded redacted observation, never authorization or success evidence."""
@@ -191,8 +237,7 @@ def check_post(line):
         require(type(item) is dict and set(item) == ITEM_KEYS, "post item keys")
         require(safe_relative(item["path"], 160), "post relative path")
         require(type(item["dir"]) is bool, "post item dir")
-        require(type(item["attributes"]) is str and POST_ATTRIBUTES.fullmatch(item["attributes"]) is not None
-                and "ReparsePoint" in item["attributes"].split(", "), "post item attributes")
+        require(attribute_text_ok(item["attributes"], item["dir"]), "post item attributes")
         require(is_int(item["bytes"]) and item["bytes"] == (0 if item["dir"] else -1), "post item size uninspected")
         require(item["created"] == "", "post item time uninspected")
         require(item["linkTarget"] == "[redacted]", "post target uninspected")
@@ -232,6 +277,31 @@ def check_tests(out, names):
     require(len(seen) == 54 and summaries == 1, "incomplete test log")
     return len(seen)
 
+def check_metadata(meta):
+    """SV03: the checks of the frozen Assert-Rc1Metadata, repeated; paths by layout, because the root differs per run."""
+    require(type(meta) is dict and type(meta.get("version")) is int and meta["version"] == 1, "metadata version")
+    packages, members, resolve = meta.get("packages"), meta.get("workspace_members"), meta.get("resolve")
+    require(type(packages) is list and len(packages) == 1 and type(packages[0]) is dict
+            and type(members) is list and len(members) == 1
+            and type(resolve) is dict and type(resolve.get("nodes")) is list and len(resolve["nodes"]) == 1
+            and type(resolve["nodes"][0]) is dict, "metadata graph")
+    p, n = packages[0], resolve["nodes"][0]
+    require(p.get("name") == "ai-writing-studio" and p.get("version") == "0.0.0" and p.get("edition") == "2024"
+            and p.get("rust_version") == "1.95" and p.get("source") is None, "metadata identity")
+    require(type(p.get("id")) is str and p["id"] != "" and p["id"] == members[0] == resolve.get("root") == n.get("id"),
+            "metadata id")
+    require(p.get("dependencies") == [] and n.get("dependencies") == [] and n.get("deps") == []
+            and type(p.get("targets")) is list and len(p["targets"]) == 1 and type(p["targets"][0]) is dict,
+            "metadata graph")
+    t = p["targets"][0]
+    require(t.get("kind") == ["lib"] and t.get("name") == "ai_writing_studio", "metadata target")
+    paths = [meta.get("workspace_root"), meta.get("target_directory"), p.get("manifest_path"), t.get("src_path")]
+    require(all(type(x) is str and x.isascii() for x in paths), "metadata path")
+    source, target, manifest, lib = (x.lower() for x in paths)
+    require(source.endswith("\\source") and RUN_ROOT.fullmatch(source[:-7]) is not None, "metadata path")
+    require(target == source[:-7] + "\\target" and manifest == source + "\\cargo.toml"
+            and lib == source + "\\src\\lib.rs", "metadata path")
+
 def check_success(commands, frozen, names, git_version):
     require([c["head"]["label"] for c in commands] == LABELS, "label order")
     require(all(ok_command(c["head"]) for c in commands), "command status")
@@ -247,9 +317,7 @@ def check_success(commands, frozen, names, git_version):
     require(all(tree.get(path) == frozen[path] for path in FILE_ORDER), "tree blobs")
     for offset, path in enumerate(FILE_ORDER):
         require(git_blob(commands[7 + offset]["out"]) == frozen[path], "source blob " + path)
-    meta = strict_json(commands[15]["out"])
-    require(type(meta) is dict and len(meta.get("packages", [])) == 1 and meta["packages"][0].get("dependencies") == []
-            and len(meta.get("workspace_members", [])) == 1, "metadata graph")
+    check_metadata(strict_json(commands[15]["out"]))
     return {"debug": check_tests(commands[17]["out"], names), "release": check_tests(commands[18]["out"], names)}
 
 def review(raw, ast, frozen, names):
@@ -264,10 +332,11 @@ def review(raw, ast, frozen, names):
     oracle = hashlib.sha256(("\n".join(names) + "\n").encode("utf-8")).hexdigest()
     require(lines[4] == "RC1Q3 ORACLE %s 54" % oracle, "oracle marker")
     binds = [parse_bind(lines[5 + k], kind) for k, kind in enumerate(KINDS)]
+    for bind in binds:
+        check_bind_values(bind)
     git = binds[-1]
     profile = GIT_PROFILES.get(git["sha256"])
     known = profile is not None and profile[1] == git["bytes"]
-    require((git["verdict"] == "MATCH") == known, "git profile")
     runner = strict_json(decode_envelope(lines[15], "RC1Q3 INV", 4096))
     require(type(runner) is dict and runner.get("type") == "runner"
             and set(runner) == {"type", "image", "imageOS", "os", "arch", "gitSystemConfig"}, "runner record first")
@@ -281,7 +350,8 @@ def review(raw, ast, frozen, names):
         require(type(rec) is dict and set(rec) == {"type", "kind", "path", "bytes", "sha256", "fileVersion", "verdict"}
                 and rec["type"] == "file", "file record")
         require(rec["kind"] == bind["kind"] and rec["verdict"] == bind["verdict"] and rec["sha256"] == bind["sha256"]
-                and rec["bytes"] == bind["bytes"], "file record matches bind")
+                and type(rec["bytes"]) is int and rec["bytes"] == bind["bytes"], "file record matches bind")
+        require(rec["path"] == (GIT_PATH if bind["kind"] == "Git" else PINS[bind["kind"]][0]), "file record path")
         files.append(rec)
     observe = strict_json(decode_envelope(lines[26], "RC1Q3 INV", 4096))
     require(type(observe) is dict and set(observe) == {"type", "kind", "path", "entries"} and observe["type"] == "observe"
@@ -307,6 +377,11 @@ def review(raw, ast, frozen, names):
     commands, terminal = rebuild_ledger(records)
     if post["cleanup"] == "observed-empty":
         require(bool(commands) and commands[-1]["head"]["cleanup"] == "observed-empty", "post cleanup not supported by ledger")
+        # SV02: a stop raised while a record was being saved leaves an earlier record last; trust it only when the
+        # run ended, when that record itself carries the stop, or when the stop cannot come from the save path.
+        last, why = commands[-1]["head"], terminal["reason"]
+        require(why == SUCCESS or (last["failed"] is True and last["reason"] == why) or NO_OBSERVE.fullmatch(why) is None,
+                "post cleanup after a stop that may hide the last record")
     require(type(terminal["priorBytes"]) is int and terminal["priorBytes"] == sum(sizes[:-1]), "terminal prior bytes")
     require(term_line == "RC1Q3 TERMINAL " + terminal["reason"], "terminal marker matches ledger")
     reason = terminal["reason"]

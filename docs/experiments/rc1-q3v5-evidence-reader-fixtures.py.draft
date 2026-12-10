@@ -1,11 +1,11 @@
 # INERT DRAFT. Synthetic tests for rc1-q3v5-evidence-reader.py.draft; local only.
 # Usage (local only, never CI): python3 -I -B <this file> <reader path>
-# Synthetic logs only. NOT RUN in v0.5 authoring session.
+# Synthetic logs only. Fix pass 2026-12-10 (SV01-SV05): run locally in Claude's container after owner approval.
 import base64, hashlib, importlib.util, json, sys
 from importlib.machinery import SourceFileLoader
 
 AST = [("rc1-monitor", "a" * 64, 7923), ("rc1-integration", "b" * 64, 19979),
-       ("rc1-hardening", "c" * 64, 6826), ("rc1-q3v5-verification", "d" * 64, 24986)]
+       ("rc1-hardening", "c" * 64, 6826), ("rc1-q3v5-verification", "d" * 64, 26421)]
 RC1 = "bf0c72767d2214b17482062977a0b8f9007c79ba"
 FILES = ["Cargo.toml", "Cargo.lock", "src/lib.rs", "src/scope.rs", "src/text.rs",
          "src/writing.rs", "src/rights.rs", "src/proposal.rs"]
@@ -21,6 +21,20 @@ LABELS = ["rustc-version", "cargo-version", "git-version"] + ["git-source"] * 12
 # The two owner-accepted Git profiles (design v0.3 section 4.1): sha256, bytes, version text.
 G1 = ("177bc8a9af84fa3a400c694c975fda731d048279c074e1a93947ce8b067ebb48", 44872, "git version 2.56.1.windows.1")
 G2 = ("eb67dcd0f977339831558d5cbd0e8896c3b3b78eef50f707df403830e2c6e696", 43864, "git version 2.56.1.windows.2")
+# SV01: the nine driver pins (Get-Rc1Q3Pins, owner-accepted Q1 inventory): kind -> (path, bytes, sha256).
+PINS = {
+    "Pwsh": ("C:\\Program Files\\PowerShell\\7\\pwsh.exe", 301384, "e94166ed9f376559c1359bafb08bc49e463a494c330f67644ec1d9f1ffeb5ee5"),
+    "Cargo": ("C:\\Users\\runneradmin\\.rustup\\toolchains\\stable-x86_64-pc-windows-msvc\\bin\\cargo.exe", 27369472, "2f6ad610878d6bfcb3440ec9164f4260a009527446dde776917dd5d15ce01786"),
+    "Rustc": ("C:\\Users\\runneradmin\\.rustup\\toolchains\\stable-x86_64-pc-windows-msvc\\bin\\rustc.exe", 111104, "f541bdcfb8aa8d620aaefd9d61ef2766261e8aac163f63e210935093d72f92d2"),
+    "RustStd": ("C:\\Users\\runneradmin\\.rustup\\toolchains\\stable-x86_64-pc-windows-msvc\\lib\\rustlib\\x86_64-pc-windows-msvc\\lib\\libstd-1f187c4060916d30.rlib", 6049828, "508ce284672c8c3836f5376f0c6957abefe0c3fe454503dde1c7daae2d2253e5"),
+    "Linker": ("C:\\Program Files\\Microsoft Visual Studio\\18\\Enterprise\\VC\\Tools\\MSVC\\14.52.37025\\bin\\Hostx64\\x64\\link.exe", 3592544, "6089fbb8ca5d7beb5a69e625bf614ef23ebe07100a987c8a32b121f906e3fb51"),
+    "LibcmtLib": ("C:\\Program Files\\Microsoft Visual Studio\\18\\Enterprise\\VC\\Tools\\MSVC\\14.52.37025\\lib\\x64\\libcmt.lib", 6516864, "3e31fc7708c00abdc5f3af055e09b56c846f703754ca85666a4d3493ed2434e8"),
+    "Kernel32Lib": ("C:\\Program Files (x86)\\Windows Kits\\10\\Lib\\10.0.26100.0\\um\\x64\\kernel32.lib", 311908, "842f5ce7ad8cf5aab7491b791e7968d2be510ae93f4019d3311797289399d221"),
+    "UcrtLib": ("C:\\Program Files (x86)\\Windows Kits\\10\\Lib\\10.0.26100.0\\ucrt\\x64\\ucrt.lib", 285588, "7ef4eac926bf597d2f243f16cdfed7e0db22cb3ca34a1d7e088a84c994a03d66"),
+    "WindowsHeader": ("C:\\Program Files (x86)\\Windows Kits\\10\\Include\\10.0.26100.0\\um\\Windows.h", 7511, "b337d661d03a4abefb7b86a2742ce1ad5d19b57cd8b858bd13e7bbcc1dbeeaaa"),
+}
+GIT_PATH = "C:\\Program Files\\Git\\cmd\\git.exe"
+ROOT = "D:\\a\\_temp\\rc1-0123456789abcdef0123456789abcdef"
 LAYOUT = {"type": "observe", "kind": "GitLayout", "path": "C:\\Program Files\\Git",
           "entries": ["LICENSE.txt", "ReleaseNotes.html", "bin", "cmd", "dev", "etc", "git-bash.exe", "git-cmd.exe",
                       "mingw64", "tmp", "unins000.dat", "unins000.exe", "unins000.msg", "usr"]}
@@ -43,19 +57,31 @@ def cargo_test_stdout(names=NAMES, summary=True):
         lines += ["", "test result: ok. 54 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s", ""]
     return ("\n".join(lines) + "\n").encode()
 
-def outputs():
+def metadata(root=ROOT):
+    """SV03: same shape as the real `cargo metadata` output of the v0.4 run (seq 16), with a synthetic run root."""
+    src = root + "\\source"
+    pid = "path+file:///" + src.replace("\\", "/") + "#ai-writing-studio@0.0.0"
+    package = {"name": "ai-writing-studio", "version": "0.0.0", "id": pid, "license": None, "license_file": None,
+               "description": None, "source": None, "dependencies": [],
+               "targets": [{"kind": ["lib"], "crate_types": ["lib"], "name": "ai_writing_studio",
+                            "src_path": src + "\\src\\lib.rs", "edition": "2024", "doc": True, "doctest": True, "test": True}],
+               "features": {}, "manifest_path": src + "\\Cargo.toml", "metadata": None, "publish": [], "authors": [],
+               "categories": [], "keywords": [], "readme": None, "repository": None, "homepage": None,
+               "documentation": None, "edition": "2024", "links": None, "default_run": None, "rust_version": "1.95"}
+    return {"packages": [package], "workspace_members": [pid], "workspace_default_members": [pid],
+            "resolve": {"nodes": [{"id": pid, "dependencies": [], "deps": [], "features": []}], "root": pid},
+            "target_directory": root + "\\target", "build_directory": root + "\\target", "version": 1,
+            "workspace_root": src, "metadata": None}
+
+def outputs(meta=None):
     tree = "".join("100644 blob %s\t%s\n" % (FROZEN[n], n) for n in sorted(FILES)) + "100644 blob %s\tREADME.md\n" % ("e" * 40)
-    meta = {"packages": [{"name": "ai-writing-studio", "id": "path+file:///D:/a/_temp/rc1-x/source#0.0.0",
-                          "dependencies": [], "targets": [{"name": "ai_writing_studio"}]}],
-            "workspace_members": ["path+file:///D:/a/_temp/rc1-x/source#0.0.0"],
-            "resolve": {"root": "path+file:///D:/a/_temp/rc1-x/source#0.0.0",
-                        "nodes": [{"id": "path+file:///D:/a/_temp/rc1-x/source#0.0.0", "deps": []}]}}
+    meta = metadata() if meta is None else meta
     out = [b"rustc 1.100.1 (20ddd0171 2026-11-25)\nbinary: rustc\nrelease: 1.100.1\nhost: x86_64-pc-windows-msvc\n",
            b"cargo 1.100.1 (abc 2026-11-20)\nrelease: 1.100.1\nhost: x86_64-pc-windows-msvc\n",
            b"git version 2.56.1.windows.1\n",
            b"", b"", (RC1 + "\n").encode(), tree.encode()]
     out += [CONTENT[n] for n in FILES]
-    out += [json.dumps(meta).encode(), b"", cargo_test_stdout(), cargo_test_stdout()]
+    out += [(json.dumps(meta, separators=(",", ":")) + "\n").encode(), b"", cargo_test_stdout(), cargo_test_stdout()]
     return out
 
 def command_lines(seq, label, out, err=b"", exit_code=0, failed=False, reason="none", cleanup="observed-empty"):
@@ -92,11 +118,21 @@ def post_line(record, **dump):
     raw = json.dumps(record, **(dump or {"separators": (",", ":")})).encode()
     return "RC1Q3 POST %s %s" % (sha(raw), b64(raw))
 
-def markers(binds=None, recs=None, terminal=None, observe=None, git=None, post=None, **over):
+def markers(binds=None, recs=None, terminal=None, observe=None, git=None, post=None, pins=None, paths=None, **over):
     binds = binds or {k: "MATCH" for k in KINDS}
+    pins, paths = pins or {}, paths or {}
     ast = ["RC1Q3 AST %s %s %d 0" % row for row in AST]
     oracle = ["RC1Q3 ORACLE %s 54" % sha(("\n".join(NAMES) + "\n").encode())]
-    rows = [(k, binds.get(k, "MATCH"), ("%02x" % i) * 32, 1000 + i) for i, k in enumerate(KINDS)]
+    rows = []
+    for k in KINDS:
+        verdict = binds.get(k, "MATCH")
+        size, digest = PINS[k][1], PINS[k][2]
+        if verdict == "DRIFT":
+            size, digest = size + 1, "e" * 64
+        elif verdict == "MISSING":
+            size, digest = 0, "none"
+        digest, size = pins.get(k, (digest, size))
+        rows.append((k, verdict, digest, size))
     git_verdict = binds.get("Git", "MATCH")
     if git is None:
         git = (G1[0], G1[1]) if git_verdict == "MATCH" else (("none", 0) if git_verdict == "MISSING" else ("e" * 64, 43000))
@@ -104,8 +140,8 @@ def markers(binds=None, recs=None, terminal=None, observe=None, git=None, post=N
     bind = ["RC1Q3 BIND %s %s %s %d" % r for r in rows]
     invs = [inv({"type": "runner", "image": "20261129.326.1", "imageOS": "win25-vs2026", "os": "Windows", "arch": "X64",
                  "gitSystemConfig": {"bytes": 512, "sha256": "9" * 64, "ssl": ["[http]", "sslBackend = openssl"]}})]
-    invs += [inv({"type": "file", "kind": k, "path": "C:\\x\\" + k, "bytes": b, "sha256": s,
-                  "fileVersion": "", "verdict": v}) for k, v, s, b in rows]
+    invs += [inv({"type": "file", "kind": k, "path": paths.get(k, GIT_PATH if k == "Git" else PINS[k][0]), "bytes": b,
+                  "sha256": s, "fileVersion": "", "verdict": v}) for k, v, s, b in rows]
     if observe is None:
         observe = LAYOUT
     invs += [inv(observe)] if observe else []
@@ -426,8 +462,10 @@ def test_post_item_types_rejected(R):
         assert rejects(R, log(markers(post=dict(POST, items=[dict(ITEM, **{key: value})])))), key
 
 def test_post_item_bytes_rules(R):
-    assert accepted(R, dict(POST, items=[dict(ITEM, dir=False, bytes=-1)]))
-    for bad in (dict(ITEM, dir=True, bytes=7), dict(ITEM, dir=False, bytes=0), dict(ITEM, dir=False, bytes=4096)):
+    # SV04: a file item carries no Directory flag (the old case dir=False with Directory is now refused).
+    assert accepted(R, dict(POST, items=[dict(ITEM, dir=False, bytes=-1, attributes="Hidden, System, ReparsePoint")]))
+    for bad in (dict(ITEM, dir=True, bytes=7), dict(ITEM, dir=False, bytes=0, attributes="ReparsePoint"),
+                dict(ITEM, dir=False, bytes=4096, attributes="ReparsePoint")):
         assert rejects(R, log(markers(post=dict(POST, items=[bad]))))
 
 def test_post_bad_created_rejected(R):
@@ -510,6 +548,149 @@ def test_post_empty_stop_not_success(R):
                   last={"exit_code": None, "failed": True, "reason": "RC1_REPARSE_POINT"})
     result = review(R, log(markers(recs=recs, post=dict(POST, visited=0))))
     assert result["status"] == "Q3_STOPPED" and result["reason"] == "RC1_REPARSE_POINT"
+
+# Fix pass 2026-12-10 (owner-approved): SV01 pins, SV02 cleanup after a save stop, SV03 metadata, SV04 POST and ledger types.
+
+def test_pin_values_required(R):
+    # SV01: MATCH must carry the pinned SHA-256 and size of the driver (Get-Rc1Q3Pins).
+    assert review(R, log(markers()))["status"] == "Q3_COMPLETE_REVIEW_REQUIRED"
+    for kind in ("Pwsh", "Cargo", "Linker", "WindowsHeader"):
+        path, size, digest = PINS[kind]
+        assert rejects(R, log(markers(pins={kind: ("0" * 64, size)}))), kind
+        assert rejects(R, log(markers(pins={kind: (digest, size + 1)}))), kind
+
+def test_inv_paths_required(R):
+    # SV01: each file record names the pinned path; Git names the fixed Git path.
+    for kind in ("Cargo", "UcrtLib", "Git"):
+        assert rejects(R, log(markers(paths={kind: "C:\\x\\" + kind}))), kind
+
+def test_drift_and_missing_rows_consistent(R):
+    # SV01: DRIFT differs from the pin (file present, 1 byte to 256 MiB); MISSING is "none" with size 0.
+    digest, size = PINS["Linker"][2], PINS["Linker"][1]
+    stop = ledger(n=0, reason="RC1_TOOL_HASH")
+    assert rejects(R, log(markers(binds={"Linker": "DRIFT"}, pins={"Linker": (digest, size)}, recs=stop)))
+    assert rejects(R, log(markers(binds={"Linker": "DRIFT"}, pins={"Linker": ("e" * 64, 0)}, recs=stop)))
+    missing = ledger(n=0, reason="RC1_TOOL_BINDING")
+    r = review(R, log(markers(binds={"Rustc": "MISSING"}, recs=missing)))
+    assert r["status"] == "Q3_STOPPED_BINDING" and r["drift"] == ["Rustc"], r
+    assert rejects(R, log(markers(binds={"Rustc": "MISSING"}, pins={"Rustc": ("none", 5)}, recs=missing)))
+
+def meta_log(change):
+    meta = metadata()
+    change(meta)
+    return log(markers(recs=ledger(outs=outputs(meta=meta))))
+
+def test_metadata_identity_required(R):
+    # SV03: the reader repeats Assert-Rc1Metadata: name, version, edition 2024, MSRV 1.95, no source.
+    assert review(R, meta_log(lambda m: None))["status"] == "Q3_COMPLETE_REVIEW_REQUIRED"
+    for key, value in [("name", "ai_writing_studio"), ("version", "0.1.0"), ("edition", "2021"),
+                       ("rust_version", "1.94"), ("rust_version", None), ("source", "registry+https://x/index")]:
+        assert rejects(R, meta_log(lambda m, k=key, v=value: m["packages"][0].__setitem__(k, v))), (key, value)
+
+def test_metadata_graph_required(R):
+    # SV03: format version 1, one package, one member, one resolve node, no dependencies, ids all equal.
+    def second_package(m): m["packages"].append(dict(m["packages"][0], name="other"))
+    def second_node(m): m["resolve"]["nodes"].append(dict(m["resolve"]["nodes"][0]))
+    def node_dep(m): m["resolve"]["nodes"][0]["deps"].append({"name": "x"})
+    def node_dependency(m): m["resolve"]["nodes"][0]["dependencies"].append("x")
+    def package_dependency(m): m["packages"][0]["dependencies"].append({"name": "x"})
+    def other_root(m): m["resolve"]["root"] = "path+file:///D:/elsewhere#ai-writing-studio@0.0.0"
+    def other_member(m): m["workspace_members"] = ["path+file:///D:/elsewhere#ai-writing-studio@0.0.0"]
+    def empty_id(m):
+        for holder in (m["packages"][0], m["resolve"]["nodes"][0]): holder["id"] = ""
+        m["resolve"]["root"] = ""; m["workspace_members"] = [""]
+    def two_targets(m): m["packages"][0]["targets"].append(dict(m["packages"][0]["targets"][0], name="x"))
+    for change in (lambda m: m.__setitem__("version", 2), lambda m: m.__setitem__("version", True),
+                   second_package, second_node, node_dep, node_dependency, package_dependency, other_root,
+                   other_member, empty_id, two_targets, lambda m: m.pop("resolve")):
+        assert rejects(R, meta_log(change))
+
+def test_metadata_target_required(R):
+    # SV03: one library target named ai_writing_studio.
+    for key, value in [("kind", ["rlib"]), ("kind", ["lib", "bin"]), ("kind", "lib"), ("name", "ai-writing-studio")]:
+        assert rejects(R, meta_log(lambda m, k=key, v=value: m["packages"][0]["targets"][0].__setitem__(k, v))), key
+
+def test_metadata_paths_required(R):
+    # SV03: the run root is unknown in advance, so the reader checks the layout Assert-Rc1Metadata enforces:
+    # <RUNNER_TEMP>\rc1-<32 hex>\source with its sibling \target, Cargo.toml and src\lib.rs (case-insensitive).
+    src = ROOT + "\\source"
+    good = lambda m: (m.__setitem__("target_directory", ROOT.upper() + "\\TARGET"))
+    assert review(R, meta_log(good))["status"] == "Q3_COMPLETE_REVIEW_REQUIRED"
+    for key, value in [("target_directory", src + "\\target"), ("target_directory", "D:\\a\\_temp\\target"),
+                       ("workspace_root", ROOT), ("workspace_root", "D:\\a\\_temp\\rc1-x\\source"),
+                       ("workspace_root", src.replace("\\", "/")), ("target_directory", None)]:
+        assert rejects(R, meta_log(lambda m, k=key, v=value: m.__setitem__(k, v))), (key, value)
+    for key, value in [("manifest_path", ROOT + "\\Cargo.toml"), ("manifest_path", src + "\\cargo.toml.bak")]:
+        assert rejects(R, meta_log(lambda m, k=key, v=value: m["packages"][0].__setitem__(k, v))), (key, value)
+    for value in (src + "\\src\\main.rs", src + "\\lib.rs"):
+        assert rejects(R, meta_log(lambda m, v=value: m["packages"][0]["targets"][0].__setitem__("src_path", v))), value
+    # All four paths agree, but the root is not a run root <drive>:\...\rc1-<32 lowercase or uppercase hex>.
+    assert review(R, meta_log(lambda m: m.update(metadata(root="D:\\a\\_temp\\deeper\\rc1-" + "ab" * 16))))["status"] \
+        == "Q3_COMPLETE_REVIEW_REQUIRED"
+    for root in ("D:\\a\\_temp\\rc1-x", "D:\\a\\_temp\\rc1-" + "g" * 32, "D:\\a\\_temp\\rc1-" + "a" * 31,
+                 "\\\\server\\share\\rc1-" + "a" * 32, "a\\rc1-" + "a" * 32, "D:\\a b\\rc1-" + "a" * 32):
+        assert rejects(R, meta_log(lambda m, r=root: m.update(metadata(root=r)))), root
+
+def test_post_save_stop_needs_its_own_record(R):
+    # SV02: these reasons can be raised while the record of the command that just ran is being saved, so the last
+    # record in the ledger may belong to the command before it; its cleanup proves nothing for the later one.
+    for reason in ("RC1_EVIDENCE_LIMIT", "RC1_EVIDENCE_STATE", "RC1_INVALID_COUNTER", "RC1_PATH",
+                   "RC1_REPARSE_POINT", "RC1_UNCLASSIFIED_ERROR"):
+        recs = ledger(n=17, reason=reason)
+        assert rejects(R, log(markers(recs=recs, post=POST))), reason
+        r = review(R, log(markers(recs=recs, post=UNAVAILABLE)))
+        assert r["status"] == "Q3_STOPPED" and r["stage"] == "check" and r["reason"] == reason, r
+
+def test_post_stop_inside_last_command_observable(R):
+    # SV02: when the last record itself failed with the terminal reason, it is the command that stopped the run.
+    for reason in ("RC1_REPARSE_POINT", "RC1_UNCLASSIFIED_ERROR"):
+        recs = ledger(n=18, reason=reason, last={"exit_code": None, "failed": True, "reason": reason})
+        r = review(R, log(markers(recs=recs, post=dict(POST, items=[ITEM]))))
+        assert r["status"] == "Q3_STOPPED" and r["stage"] == "debug" and r["reason"] == reason, r
+    recs = ledger(n=18, reason="RC1_EVIDENCE_LIMIT",
+                  last={"exit_code": None, "failed": True, "reason": "RC1_LIMIT_OutputBytes"})
+    assert rejects(R, log(markers(recs=recs, post=POST)))
+
+def test_post_ordinary_stop_after_command_observable(R):
+    # SV02 boundary: a check that fails after the record was saved (here the metadata check) leaves that record last.
+    r = review(R, log(markers(recs=ledger(n=16, reason="RC1_METADATA_ID"), post=POST)))
+    assert r["status"] == "Q3_STOPPED" and r["stage"] == "metadata" and r["post"]["cleanup"] == "observed-empty", r
+
+def test_post_item_dir_matches_attributes(R):
+    # SV04: dir is true exactly when the attribute text names Directory.
+    assert accepted(R, dict(POST, items=[dict(ITEM, dir=False, bytes=-1, attributes="Hidden, System, ReparsePoint")]))
+    for bad in (dict(ITEM, dir=False, bytes=-1), dict(ITEM, attributes="Hidden, System, ReparsePoint")):
+        assert rejects(R, log(markers(post=dict(POST, items=[bad]))))
+
+def test_post_attribute_grammar(R):
+    # SV04: the driver prints only ReadOnly, Hidden, System, Directory, ReparsePoint, NotContentIndexed, then Other,
+    # each at most once and in that order; ReparsePoint is always present.
+    for good in ("ReparsePoint, Other", "ReadOnly, Hidden, System, Directory, ReparsePoint, NotContentIndexed, Other",
+                 "Hidden, System, Directory, ReparsePoint, NotContentIndexed"):
+        is_dir = "Directory" in good
+        assert accepted(R, dict(POST, items=[dict(ITEM, attributes=good, dir=is_dir, bytes=0 if is_dir else -1)])), good
+    for bad in ("Hidden, ReparsePoint, Directory", "Directory, Directory, ReparsePoint", "Archive, Directory, ReparsePoint",
+                "Directory, ReparsePoint, Offline", "1040", "Directory,ReparsePoint", "Directory, ReparsePoint, Other, Other",
+                "Other, Directory, ReparsePoint", " Directory, ReparsePoint", "Directory, ReparsePoint "):
+        assert rejects(R, log(markers(post=dict(POST, items=[dict(ITEM, attributes=bad)])))), bad
+
+def reprice(recs):
+    t = json.loads(recs[-1])
+    t["priorBytes"] = sum(len(r) + 1 for r in recs[:-1])
+    return recs[:-1] + [json.dumps(t, separators=(",", ":"))]
+
+def test_ledger_numbers_not_bool(R):
+    # SV04: JSON true/false must not stand in for 1/0 in chunk, command-end or terminal records.
+    base = ledger(n=1, reason="RC1_TOOL_VERSION")
+    assert review(R, log(markers(recs=base)))["status"] == "Q3_STOPPED"
+    for old, new in (('{"seq":1,"offset":0,', '{"seq":true,"offset":0,'), ('{"seq":1,"offset":0,', '{"seq":1,"offset":false,'),
+                     ('{"seq":1,"type":"command-end"}', '{"seq":true,"type":"command-end"}')):
+        recs = reprice([r.replace(old, new, 1) for r in base])
+        assert sum(r != b for r, b in zip(recs, base)) == 2, new
+        assert rejects(R, log(markers(recs=recs))), new
+    recs = base[:-1] + [base[-1].replace('"commands":1,', '"commands":true,')]
+    assert recs[-1] != base[-1]
+    assert rejects(R, log(markers(recs=recs)))
 
 def main():
     loader = SourceFileLoader("rc1_q3_reader", sys.argv[1])

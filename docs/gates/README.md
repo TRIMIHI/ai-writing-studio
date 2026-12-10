@@ -80,7 +80,7 @@ Ngày 09/12. F01 xét thư viện giao diện native (egui/eframe, wgpu DX12). R
 
 Ngày 09–10/12. Lõi Rust C01–C06 đóng băng thành bản ứng viên RC1 tại commit `bf0c727`; các bản bộ chạy kiểm thử v0.1 đến v0.3; cổng Q1 (đủ điều kiện cho bộ chạy) từ đăng ký đến sẵn sàng kích hoạt. Script và workflow nháp nằm trong [`../experiments/`](../experiments/) (tên bắt đầu bằng `rc1-`). Workflow Q1 thật nằm trên `main`: `.github/workflows/core-rc1-q1-qualification.yml`.
 
-**Trạng thái:** Q1 đạt trong phạm vi Q1 (run `48486882344`, chủ dự án chấp nhận ngày 10/12), workflow đã khoá lại. 54 bài test lõi chưa chạy. Q2 đang làm (thiết kế trong [`../superpowers/specs/`](../superpowers/specs/)); Q3 và C08 bị chặn. Hồ sơ chi tiết lần chạy Q1 sau ngày 10/12 ghi trong `../HANDOFF.md`.
+**Trạng thái:** Q1 và Q2 đạt, mỗi cổng chỉ trong phạm vi của nó (run `48486882344` và `48491286443`, chủ dự án chấp nhận ngày 10/12); cả hai workflow đã khoá lại. Q3 chưa đạt: 4 lần chạy đều dừng trước khi chạy 54 bài test lõi. Bản Q3 v0.5 là nháp đang khoá, đã sửa 5 lỗi rà soát và chỉ được kiểm tra trên máy của Claude. C08 bị chặn. Trạng thái mới nhất xem `../HANDOFF.md`.
 
 | # | File | Tiêu đề trong file | Commit tạo |
 |---:|---|---|---|
@@ -101,4 +101,9 @@ Ngày 09–10/12. Lõi Rust C01–C06 đóng băng thành bản ứng viên RC1 
 | 15 | [`C07_RC1_Q1_GRAPHIFY_REVIEW_FEASIBILITY.md`](c07-core-rc1/C07_RC1_Q1_GRAPHIFY_REVIEW_FEASIBILITY.md) | Q1 Graphify independent review feasibility — 2026-12-09 | `970dd7c` |
 | 16 | [`C07_RC1_Q1_REVIEWER_HANDOFF.md`](c07-core-rc1/C07_RC1_Q1_REVIEWER_HANDOFF.md) | Q1 independent reviewer handoff — 2026-12-09 | `17d49ce` |
 | 17 | [`C07_RC1_Q2_DRAFT_REVIEW.md`](c07-core-rc1/C07_RC1_Q2_DRAFT_REVIEW.md) | Q2 Windows fixtures: draft review record (2026-12-10) | `7c6ec2e` |
-| 18 | [`C07_RC1_Q3V5_DRAFT_REVIEW.md`](c07-core-rc1/C07_RC1_Q3V5_DRAFT_REVIEW.md) | Q3 v0.5 locked draft review; static partial, NOT RUN | commit chứa dòng này |
+| 18 | [`C07_RC1_Q3_DRAFT_REVIEW.md`](c07-core-rc1/C07_RC1_Q3_DRAFT_REVIEW.md) | Q3 Core tests on Windows: draft review record (2026-12-10) | `436ef58` |
+| 19 | [`C07_RC1_Q3V2_DRAFT_REVIEW.md`](c07-core-rc1/C07_RC1_Q3V2_DRAFT_REVIEW.md) | Q3 v0.2 Core tests on Windows: draft review record (2026-12-10) | `32aecbe` |
+| 20 | [`C07_RC1_Q3V3_DRAFT_REVIEW.md`](c07-core-rc1/C07_RC1_Q3V3_DRAFT_REVIEW.md) | Q3 v0.3 Core tests on Windows: draft review record (2026-12-10) | `09f4c72` |
+| 21 | [`C07_RC1_Q3V4_DRAFT_REVIEW.md`](c07-core-rc1/C07_RC1_Q3V4_DRAFT_REVIEW.md) | Q3 v0.4 Core tests on Windows: draft review record (2026-12-10) | `105a320` |
+| 22 | [`C07_RC1_Q3V5_DRAFT_REVIEW.md`](c07-core-rc1/C07_RC1_Q3V5_DRAFT_REVIEW.md) | C07 Q3 v0.5 draft review — 2026-12-10 | `23fef9b` |
+| 23 | [`C07_RC1_Q3V5_FIX_REVIEW.md`](c07-core-rc1/C07_RC1_Q3V5_FIX_REVIEW.md) | C07 Q3 v0.5 draft fix pass - 2026-12-10 | commit chứa dòng này |

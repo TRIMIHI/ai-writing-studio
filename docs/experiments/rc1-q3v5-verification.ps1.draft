@@ -7,7 +7,7 @@ $ErrorActionPreference = 'Stop'
 # runner image 20261129.326.1; Q3 v0.2 run 48497737297 saw the same nine files on image 20261207.335.1.
 # Git accepts exactly two owner-accepted profiles, one per image (design v0.3 section 4.1).
 # Nothing observed in this run is trusted as a pin; observations are only printed for review.
-# v0.5: one child env key; bounded, redacted post-observation.
+# v0.5: one child env key; bounded, redacted post-observation. Fix pass 2026-12-10: SV02, SV04, SV05.
 
 function Get-Rc1Q3Pins {
     [ordered]@{
@@ -242,11 +242,20 @@ function New-Rc1Q3PostRecord([string]$Status,[string]$Cleanup) {
         driveFormat=''; visited=0; truncated=$false; items=@(); home=@(); tmp=@()}
 }
 function Get-Rc1Q3SafeRelative([string]$Text,[int]$Max) {
-    if ($Text.Length -lt 1 -or $Text.Length -gt $Max -or $Text -cnotmatch '^[A-Za-z0-9_.() /-]+$') { return '[redacted]' }
+    if ($Text.Length -lt 1 -or $Text.Length -gt $Max -or $Text -cnotmatch '^[A-Za-z0-9_.() /-]+\z') { return '[redacted]' }
     foreach ($part in $Text.Split('/')) {
         if ($part -eq '' -or $part -eq '.' -or $part -eq '..' -or $part.EndsWith('.') -or $part.EndsWith(' ')) { return '[redacted]' }
     }
     $Text
+}
+function Get-Rc1Q3AttributeText([IO.FileAttributes]$Attributes) {
+    # Fixed names in a fixed order (at most 75 characters); any other set bit is shown only as Other.
+    $value = [long]$Attributes
+    $found = [Collections.Generic.List[string]]::new()
+    $flags = [ordered]@{ReadOnly=1; Hidden=2; System=4; Directory=16; ReparsePoint=1024; NotContentIndexed=8192}
+    foreach ($key in $flags.Keys) { if (($value -band $flags[$key]) -ne 0) { $found.Add($key) } }
+    if (($value -band (-bnot [long]9239)) -ne 0) { $found.Add('Other') }
+    $found -join ', '
 }
 function Assert-Rc1Q3OrdinaryPath([string]$Path,[bool]$Directory,[Diagnostics.Stopwatch]$Clock) {
     # Root-to-leaf attribute check. Best effort, not race-proof.
@@ -265,12 +274,12 @@ function Assert-Rc1Q3OrdinaryPath([string]$Path,[bool]$Directory,[Diagnostics.St
         if (($i -lt $parts.Count -and -not $isDir) -or ($i -eq $parts.Count -and $isDir -ne $Directory)) { throw 'RC1_Q3_OBSERVE_PATH' }
     }
 }
-function Test-Rc1Q3ObservedCleanup([string]$Root,[string]$RunnerTemp,$Ledger,[Diagnostics.Stopwatch]$Clock) {
+function Test-Rc1Q3ObservedCleanup([string]$Root,[string]$RunnerTemp,$Ledger,[string]$Reason,[Diagnostics.Stopwatch]$Clock) {
     # Read only a bounded first header of the harness's own last command evidence.
     if ([string]::IsNullOrEmpty($Root) -or $null -eq $Ledger) { return $false }
     try {
         if ($Ledger.Broken -or -not $Ledger.Terminal -or $Ledger.Count -lt 1 -or $Ledger.Count -gt 64) { return $false }
-        if ([IO.Path]::GetFileName($Root) -cnotmatch '^rc1-[0-9a-f]{32}$') { return $false }
+        if ([IO.Path]::GetFileName($Root) -cnotmatch '^rc1-[0-9a-f]{32}\z') { return $false }
         if (-not [string]::Equals([IO.Path]::GetDirectoryName($Root),$RunnerTemp.TrimEnd('\'),[StringComparison]::OrdinalIgnoreCase)) { return $false }
         Assert-Rc1Q3OrdinaryPath $Root $true $Clock
         $dir = [IO.Path]::Combine($Root,'logs')
@@ -290,14 +299,19 @@ function Test-Rc1Q3ObservedCleanup([string]$Root,[string]$RunnerTemp,$Ledger,[Di
             }
             if (-not $ended) { return $false }
             $header = [Text.UTF8Encoding]::new($false,$true).GetString($buf.ToArray()) | ConvertFrom-Json -AsHashtable -Depth 4
-            return ($header.type -ceq 'command' -and $header.seq -eq $Ledger.Count -and $header.cleanup -ceq 'observed-empty')
+            if ($header.type -cne 'command' -or $header.seq -ne $Ledger.Count -or $header.cleanup -cne 'observed-empty') { return $false }
+            # A stop raised while saving a command record leaves the previous record last, so its cleanup says nothing
+            # about the command that ran after it. Trust the header only when no record can be missing.
+            if ($Reason -ceq 'sequence-ended-review-required') { return $true }
+            if ($header.failed -is [bool] -and $header.failed -and $header.reason -ceq $Reason) { return $true }
+            return ($Reason -cmatch '^RC1_[A-Za-z0-9_]{1,80}\z' -and $Reason -cnotmatch '^RC1_(EVIDENCE_[A-Za-z0-9_]+|INVALID_COUNTER|PATH|REPARSE_POINT|UNCLASSIFIED_ERROR)\z')
         } finally { $stream.Dispose() }
     } catch { return $false }
 }
-function Get-Rc1Q3WorkspaceReparse([string]$Root,[string]$RunnerTemp,$Ledger) {
+function Get-Rc1Q3WorkspaceReparse([string]$Root,[string]$RunnerTemp,$Ledger,[string]$Reason) {
     $clock = [Diagnostics.Stopwatch]::StartNew()
     $record = New-Rc1Q3PostRecord 'unavailable' 'unverified'
-    if (-not (Test-Rc1Q3ObservedCleanup $Root $RunnerTemp $Ledger $clock)) { return $record }
+    if (-not (Test-Rc1Q3ObservedCleanup $Root $RunnerTemp $Ledger $Reason $clock)) { return $record }
     $record.cleanup = 'observed-empty'; $record.status = 'complete'
     $items = [Collections.Generic.List[object]]::new()
     $homeNames = [Collections.Generic.List[string]]::new()
@@ -306,7 +320,7 @@ function Get-Rc1Q3WorkspaceReparse([string]$Root,[string]$RunnerTemp,$Ledger) {
         Assert-Rc1Q3OrdinaryPath $Root $true $clock
         $drive = [IO.DriveInfo]::new([IO.Path]::GetPathRoot($Root))
         $format = [string]$drive.DriveFormat
-        if ($format -cmatch '^[A-Za-z0-9-]{1,16}$') { $record.driveFormat=$format }
+        if ($format -cmatch '^[A-Za-z0-9-]{1,16}\z') { $record.driveFormat=$format }
         $prefix = $Root.TrimEnd('\') + '\'
         $stack = [Collections.Generic.Stack[string]]::new()
         $stack.Push($Root)
@@ -347,7 +361,7 @@ function Get-Rc1Q3WorkspaceReparse([string]$Root,[string]$RunnerTemp,$Ledger) {
                         if ($items.Count -ge 10) { $record.truncated=$true; break }
                         # Never inspect the target, size or timestamp through a reparse entry.
                         $items.Add([ordered]@{path=(Get-Rc1Q3SafeRelative $relative 160); dir=$isDir
-                            attributes=[string]$attrs; bytes=$(if ($isDir) { 0 } else { -1 }); created=''; linkTarget='[redacted]'})
+                            attributes=(Get-Rc1Q3AttributeText $attrs); bytes=$(if ($isDir) { 0 } else { -1 }); created=''; linkTarget='[redacted]'})
                     } elseif ($isDir) {
                         if ($stack.Count -ge 256 -or $full.Length -gt 1024) { $record.truncated=$true; break }
                         $stack.Push($full)
@@ -361,15 +375,16 @@ function Get-Rc1Q3WorkspaceReparse([string]$Root,[string]$RunnerTemp,$Ledger) {
         $record.truncated=$true
         if ($clock.ElapsedMilliseconds -ge 2000) { $record.status='partial' } else { $record.status='error' }
     }
-    $home = $homeNames.ToArray(); $tmp = $tmpNames.ToArray()
-    [Array]::Sort($home,[StringComparer]::Ordinal); [Array]::Sort($tmp,[StringComparer]::Ordinal)
-    $record.items = $items.ToArray(); $record.home = $home; $record.tmp = $tmp
+    # Never name a local $home: it is PowerShell's read-only, all-scope $HOME and the assignment would throw.
+    $homeList = $homeNames.ToArray(); $tmpList = $tmpNames.ToArray()
+    [Array]::Sort($homeList,[StringComparer]::Ordinal); [Array]::Sort($tmpList,[StringComparer]::Ordinal)
+    $record.items = $items.ToArray(); $record.home = $homeList; $record.tmp = $tmpList
     $record
 }
-function Write-Rc1Q3Post([string]$Root,[string]$RunnerTemp,$Ledger) {
+function Write-Rc1Q3Post([string]$Root,[string]$RunnerTemp,$Ledger,[string]$Reason) {
     $raw = $null
     try {
-        $raw = [Text.Encoding]::UTF8.GetBytes(((Get-Rc1Q3WorkspaceReparse $Root $RunnerTemp $Ledger) | ConvertTo-Json -Compress -Depth 5))
+        $raw = [Text.Encoding]::UTF8.GetBytes(((Get-Rc1Q3WorkspaceReparse $Root $RunnerTemp $Ledger $Reason) | ConvertTo-Json -Compress -Depth 5))
         if ($raw.Length -le 0 -or $raw.Length -gt 8192) { $raw=$null }
     } catch { $raw=$null }
     if ($null -eq $raw) {
@@ -431,9 +446,9 @@ function Invoke-Rc1Q3All([string]$RunnerTemp,[string[]]$ExpectedNames) {
         $reason = Get-Rc1Reason $_
     }
     # Observation only: even a failure inside it must never hide the ledger that follows.
-    try { Write-Rc1Q3Post $root $RunnerTemp $ledger } catch {
+    try { Write-Rc1Q3Post $root $RunnerTemp $ledger $reason } catch {
         # Preserve original ledger. Missing or duplicate POST is invalid to the reader.
-        try { Write-Rc1Q3Post '' '' $null } catch { $null = $_ }
+        try { Write-Rc1Q3Post '' '' $null '' } catch { $null = $_ }
     }
     Write-Rc1Q3Evidence $ledger $reason
     if ($reason -cne 'sequence-ended-review-required') { exit 1 }
