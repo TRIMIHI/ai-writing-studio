@@ -16,7 +16,7 @@ Cập nhật: 2026-12-10, nhánh `dev/core-c01`. Nhánh `main` chưa sắp xếp
 | `docs/` (gốc) | Mục lục này, ba file bàn giao (HANDOFF) và 11 tài liệu nền đã duyệt (bảng dưới). |
 | [`ui/`](ui/) | 12 bản thiết kế giao diện UI01–UI12 và mục lục riêng. |
 | [`superpowers/plans/`](superpowers/plans/) | Kế hoạch từng phần việc: lõi C01–C07, Q2. |
-| [`superpowers/specs/`](superpowers/specs/) | Bản thiết kế chi tiết (hiện có thiết kế Q2). |
+| [`superpowers/specs/`](superpowers/specs/) | Bản thiết kế chi tiết (thiết kế Q2 và các bản thiết kế Q3). |
 | [`experiments/`](experiments/) | File nháp không chạy (workflow, script, bản vá) của F01/R02 và lõi RC1. Hồ sơ cổng ghi đường dẫn và mã băm từng file ở đây, nên thư mục này không đổi chỗ. |
 | [`gates/`](gates/) | Hồ sơ các cổng phê duyệt, mỗi cổng một thư mục (bảng dưới). Nội dung giữ nguyên văn. |
 
