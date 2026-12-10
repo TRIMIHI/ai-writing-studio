@@ -13,7 +13,7 @@ Cập nhật: 2026-12-10, nhánh `dev/core-c01`. Nhánh `main` chưa sắp xếp
 ## Cấu trúc thư mục
 | Đường dẫn | Chứa gì |
 |---|---|
-| `docs/` (gốc) | Mục lục này, HANDOFF và 11 tài liệu nền đã duyệt (bảng dưới). |
+| `docs/` (gốc) | Mục lục này, ba file bàn giao (HANDOFF) và 11 tài liệu nền đã duyệt (bảng dưới). |
 | [`ui/`](ui/) | 12 bản thiết kế giao diện UI01–UI12 và mục lục riêng. |
 | [`superpowers/plans/`](superpowers/plans/) | Kế hoạch từng phần việc: lõi C01–C07, Q2. |
 | [`superpowers/specs/`](superpowers/specs/) | Bản thiết kế chi tiết (hiện có thiết kế Q2). |
@@ -26,6 +26,7 @@ Các bản thiết kế W1–W7 và gói thiết kế khác do chủ dự án gi
 | File | Nội dung |
 |---|---|
 | [`HANDOFF.md`](HANDOFF.md) | Bàn giao trạng thái dự án (tiếng Việt), cập nhật sau mỗi bước. |
+| [`HANDOFF_HISTORY.md`](HANDOFF_HISTORY.md) | Chi tiết từng bước đã chuyển nguyên văn ra khỏi HANDOFF ngày 10/12; chi tiết bước mới thêm ở cuối. |
 | [`HANDOFF_CHATGPT_2026-12-10.md`](HANDOFF_CHATGPT_2026-12-10.md) | Bàn giao của ChatGPT ngày 10/12, giữ nguyên văn tiếng Anh. |
 | [`SPECIFICATION.md`](SPECIFICATION.md) | Đặc tả sản phẩm v0.2, đã duyệt 09/12. |
 | [`ARCHITECTURE.md`](ARCHITECTURE.md) | Kiến trúc kỹ thuật v0.1, đã duyệt 09/12. |
@@ -46,7 +47,7 @@ Các bản thiết kế W1–W7 và gói thiết kế khác do chủ dự án gi
 | [`gates/g1-foundation/`](gates/g1-foundation/) | G1: chuẩn bị chạy thử trên máy ảo | 4 | Chờ; thí nghiệm G1 nhỏ chỉ xét sau Q1 |
 | [`gates/s00-smoke/`](gates/s00-smoke/) | S00: bài thử Rust rất nhỏ | 3 | Đã chạy 1 lần thành công 09/12, chủ dự án chấp nhận |
 | [`gates/f01-ui-dependency/`](gates/f01-ui-dependency/) | F01: chọn thư viện giao diện; R01, R02, R02A | 20 | R01 đã chạy 1 lần thành công; F01, R02, R02A bị chặn |
-| [`gates/c07-core-rc1/`](gates/c07-core-rc1/) | C07: lõi RC1, bộ chạy kiểm thử, Q1 | 16 | Q1 đạt trong phạm vi Q1 (10/12); Q2 đang làm; Q3, C08 bị chặn |
+| [`gates/c07-core-rc1/`](gates/c07-core-rc1/) | C07: lõi RC1, bộ chạy kiểm thử, Q1, Q2 | 17 | Q1 đạt trong phạm vi Q1 (10/12); Q2 đang làm; Q3, C08 bị chặn |
 
 ## Bảng đường dẫn cũ sang mới
 Ngày 2026-12-10, 50 hồ sơ cổng được chuyển từ gốc `docs/` vào `docs/gates/` bằng `git mv`. Tên file và từng byte nội dung giữ nguyên, nên mã băm (blob) không đổi. Các hồ sơ cũ, Cognee và bản thiết kế ngoài kho vẫn ghi đường dẫn cũ: tra bảng này. Link GitHub ghim theo commit vẫn mở được. Trên GitHub, bấm phím `t` rồi gõ tên file cũng tìm ra.

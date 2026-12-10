@@ -76,7 +76,7 @@ Ngày 09/12. F01 xét thư viện giao diện native (egui/eframe, wgpu DX12). R
 | 19 | [`G1_F01_R02A_WINDOWS_CONDITIONAL_GATE.md`](f01-ui-dependency/G1_F01_R02A_WINDOWS_CONDITIONAL_GATE.md) | Conditional execution gate — 2026-12-09 | `238e8c3` |
 | 20 | [`G1_F01_R02A_BLOCKER_RESOLUTION.md`](f01-ui-dependency/G1_F01_R02A_BLOCKER_RESOLUTION.md) | Blocker resolution — 2026-12-09 | `0ff0476` |
 
-## C07: lõi RC1, bộ chạy kiểm thử và Q1 (`c07-core-rc1/`)
+## C07: lõi RC1, bộ chạy kiểm thử, Q1 và Q2 (`c07-core-rc1/`)
 
 Ngày 09–10/12. Lõi Rust C01–C06 đóng băng thành bản ứng viên RC1 tại commit `bf0c727`; các bản bộ chạy kiểm thử v0.1 đến v0.3; cổng Q1 (đủ điều kiện cho bộ chạy) từ đăng ký đến sẵn sàng kích hoạt. Script và workflow nháp nằm trong [`../experiments/`](../experiments/) (tên bắt đầu bằng `rc1-`). Workflow Q1 thật nằm trên `main`: `.github/workflows/core-rc1-q1-qualification.yml`.
 
@@ -100,3 +100,4 @@ Ngày 09–10/12. Lõi Rust C01–C06 đóng băng thành bản ứng viên RC1 
 | 14 | [`C07_RC1_Q1_FINAL_ACTIVATION_READINESS.md`](c07-core-rc1/C07_RC1_Q1_FINAL_ACTIVATION_READINESS.md) | Q1 final activation readiness — 2026-12-09 | `78da258` |
 | 15 | [`C07_RC1_Q1_GRAPHIFY_REVIEW_FEASIBILITY.md`](c07-core-rc1/C07_RC1_Q1_GRAPHIFY_REVIEW_FEASIBILITY.md) | Q1 Graphify independent review feasibility — 2026-12-09 | `970dd7c` |
 | 16 | [`C07_RC1_Q1_REVIEWER_HANDOFF.md`](c07-core-rc1/C07_RC1_Q1_REVIEWER_HANDOFF.md) | Q1 independent reviewer handoff — 2026-12-09 | `17d49ce` |
+| 17 | [`C07_RC1_Q2_DRAFT_REVIEW.md`](c07-core-rc1/C07_RC1_Q2_DRAFT_REVIEW.md) | Q2 Windows fixtures: draft review record (2026-12-10) | `7c6ec2e` |
