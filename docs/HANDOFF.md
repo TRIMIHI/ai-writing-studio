@@ -21,7 +21,7 @@ Chủ dự án đã duyệt: Specification v0.2, kiến trúc modular monolith, 
 | Nhánh | Commit đầu | Nội dung |
 |---|---|---|
 | `main` | `cce26f3` | Chỉ tài liệu, 12 bản thiết kế UI trong `docs/ui/`, 3 workflow chỉ chạy khi bấm tay (Q1 đã đăng ký nhưng khoá). |
-| `dev/core-c01` | `17d49ce` (trước file này) | Lõi Rust C01 đến C06 và tài liệu C07/Q1. Có 32 commit chưa gộp vào `main`. |
+| `dev/core-c01` | `17d49ce` là commit cuối của ChatGPT; sau đó chỉ có các commit tài liệu HANDOFF (xem mục 8) | Lõi Rust C01 đến C06 và tài liệu C07/Q1. Chưa gộp vào `main`. |
 | `experiment/s00-smoke` | `aefe16d` | Bài thử Rust rất nhỏ (S00). |
 
 - Không có issue và không có pull request nào.
@@ -43,7 +43,8 @@ Khoảng 1.215 dòng Rust, chỉ dùng thư viện chuẩn (không có dependenc
 **Tổng 54 bài test đã viết, 0 bài đã chạy. Code chưa từng được biên dịch.** Chi tiết giới hạn và rủi ro: `docs/C07_CORE_CANDIDATE_RC1.md`.
 
 ## 5. Các cổng đang khoá
-- **Q1 (đủ điều kiện cho bộ chạy kiểm thử):** KHOÁ, CHƯA CHẠY. Cần một người duyệt độc lập tình nguyện, ảnh chụp trang thanh toán GitHub mới, và hai lần phê duyệt riêng của chủ dự án (kích hoạt, chạy một lần). Chưa có người duyệt. Gói yêu cầu duyệt đã soạn sẵn nhưng chưa đăng: `docs/C07_RC1_Q1_REVIEWER_HANDOFF.md`. Graphify đã được đánh giá và **không** đủ điều kiện làm người duyệt độc lập cho Q1.
+- **Q1 (đủ điều kiện cho bộ chạy kiểm thử):** KHOÁ, CHƯA CHẠY, KHÔNG PASS. Workflow `core-rc1-q1-qualification.yml` (ID `446565361`) đăng ký trên `main`, blob `7e55e0a`, còn đủ hai khoá: `if: ${{ false }}` ở cấp job và lệnh `throw` vô điều kiện ở bước đầu. Lịch sử chạy riêng của Q1: 0 lần (đọc trực tiếp từ GitHub ngày 2026-12-10). Cần hai lần phê duyệt riêng của chủ dự án (A: kích hoạt; B: chạy đúng một lần) và kiểm tra thanh toán mới.
+  - Theo bàn giao của ChatGPT (MR02B, chưa có trên GitHub): chủ dự án đã chấp nhận có điều kiện kết quả của các AI duyệt bên ngoài và **miễn yêu cầu người duyệt là con người cho riêng Q1**. Vì vậy gói tìm người duyệt tình nguyện `docs/C07_RC1_Q1_REVIEWER_HANDOFF.md` không còn là việc chặn chính. Việc tiếp theo của Q1 là MR03 (mục 7, Luồng A).
 - **C07 (kiểm chứng lõi khi chạy thật):** chờ Q1, rồi Q2 (fixture Windows thật) và Q3 (chạy lõi).
 - **C08 (tích hợp giao diện native):** chờ F01 và C07.
 - **F01 (chọn thư viện giao diện), R02/R02A/R02B (đăng ký thư viện, cơ sở dữ liệu):** bị chặn.
@@ -51,16 +52,27 @@ Khoảng 1.215 dòng Rust, chỉ dùng thư viện chuẩn (không có dependenc
 
 ## 6. Công cụ và giới hạn đã biết
 - **Cognee** dataset `ai-writing-studio-development`: các bản ghi chi tiết từng bước (C01 đến C06, RC1, Q1) là chính xác. Bản tóm tắt tự động của Cognee đã cũ (ghi C01 đến C03 và C06, 41 test). Số đúng là C01 đến C06, 54 test.
+- **Cognee có nhiều dataset trong cùng một tài khoản.** Nếu không ghi rõ tên dataset, ChatGPT ghi vào `openai_mcp_memory` còn Claude Code ghi vào `claude_code_memory`. Vì vậy tìm chỉ trong `ai-writing-studio-development` sẽ không thấy những gì ghi ở hai dataset kia. Quy ước: khi **ghi** việc của dự án, luôn truyền `dataset_name = ai-writing-studio-development`; khi **tìm** một thông tin không rõ ai ghi, tìm trên mọi dataset (không lọc dataset). Kiểm tra 2026-12-10: Claude đọc được dữ liệu ChatGPT ghi trong `openai_mcp_memory`, nên hai bên dùng chung được bộ nhớ Cognee. Không chép mã kiểm tra hay dữ liệu riêng vào file này vì kho code công khai.
 - **Graphify** (gói Free): chỉ lập chỉ mục nhánh `main` và chỉ đọc `README.md` trong phần tài liệu, nên **không thấy code Rust trên `dev/core-c01`**. Khi cần xem code, đọc trực tiếp từ nhánh.
 - **Context7:** tra trước khi viết code dùng thư viện. Lõi hiện chưa dùng thư viện ngoài.
 
-## 7. Việc tiếp theo (chờ chủ dự án quyết)
-Mọi hướng dưới đây đều cần chủ dự án duyệt trước khi làm:
-1. Q1: chọn cách tìm người duyệt độc lập (ví dụ đăng một issue công khai, hoặc gửi riêng link cho người quen có chuyên môn). Chưa làm gì.
-2. Đọc soát code tĩnh (không biên dịch, không chạy test, không sửa code) và báo cáo lỗi dễ thấy.
-3. Các việc không phụ thuộc Q1 do chủ dự án giao.
+## 7. Việc tiếp theo: hai luồng ChatGPT bàn giao (chờ chủ dự án duyệt)
+Ngày 2026-12-10 ChatGPT chính thức bàn giao dự án cho Claude. Nguyên văn bàn giao (tiếng Anh) lưu tại [`docs/HANDOFF_CHATGPT_2026-12-10.md`](HANDOFF_CHATGPT_2026-12-10.md), không sửa chữ nào. File này (bản tiếng Việt) là file chính và được cập nhật sau mỗi bước; khi hai file khác nhau, tin file nào mới hơn và kiểm lại trên GitHub.
+Giữ nguyên mọi quyết định và cổng phê duyệt; không mở khoá, dispatch, build, cài đặt, tải dependency, đổi Core hay phát sinh chi phí. Không mặc định kết luận cũ của ChatGPT hay Claude là đúng.
+
+**Luồng A: MR03 và việc CLAUDE-MR03-R-STATIC-01.** MR03 là bản nháp tách bản vá kích hoạt Q1 thành A → R → D. R giữ nguyên hai khoá; D là chỗ giữ chỗ đã hết hạn (2000-01-01), không bao giờ áp dụng. Việc của Claude: kiểm tra tĩnh hai file R (`R_LOCKED_WORKFLOW.yml.txt`, `R_GUARD_PARSE_ONLY.ps1.txt`) trong gói `AWS_MR03_R_VALIDATOR_HANDOFF_PACK_v0.2.zip` mà chủ dự án giữ trên máy, chỉ bằng actionlint và PowerShell **có sẵn**.
+- Trạng thái 2026-12-10: **BỊ CHẶN.** Máy làm việc đám mây của Claude không có actionlint và không có PowerShell, và quy tắc cấm cài thêm. Chưa cần gửi gói zip cho tới khi có cách chạy được phép.
+
+**Luồng B: W3 Library & Knowledge, chỉ ở mức thiết kế.** Nội dung: nhập TXT/Markdown có kiểm tra quyền, bằng chứng bất biến, nguồn gốc (lineage), truy xuất và cách ly giữa các dự án (F07, F10). Sau W3 là W4 (tích hợp AI), W5 (Story Bible cơ bản), W6 (xuất và khôi phục), W7 (đánh giá đủ điều kiện).
+- Các bản thiết kế trước đó (P01 đến P10, PCR01 đến PCR06, B1 đến B4, hợp đồng W1 lưu trữ, hợp đồng W2 trình soạn thảo) là file chủ dự án giữ trên máy, **không có trên GitHub**. Còn 20 phát hiện chính thức đang mở.
+- Trạng thái 2026-12-10: **chờ 4 file** từ chủ dự án: `AWS_PCR06_FINAL_DESIGN_INTEGRATION_PACK_v0.1.zip`, `AWS_B2_DESIGN_BASELINE_REVIEW_v0.2.md`, `AWS_B4_MVP_IMPLEMENTATION_BOUNDARY_PLAN_v0.1.md`, `AWS_W1_F04_DURABLE_PROJECT_CONTRACT_v0.1.md`. Không đẩy nguyên các file này lên GitHub hay Cognee. Nhận file xong sẽ tóm tắt và xin duyệt trước khi viết W3.
+
+**Đối chiếu bàn giao của ChatGPT với GitHub (2026-12-10): khớp.** `main` `cce26f3`; RC1 `bf0c727` với 8 blob mã nguồn không đổi; blob Q1 `7e55e0a` và workflow ID `446565361`; hai lần chạy cũ S00 `48222063627` và R01 `48223560763`; Q1 0 lần chạy. Các tên MR02B, MR03, W1 đến W7 chỉ có trong file bàn giao, không có trên GitHub hay Cognee.
+
+**Điều kiện an toàn trước khi ghi (theo bàn giao của ChatGPT):** kiểm tra webhook và ứng dụng GitHub có thể bị kích hoạt khi push. Từ máy của Claude không đọc được hai mục này (GitHub trả lỗi 403/401). Đã xác nhận: push lên `dev/core-c01` không làm GitHub Actions chạy thêm. Chủ dự án có thể tự xem tại Settings > Webhooks và Settings > GitHub Apps của kho.
 
 ## 8. Nhật ký bàn giao
 | Ngày | Người làm | Việc | Commit |
 |---|---|---|---|
-| 2026-12-10 | Claude (chủ dự án duyệt) | Tiếp nhận dự án; tạo file HANDOFF.md này từ tài liệu trên nhánh và dataset Cognee. Không đổi code, không chạy test. | commit chứa file này |
+| 2026-12-10 | Claude (chủ dự án duyệt) | Tiếp nhận dự án; tạo file HANDOFF.md này từ tài liệu trên nhánh và dataset Cognee. Không đổi code, không chạy test. | `5cfd917` |
+| 2026-12-10 | Claude (chủ dự án yêu cầu và duyệt cách gộp) | Kiểm tra Cognee: "mã kiểm tra chung" nằm trong dataset `openai_mcp_memory` của ChatGPT, không mất; ghi quy ước dataset vào mục 6. Nhận bàn giao chính thức của ChatGPT, lưu nguyên văn thành `docs/HANDOFF_CHATGPT_2026-12-10.md` (SHA256 `2b6dd6c0cee39ef8bf71cc991c052efd0c07fabd59b5a28f9db679933a24876d`), đối chiếu với GitHub (khớp), cập nhật mục 3, 5, 7. Luồng A bị chặn vì thiếu công cụ; Luồng B chờ 4 file. Không đổi code, không chạy test. | commit chứa dòng này |
