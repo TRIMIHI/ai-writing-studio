@@ -1,4 +1,4 @@
-# Q3 Core RC1 tests on real Windows: design v0.1 (DRAFT, AWAITING OWNER APPROVAL, NOT RUN)
+# Q3 Core RC1 tests on real Windows: design v0.1 (OWNER APPROVED 2026-12-10 07:05 UTC, NOT RUN)
 
 Prepared by Claude, 2026-12-10. Track A (C07). Base: dev/core-c01 fb46f11, main 676b65e (Q1 and Q2 relocked). RC1 bf0c727 frozen and untouched.
 
