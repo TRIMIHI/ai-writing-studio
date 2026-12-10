@@ -101,3 +101,4 @@ Ngày 09–10/12. Lõi Rust C01–C06 đóng băng thành bản ứng viên RC1 
 | 15 | [`C07_RC1_Q1_GRAPHIFY_REVIEW_FEASIBILITY.md`](c07-core-rc1/C07_RC1_Q1_GRAPHIFY_REVIEW_FEASIBILITY.md) | Q1 Graphify independent review feasibility — 2026-12-09 | `970dd7c` |
 | 16 | [`C07_RC1_Q1_REVIEWER_HANDOFF.md`](c07-core-rc1/C07_RC1_Q1_REVIEWER_HANDOFF.md) | Q1 independent reviewer handoff — 2026-12-09 | `17d49ce` |
 | 17 | [`C07_RC1_Q2_DRAFT_REVIEW.md`](c07-core-rc1/C07_RC1_Q2_DRAFT_REVIEW.md) | Q2 Windows fixtures: draft review record (2026-12-10) | `7c6ec2e` |
+| 18 | [`C07_RC1_Q3V5_DRAFT_REVIEW.md`](c07-core-rc1/C07_RC1_Q3V5_DRAFT_REVIEW.md) | Q3 v0.5 locked draft review; static partial, NOT RUN | commit chứa dòng này |
