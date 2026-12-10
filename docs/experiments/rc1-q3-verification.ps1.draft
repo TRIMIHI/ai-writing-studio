@@ -1,0 +1,215 @@
+# INERT DRAFT. Q3 Core RC1 verification; owner-approved design 2026-12-10.
+throw 'RC1 Q3 VERIFICATION NOT AUTHORIZED'
+Set-StrictMode -Version Latest
+$ErrorActionPreference = 'Stop'
+# Requires the monitor, integration and hardening definitions (each minus its line 2) loaded first.
+# Pins come from the owner-accepted Q1 inventory (run 48486882344, accepted 2026-12-10 06:28 UTC).
+# Nothing observed in this run is trusted as a pin; observations are only printed for review.
+
+function Get-Rc1Q3Pins {
+    [ordered]@{
+        'Pwsh' = @{Path='C:\Program Files\PowerShell\7\pwsh.exe'; Bytes=[long]301384; Sha256='e94166ed9f376559c1359bafb08bc49e463a494c330f67644ec1d9f1ffeb5ee5'}
+        'Cargo' = @{Path='C:\Users\runneradmin\.rustup\toolchains\stable-x86_64-pc-windows-msvc\bin\cargo.exe'; Bytes=[long]27369472; Sha256='2f6ad610878d6bfcb3440ec9164f4260a009527446dde776917dd5d15ce01786'}
+        'Rustc' = @{Path='C:\Users\runneradmin\.rustup\toolchains\stable-x86_64-pc-windows-msvc\bin\rustc.exe'; Bytes=[long]111104; Sha256='f541bdcfb8aa8d620aaefd9d61ef2766261e8aac163f63e210935093d72f92d2'}
+        'RustStd' = @{Path='C:\Users\runneradmin\.rustup\toolchains\stable-x86_64-pc-windows-msvc\lib\rustlib\x86_64-pc-windows-msvc\lib\libstd-1f187c4060916d30.rlib'; Bytes=[long]6049828; Sha256='508ce284672c8c3836f5376f0c6957abefe0c3fe454503dde1c7daae2d2253e5'}
+        'Linker' = @{Path='C:\Program Files\Microsoft Visual Studio\18\Enterprise\VC\Tools\MSVC\14.52.37025\bin\Hostx64\x64\link.exe'; Bytes=[long]3592544; Sha256='6089fbb8ca5d7beb5a69e625bf614ef23ebe07100a987c8a32b121f906e3fb51'}
+        'LibcmtLib' = @{Path='C:\Program Files\Microsoft Visual Studio\18\Enterprise\VC\Tools\MSVC\14.52.37025\lib\x64\libcmt.lib'; Bytes=[long]6516864; Sha256='3e31fc7708c00abdc5f3af055e09b56c846f703754ca85666a4d3493ed2434e8'}
+        'Kernel32Lib' = @{Path='C:\Program Files (x86)\Windows Kits\10\Lib\10.0.26100.0\um\x64\kernel32.lib'; Bytes=[long]311908; Sha256='842f5ce7ad8cf5aab7491b791e7968d2be510ae93f4019d3311797289399d221'}
+        'UcrtLib' = @{Path='C:\Program Files (x86)\Windows Kits\10\Lib\10.0.26100.0\ucrt\x64\ucrt.lib'; Bytes=[long]285588; Sha256='7ef4eac926bf597d2f243f16cdfed7e0db22cb3ca34a1d7e088a84c994a03d66'}
+        'WindowsHeader' = @{Path='C:\Program Files (x86)\Windows Kits\10\Include\10.0.26100.0\um\Windows.h'; Bytes=[long]7511; Sha256='b337d661d03a4abefb7b86a2742ce1ad5d19b57cd8b858bd13e7bbcc1dbeeaaa'}
+    }
+}
+function Get-Rc1Q3GitPath { 'C:\Program Files\Git\cmd\git.exe' }
+function Get-Rc1Q3GitCaBundle { 'C:\Program Files\Git\mingw64\etc\ssl\certs\ca-bundle.crt' }
+
+function Get-Rc1Q3FileRow([string]$Kind,[string]$Path) {
+    # Observation only: size, SHA-256 and file version of an existing local file. Nothing is executed.
+    $row = [ordered]@{Kind=$Kind; Path=$Path; Exists=$false; Bytes=0L; Sha256='none'; FileVersion=''}
+    try {
+        Assert-Rc1Path $Path
+        $item = Get-Item -LiteralPath $Path -Force -ErrorAction Stop
+        if (-not $item.PSIsContainer -and $item.Length -gt 0 -and $item.Length -le 256MB) {
+            $stream = [IO.File]::OpenRead($Path)
+            try { $sha = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($stream)).ToLowerInvariant() }
+            finally { $stream.Dispose() }
+            $version = [string][Diagnostics.FileVersionInfo]::GetVersionInfo($Path).FileVersion
+            if ($version -cnotmatch '^[ -~]{0,80}$') { $version = 'unprintable' }
+            $row.Bytes = [long]$item.Length
+            $row.Sha256 = $sha
+            $row.FileVersion = $version
+            $row.Exists = $true
+        }
+    } catch {
+        $row.Exists = $false; $row.Bytes = 0L; $row.Sha256 = 'none'; $row.FileVersion = ''
+    }
+    [pscustomobject]$row
+}
+
+function Test-Rc1Q3Binding {
+    # Observe every pin before deciding, so a drifted image yields a complete observation.
+    $rows = [Collections.Generic.List[object]]::new()
+    $pins = Get-Rc1Q3Pins
+    foreach ($kind in @($pins.Keys)) {
+        $pin = $pins[$kind]
+        $row = Get-Rc1Q3FileRow $kind $pin.Path
+        $verdict = 'DRIFT'
+        if (-not $row.Exists) { $verdict = 'MISSING' }
+        elseif ($row.Bytes -eq $pin.Bytes -and $row.Sha256 -ceq $pin.Sha256) { $verdict = 'MATCH' }
+        $row | Add-Member -NotePropertyName Verdict -NotePropertyValue $verdict
+        $rows.Add($row)
+    }
+    $gitRow = Get-Rc1Q3FileRow 'Git' (Get-Rc1Q3GitPath)
+    $gitVerdict = 'MISSING'
+    if ($gitRow.Exists) { $gitVerdict = 'PRESENT' }
+    $gitRow | Add-Member -NotePropertyName Verdict -NotePropertyValue $gitVerdict
+    $rows.Add($gitRow)
+    $rows.ToArray()
+}
+
+function Assert-Rc1Q3Binding {
+    if ($env:RUNNER_ENVIRONMENT -cne 'github-hosted' -or $env:RUNNER_OS -cne 'Windows' -or $env:RUNNER_ARCH -cne 'X64') {
+        throw 'RC1_RUNNER_BINDING'
+    }
+    foreach ($row in @(Test-Rc1Q3Binding)) {
+        if ($row.Verdict -ceq 'MISSING') { throw 'RC1_TOOL_BINDING' }
+        if ($row.Verdict -ceq 'DRIFT') { throw 'RC1_TOOL_HASH' }
+    }
+}
+
+function Get-Rc1Q3Environment {
+    # Reviewed constant map for child processes (spec section 10). Every directory must exist on the runner.
+    $msvc = 'C:\Program Files\Microsoft Visual Studio\18\Enterprise\VC\Tools\MSVC\14.52.37025'
+    $kits = 'C:\Program Files (x86)\Windows Kits\10'
+    $sdk = '10.0.26100.0'
+    @{
+        SystemRoot = 'C:\Windows'
+        WINDIR = 'C:\Windows'
+        SystemDrive = 'C:'
+        ComSpec = 'C:\Windows\system32\cmd.exe'
+        PATHEXT = '.COM;.EXE;.BAT;.CMD'
+        NUMBER_OF_PROCESSORS = '4'
+        PROCESSOR_ARCHITECTURE = 'AMD64'
+        PATH = ('C:\Users\runneradmin\.rustup\toolchains\stable-x86_64-pc-windows-msvc\bin;' + $msvc + '\bin\Hostx64\x64;C:\Windows\System32;C:\Windows')
+        INCLUDE = ($msvc + '\include;' + $kits + '\Include\' + $sdk + '\ucrt;' + $kits + '\Include\' + $sdk + '\um;' + $kits + '\Include\' + $sdk + '\shared')
+        LIB = ($msvc + '\lib\x64;' + $kits + '\Lib\' + $sdk + '\um\x64;' + $kits + '\Lib\' + $sdk + '\ucrt\x64')
+    }
+}
+
+function Assert-Rc1Q3GitVersion([string]$Text) {
+    $lines = @($Text -split '\r?\n' | Where-Object { $_ -ne '' })
+    if ($lines.Count -ne 1 -or $lines[0] -cne 'git version 2.56.1.windows.2') { throw 'RC1_TOOL_VERSION' }
+}
+
+function Invoke-Rc1Q3Sequence([string]$RunnerTemp,[string[]]$ExpectedNames) {
+    # The frozen Invoke-Rc1Sequence steps, with the Q3 binding and a Git version probe.
+    # Any stop is recorded as the terminal reason; nothing is retried.
+    $clock = [Diagnostics.Stopwatch]::StartNew()
+    $limits = New-Rc1Limits
+    $root = New-Rc1Workspace $RunnerTemp
+    $evidence = New-Rc1Evidence $root
+    $reason = 'sequence-ended-review-required'
+    try {
+        Assert-Rc1Q3Binding
+        $pins = Get-Rc1Q3Pins
+        $cargo = $pins['Cargo'].Path
+        $rustc = $pins['Rustc'].Path
+        $linker = $pins['Linker'].Path
+        $git = Get-Rc1Q3GitPath
+        $envMap = New-Rc1Environment $root $rustc $linker (Get-Rc1Q3Environment)
+        if ([IO.File]::Exists((Get-Rc1Q3GitCaBundle))) { $envMap['GIT_SSL_CAINFO'] = Get-Rc1Q3GitCaBundle }
+        $source = Join-Path $root 'source'
+        $target = Join-Path $root 'target'
+        $evidence.Label = 'rustc-version'
+        $v = Invoke-Rc1Monitored $rustc @('-vV') $source $root $envMap $clock $limits $evidence
+        Assert-Rc1Version (Convert-Rc1Utf8 $v.Out) 'rustc'
+        $evidence.Label = 'cargo-version'
+        $v = Invoke-Rc1Monitored $cargo @('-vV') $source $root $envMap $clock $limits $evidence
+        Assert-Rc1Version (Convert-Rc1Utf8 $v.Out) 'cargo'
+        $evidence.Label = 'git-version'
+        $v = Invoke-Rc1Monitored $git @('--version') $source $root $envMap $clock $limits $evidence
+        Assert-Rc1Q3GitVersion (Convert-Rc1Utf8 $v.Out)
+        $evidence.Label = 'git-source'
+        Import-Rc1Source $git $root $envMap $clock $limits $evidence
+        foreach ($stage in Get-Rc1CommandPlan) {
+            $evidence.Label = $stage.Name
+            Assert-Rc1Source $source
+            Assert-Rc1Q3Binding
+            $result = Invoke-Rc1Monitored $cargo $stage.Args $source $root $envMap $clock $limits $evidence
+            Assert-Rc1Source $source
+            if ($stage.Name -eq 'metadata') { Assert-Rc1Metadata (Convert-Rc1Utf8 $result.Out) $source $target }
+            if ($stage.Name -cin @('debug','release')) { Assert-Rc1Tests (Convert-Rc1Utf8 $result.Out) $ExpectedNames }
+            $null = Measure-Rc1Workspace $root $limits.WorkspaceBytes
+            if ($clock.ElapsedMilliseconds -ge $limits.ElapsedMs) { throw 'RC1_LIMIT_ElapsedMs' }
+        }
+    } catch {
+        $reason = Get-Rc1Reason $_
+    }
+    try { Save-Rc1Terminal $evidence $reason } catch { $reason = Get-Rc1Reason $_ }
+    [pscustomobject]@{Root=$root; Ledger=$evidence; Reason=$reason}
+}
+
+function Get-Rc1Q3Sha256([byte[]]$Bytes) {
+    [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($Bytes)).ToLowerInvariant()
+}
+
+function Write-Rc1Q3Inv([System.Collections.IDictionary]$Record) {
+    $raw = [Text.Encoding]::UTF8.GetBytes(($Record | ConvertTo-Json -Compress))
+    if ($raw.Length -le 0 -or $raw.Length -gt 4096) { throw 'RC1_EVIDENCE_LIMIT' }
+    Write-Output ('RC1Q3 INV ' + (Get-Rc1Q3Sha256 $raw) + ' ' + [Convert]::ToBase64String($raw))
+}
+
+function Write-Rc1Q3Evidence($Ledger,[string]$Reason) {
+    # Re-emit the local JSONL ledger line by line; the reader rebuilds and re-checks it.
+    $count = 0
+    $total = 0L
+    if ($null -ne $Ledger -and [IO.Directory]::Exists($Ledger.Dir)) {
+        $files = [IO.Directory]::GetFiles($Ledger.Dir,'command-*.jsonl')
+        [Array]::Sort($files,[StringComparer]::Ordinal)
+        $all = [Collections.Generic.List[string]]::new()
+        foreach ($file in $files) { $all.Add($file) }
+        $terminal = Join-Path $Ledger.Dir 'terminal.jsonl'
+        if ([IO.File]::Exists($terminal)) { $all.Add($terminal) }
+        foreach ($file in $all) {
+            $bytes = [IO.File]::ReadAllBytes($file)
+            $total += $bytes.Length
+            $text = [Text.UTF8Encoding]::new($false,$true).GetString($bytes)
+            foreach ($line in ($text -split [string][char]10)) {
+                if ($line -ceq '') { continue }
+                $raw = [Text.Encoding]::UTF8.GetBytes($line)
+                Write-Output ('RC1Q3 REC ' + (Get-Rc1Q3Sha256 $raw) + ' ' + [Convert]::ToBase64String($raw))
+                $count++
+            }
+        }
+    }
+    Write-Output ('RC1Q3 LEDGER_END ' + $count + ' ' + $total)
+    Write-Output ('RC1Q3 TERMINAL ' + $Reason)
+    Write-Output 'RC1Q3 END REVIEW_REQUIRED'
+}
+
+function Invoke-Rc1Q3All([string]$RunnerTemp,[string[]]$ExpectedNames) {
+    $rows = @(Test-Rc1Q3Binding)
+    foreach ($row in $rows) {
+        Write-Output ('RC1Q3 BIND ' + $row.Kind + ' ' + $row.Verdict + ' ' + $row.Sha256 + ' ' + $row.Bytes)
+    }
+    $bundle = 'absent'
+    if ([IO.File]::Exists((Get-Rc1Q3GitCaBundle))) { $bundle = 'present' }
+    Write-Rc1Q3Inv ([ordered]@{type='runner'; image=[string]$env:ImageVersion; imageOS=[string]$env:ImageOS
+        os=[string]$env:RUNNER_OS; arch=[string]$env:RUNNER_ARCH; gitCaBundle=$bundle})
+    foreach ($row in $rows) {
+        Write-Rc1Q3Inv ([ordered]@{type='file'; kind=$row.Kind; path=$row.Path; bytes=$row.Bytes
+            sha256=$row.Sha256; fileVersion=$row.FileVersion; verdict=$row.Verdict})
+    }
+    Write-Output ('RC1Q3 INVENTORY_END ' + (1 + $rows.Count))
+    $ledger = $null
+    $reason = 'RC1_UNCLASSIFIED_ERROR'
+    try {
+        $result = Invoke-Rc1Q3Sequence $RunnerTemp $ExpectedNames
+        $ledger = $result.Ledger
+        $reason = $result.Reason
+    } catch {
+        $reason = Get-Rc1Reason $_
+    }
+    Write-Rc1Q3Evidence $ledger $reason
+    if ($reason -cne 'sequence-ended-review-required') { exit 1 }
+}
+# No automatic invocation. The workflow calls Invoke-Rc1Q3All only after every embedded script parsed with zero errors.
