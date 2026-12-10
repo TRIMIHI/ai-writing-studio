@@ -7,6 +7,7 @@ Mỗi bước nhỏ đã được chủ dự án duyệt phải: cập nhật fi
 ## 1. Quy tắc làm việc của chủ dự án
 - Chủ dự án không viết code: hướng dẫn từng bước, chỉ rõ bấm hoặc gõ gì.
 - Không làm việc chủ dự án chưa duyệt. Mỗi bước thực thi cần phê duyệt riêng.
+- Việc nhỏ (ví dụ cách sắp xếp hay gộp tài liệu): tự quyết theo phương án mình đề xuất, làm luôn rồi báo, không hỏi lại (chủ dự án dặn 2026-12-10). Cổng phê duyệt và việc bị cấm (Q1, Core, `main`, build, cài đặt, chi phí) vẫn phải hỏi.
 - **Không mở khoá cổng Q1.** Việc chạy 54 bài kiểm thử của lõi nằm sau Q1, nên chưa được chạy.
 - Chính sách ZERO-COST: ngân sách 0 đồng, không dùng dịch vụ trả phí.
 - Đầu mỗi phiên: đọc file này và dataset Cognee `ai-writing-studio-development`, tóm tắt cho chủ dự án trước khi làm.
@@ -75,4 +76,5 @@ Giữ nguyên mọi quyết định và cổng phê duyệt; không mở khoá, 
 | Ngày | Người làm | Việc | Commit |
 |---|---|---|---|
 | 2026-12-10 | Claude (chủ dự án duyệt) | Tiếp nhận dự án; tạo file HANDOFF.md này từ tài liệu trên nhánh và dataset Cognee. Không đổi code, không chạy test. | `5cfd917` |
-| 2026-12-10 | Claude (chủ dự án yêu cầu và duyệt cách gộp) | Kiểm tra Cognee: "mã kiểm tra chung" nằm trong dataset `openai_mcp_memory` của ChatGPT, không mất; ghi quy ước dataset vào mục 6. Nhận bàn giao chính thức của ChatGPT, lưu nguyên văn thành `docs/HANDOFF_CHATGPT_2026-12-10.md` (SHA256 `2b6dd6c0cee39ef8bf71cc991c052efd0c07fabd59b5a28f9db679933a24876d`), đối chiếu với GitHub (khớp), cập nhật mục 3, 5, 7. Luồng A bị chặn vì thiếu công cụ; Luồng B chờ 4 file. Không đổi code, không chạy test. | commit chứa dòng này |
+| 2026-12-10 | Claude (chủ dự án yêu cầu và duyệt cách gộp) | Kiểm tra Cognee: "mã kiểm tra chung" nằm trong dataset `openai_mcp_memory` của ChatGPT, không mất; ghi quy ước dataset vào mục 6. Nhận bàn giao chính thức của ChatGPT, lưu nguyên văn thành `docs/HANDOFF_CHATGPT_2026-12-10.md` (SHA256 `2b6dd6c0cee39ef8bf71cc991c052efd0c07fabd59b5a28f9db679933a24876d`), đối chiếu với GitHub (khớp), cập nhật mục 3, 5, 7. Luồng A bị chặn vì thiếu công cụ; Luồng B chờ 4 file. Không đổi code, không chạy test. | `9e533d0` |
+| 2026-12-10 | Claude | Thêm quy tắc "việc nhỏ thì tự quyết" vào mục 1 theo lời dặn của chủ dự án. | commit chứa dòng này |
