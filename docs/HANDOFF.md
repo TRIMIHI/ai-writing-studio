@@ -8,7 +8,7 @@ Mỗi bước nhỏ đã được chủ dự án duyệt phải: cập nhật fi
 - Chủ dự án không viết code: hướng dẫn từng bước, chỉ rõ bấm hoặc gõ gì.
 - Không làm việc chủ dự án chưa duyệt. Mỗi bước thực thi cần phê duyệt riêng.
 - Việc nhỏ (ví dụ cách sắp xếp hay gộp tài liệu): tự quyết theo phương án mình đề xuất, làm luôn rồi báo, không hỏi lại (chủ dự án dặn 2026-12-10). Cổng phê duyệt và việc bị cấm (Q1, Core, `main`, build, cài đặt, chi phí) vẫn phải hỏi.
-- **Không mở khoá cổng Q1.** Việc chạy 54 bài kiểm thử của lõi nằm sau Q1, nên chưa được chạy.
+- **Không mở khoá cổng Q1.** Việc chạy 54 bài kiểm thử của lõi nằm sau các cổng Q1 → Q2 → Q3; Q1 và Q2 đã đạt (2026-12-10), Q3 chưa làm nên 54 test chưa được chạy chính thức.
 - Chính sách ZERO-COST: ngân sách 0 đồng, không dùng dịch vụ trả phí.
 - Đầu mỗi phiên: đọc file này và dataset Cognee `ai-writing-studio-development`, tóm tắt cho chủ dự án trước khi làm.
 - Xem code bằng Graphify; tra Context7 trước khi viết code dùng thư viện (xem mục 6 về giới hạn hiện tại).
@@ -21,12 +21,12 @@ Chủ dự án đã duyệt: Specification v0.2, kiến trúc modular monolith, 
 ## 3. Trạng thái các nhánh (kiểm tra 2026-12-10)
 | Nhánh | Commit đầu | Nội dung |
 |---|---|---|
-| `main` | `2a44f77` | Chỉ tài liệu, 12 bản thiết kế UI trong `docs/ui/`, 3 workflow chỉ chạy khi bấm tay (Q1 đã đăng ký, đã chạy 1 lần, **đã khoá lại bằng bản R**). Commit trước đó: `a1695de` (bản D), `deadedc` (bản R), `cce26f3`. |
+| `main` | `676b65e` | Chỉ tài liệu, 12 bản thiết kế UI trong `docs/ui/`, 4 workflow chỉ chạy khi bấm tay (Q1 và Q2 mỗi cái đã chạy 1 lần và **đều đã khoá lại**). Commit trước đó: `fdd6438` (Q2 bản có hạn), `2a44f77` (khoá lại Q1), `a1695de` (bản D), `deadedc` (bản R), `cce26f3`. |
 | `dev/core-c01` | `17d49ce` là commit cuối của ChatGPT; sau đó là các commit tài liệu của Claude (xem mục 8) | Lõi Rust C01 đến C06 và toàn bộ tài liệu hiện hành. Chưa gộp vào `main`. |
 | `experiment/s00-smoke` | `aefe16d` | Bài thử Rust rất nhỏ (S00). |
 
 - Không có issue và không có pull request nào.
-- GitHub Actions đã chạy 3 lần, đều thành công: S00 Rust smoke và R01 Registry Verification (2026-12-09), Q1 lần chạy 1 (2026-12-10).
+- GitHub Actions đã chạy 4 lần, đều thành công: S00 Rust smoke và R01 Registry Verification (2026-12-09), Q1 lần chạy 1 và Q2 lần chạy 1 (2026-12-10).
 - **Cấu trúc tài liệu** (sắp xếp ngày 2026-12-10): mục lục và bảng đường dẫn cũ sang mới ở [`docs/README.md`](README.md). Hồ sơ cổng mới đặt vào `docs/gates/<cổng>/`; file nháp không chạy đặt vào `docs/experiments/` và thêm một dòng vào README của thư mục đó; không thêm file nào ở gốc kho.
 - Hai workflow trên nhánh `dev/core-c01` (`g1-smoke.yml`, `r01-registry.yml`) chỉ chạy khi bấm tay (`workflow_dispatch`), nên push lên nhánh này không kích hoạt lần chạy nào và không tốn phí.
 
@@ -47,7 +47,8 @@ Khoảng 1.215 dòng Rust, chỉ dùng thư viện chuẩn (không có dependenc
 ## 5. Các cổng đang khoá
 - **Q1 (đủ điều kiện cho bộ chạy kiểm thử): ĐẠT trong phạm vi Q1** (chủ dự án chấp nhận bằng chứng lần chạy 1 trên thẻ quyết định lúc 13:28 giờ Việt Nam, 2026-12-10). Phạm vi chỉ là kiểm bộ chạy (phân tích script, mệnh đề tổng hợp, kiểm kê công cụ có sẵn); không đóng I01–I06, không chứng minh dọn dẹp, không kiểm chuỗi Cargo thật, không chứng nhận lõi. Đã chạy đúng 1 lần (run `48486882344`, 2026-12-10 06:22 UTC) và **đã khoá lại** trên `main` (commit `2a44f77`, bản R blob `cf6db98`, hai khoá ở dòng 16 và 28). Workflow `core-rc1-q1-qualification.yml` (ID `446565361`). Không chạy lại. Lịch sử A → R → D → chạy → khoá lại: [`HANDOFF_HISTORY.md`](HANDOFF_HISTORY.md) phần A và B.
   - Theo bàn giao của ChatGPT (MR02B, chưa có trên GitHub): chủ dự án đã chấp nhận có điều kiện kết quả của các AI duyệt bên ngoài và **miễn yêu cầu người duyệt là con người cho riêng Q1**. Vì vậy gói tìm người duyệt tình nguyện `docs/gates/c07-core-rc1/C07_RC1_Q1_REVIEWER_HANDOFF.md` không còn là việc chặn chính.
-- **C07 (kiểm chứng lõi khi chạy thật):** Q1 xong; Q2 (fixture Windows thật) đã chạy một lần và đã khoá lại, chờ quyết định, xem mục 7; Q3 (chạy 54 test lõi) chờ Q2.
+- **Q2 (thử bộ giám sát trên Windows thật): ĐẠT trong phạm vi Q2** (chủ dự án chấp nhận bằng chứng trên thẻ quyết định lúc 13:58 giờ Việt Nam, 2026-12-10). Phạm vi: bộ giám sát RC1 kiểu "quan sát và dừng" (I02) cho đúng mã dừng và bằng chứng dương ở 12 tình huống W01–W12 trên máy GitHub windows-2025 thật, không sót tiến trình con hay cháu. Không chứng nhận lõi, không cách ly cứng, không chạy 54 test. Đã chạy đúng 1 lần (run `48491286443`, 06:55 UTC) và **đã khoá lại** (commit `676b65e`, blob `21a13db7`). Workflow `core-rc1-q2-fixtures.yml` (ID `448031302`). Không chạy lại. MSVC mặc định trên máy chạy: 14.52.37025 (đề xuất ghim cho Q3).
+- **C07 (kiểm chứng lõi khi chạy thật):** Q1 xong; Q2 xong; Q3 (chạy 54 test lõi trên Windows) chưa có thiết kế, cần chủ dự án duyệt từng bước.
 - **C08 (tích hợp giao diện native):** chờ F01 và C07.
 - **F01 (chọn thư viện giao diện), R02/R02A/R02B (đăng ký thư viện, cơ sở dữ liệu):** bị chặn.
   - **Đã có bản so sánh trên giấy** (2026-12-10, chủ dự án bảo tranh thủ làm): `AWS_F01_F04_UI_STORAGE_DESK_COMPARISON_v0.1.md` trong thư mục `f01-f04/` của tài liệu dự án trên Claude (cục bộ, SHA256 `f752e3867ef2855240345c61ca1b33612bc242064cb51fde49130573d412dbdd`). Chỉ là gợi ý, **chưa chọn gì**. Gợi ý: giữ egui/eframe làm ứng viên giao diện chính; hạ Iced xuống dự phòng có điều kiện vì chưa hỗ trợ trình đọc màn hình (Narrator); Slint chỉ cân nhắc nếu chủ dự án chấp nhận ngôn ngữ `.slint`. Giữ redb làm ứng viên cơ sở dữ liệu chính nhưng phải chốt lại phiên bản (bản 4.1.0 trong tài liệu đã cũ, mới nhất thấy được là 5.0.0 ngày 2026-11-18) và dùng ghi hai bước cho lần lưu bản thảo; SQLite (rusqlite) là dự phòng, cần duyệt riêng vì là mã C. Rủi ro chưa kiểm: gõ tiếng Việt kiểu Unikey/EVKey (xoá bằng Backspace rồi chèn chữ) và kiểu Telex của Microsoft; chương dài 50.000 từ trong ô soạn thảo của egui. Ghi chú: "R02" trong tài liệu là vòng khoá danh sách thư viện cho egui, bị chặn vì chưa có giới hạn cứng dung lượng tải; câu hỏi cơ sở dữ liệu thuộc F04. Không cài, không tải, không build, không đổi Cargo hay `main`.
@@ -68,8 +69,8 @@ Mục này chỉ ghi **trạng thái hiện tại**, sửa tại chỗ và giữ
 
 **Luồng A: lõi, cổng Q1 → Q2 → Q3.**
 - **Q1: xong** trong phạm vi Q1 (mục 5). Kiểm tra tĩnh MR03 (CLAUDE-MR03-R-STATIC-01) xong, chủ dự án duyệt; báo cáo và bằng chứng nằm trong thư mục `mr03/` của tài liệu dự án trên Claude (cục bộ).
-- **Q2 (thử bộ giám sát trên Windows thật, 12 tình huống W01–W12): ĐÃ CHẠY MỘT LẦN, 12/12 ĐÚNG THIẾT KẾ, ĐÃ KHOÁ LẠI; chờ chủ dự án quyết định nhận làm bằng chứng.** Chủ dự án chọn giám sát kiểu "quan sát và dừng" (I02) và duyệt thiết kế Q2 v0.1; file nháp (đang khoá) ở `docs/experiments/rc1-q2-*`, hồ sơ `docs/gates/c07-core-rc1/C07_RC1_Q2_DRAFT_REVIEW.md`. Duyệt A 06:51 UTC: workflow có hạn ghi lên `main` (commit `fdd6438`, blob `bbea406`, workflow id 448031302). Chủ dự án tự bấm chạy một lần (duyệt B): run `48491286443`, 06:55 UTC, 28 giây, success, tính phí 0 ms, Billing không có khoản phải trả. Bộ đọc Q2 chính thức: `STRUCTURE_REVIEW_REQUIRED`, 12/12 `ORACLE_MATCH`, pwsh khớp ghim Q1; MSVC mặc định trên máy chạy 14.52.37025 (đề xuất ghim cho Q3). Hồ sơ bằng chứng trong thư mục `mr03/q2/run1/` của tài liệu dự án trên Claude (cục bộ). Không chạy lại. Khoá lại lúc 06:58 UTC theo duyệt của chủ dự án: `main` commit `676b65e`, file Q2 trở về bản khoá (blob `21a13db7`, đủ 3 khoá), đọc lại khớp. Tiếp theo: chủ dự án quyết định có nhận làm bằng chứng Q2 không. Q2 không chứng minh lõi đúng; 54 test lõi thuộc Q3.
-- **Q3 (chạy 54 test lõi) và C08:** chưa làm; Q3 chờ Q2, C08 chờ F01 và C07.
+- **Q2: xong** trong phạm vi Q2 (mục 5): chạy một lần (run `48491286443`), 12/12 đúng thiết kế, đã khoá lại, chủ dự án chấp nhận lúc 06:58 UTC. File nháp ở `docs/experiments/rc1-q2-*`, hồ sơ `docs/gates/c07-core-rc1/C07_RC1_Q2_DRAFT_REVIEW.md`; bằng chứng trong thư mục `mr03/q2/` của tài liệu dự án trên Claude (cục bộ). Lịch sử: [`HANDOFF_HISTORY.md`](HANDOFF_HISTORY.md) phần C.
+- **Q3 (chạy 54 test lõi trên Windows) và C08:** chưa làm. Q3 không còn bị chặn bởi Q2; cần thiết kế riêng và các bước duyệt như Q1/Q2 (đề xuất ghim MSVC 14.52.37025). C08 chờ F01 và C07.
 
 **Luồng B: thiết kế W1–W7 (bản nháp cục bộ, NOT RUN).** Các file thiết kế nằm ngoài kho (chủ dự án giữ, hoặc trong tài liệu dự án trên Claude); mã băm ghi trong [`B3_DESIGN_BASELINE_INDEX.md`](B3_DESIGN_BASELINE_INDEX.md). Không phải phê duyệt triển khai.
 
@@ -127,3 +128,4 @@ Mục này chỉ ghi **trạng thái hiện tại**, sửa tại chỗ và giữ
 | 2026-12-10 | Claude (chủ dự án gửi 2 ảnh actionlint và duyệt A trên thẻ quyết định) | Ghi workflow Q2 có hạn 08:00 UTC lên `main`, một file mới (commit `fdd6438`, blob `bbea406`), đọc lại khớp, Q2 chạy 0 lần; gửi chủ dự án các bước duyệt B. Ghi thêm vào mục 4 lần chạy thử 54 test không chính thức của thread khác (không phải bằng chứng Q3). Không chạy gì. | commit chứa dòng này |
 | 2026-12-10 | Claude (chủ dự án tự bấm chạy Q2 một lần, gửi ảnh Billing) | Đọc chỉ-đọc run `48491286443` (success, 28 giây, 0 ms tính phí): 12/12 tình huống `ORACLE_MATCH`, bộ đọc Q2 chính thức `STRUCTURE_REVIEW_REQUIRED`; MSVC mặc định 14.52.37025. Hỏi chủ dự án việc khoá lại. Không chạy lại, không đổi `main`. | commit chứa dòng này |
 | 2026-12-10 | Claude (chủ dự án chọn "Khoá lại ngay" trên thẻ quyết định) | Ghi lại bản khoá Q2 lên `main` (commit `676b65e`, cha `fdd6438`, blob `21a13db7`), đọc lại khớp, đủ 3 khoá; Q1 vẫn khoá; tổng số lần chạy 4. Hỏi chủ dự án có nhận lần chạy làm bằng chứng Q2. | commit chứa dòng này |
+| 2026-12-10 | Claude (chủ dự án chọn "Chấp nhận làm bằng chứng Q2" trên thẻ quyết định) | Ghi Q2 ĐẠT trong phạm vi Q2 (bộ giám sát trên Windows thật, không chứng nhận lõi); cập nhật mục 1, 3, 5, 7. Q3 cần thiết kế và duyệt riêng. Không chạy gì thêm. | commit chứa dòng này |
