@@ -205,8 +205,7 @@ function Invoke-Rc1Q2All([string]$Pwsh,[string]$RunnerTemp) {
             $r = Invoke-Rc1Q2Fixture $Pwsh $RunnerTemp $id
             if ($r.Cleanup -cin @('uncertain','unknown')) { $stop = $true }
         }
-        [Console]::Out.WriteLine((Format-Rc1Q2Fix $r))
+        Write-Output (Format-Rc1Q2Fix $r)
     }
-    [Console]::Out.Flush()
 }
 # No automatic invocation. The Q2 workflow loads this after AST checks.
