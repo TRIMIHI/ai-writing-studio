@@ -15,12 +15,18 @@ resolver = "3"
 [dependencies.eframe]
 version = "=0.38.0"
 default-features = false
-features = ["accesskit", "clipboard", "default_fonts", "system_fonts", "wgpu_no_default_features"]
+features = ["accesskit", "clipboard", "system_fonts", "wgpu_no_default_features"]
 
 [dependencies.wgpu]
 version = "=30.0.0"
 default-features = false
 features = ["dx12", "std", "wgsl"]
+
+# Bundled egui fonts (Ubuntu Light, Hack, icon subset) are on by default, as in
+# candidate A. Build with --no-default-features to leave them out (F04 probe).
+[features]
+default = ["bundled_fonts"]
+bundled_fonts = ["eframe/default_fonts"]
 
 [profile.release]
 debug = false
