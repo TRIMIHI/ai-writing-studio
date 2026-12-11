@@ -1,3 +1,4 @@
+# LOCKED after run 48858886196 (2026-12-11, success). One-shot: do not rerun or re-enable.
 # G1 probes F01/F02/F03 S01 (G1 v0.2, way A). One manual run on a free
 # standard runner, time-boxed. Builds experiments/f01-s01 (pinned reviewed
 # lock) from an exact commit, then runs three window probes: F01 draw check,
@@ -18,7 +19,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   probe:
-    if: ${{ github.repository == 'TRIMIHI/ai-writing-studio' && github.ref == 'refs/heads/main' && github.event.repository.private == false && github.run_attempt == 1 }}
+    if: ${{ false }}
     runs-on: windows-2025
     timeout-minutes: 120
     steps:
