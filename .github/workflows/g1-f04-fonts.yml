@@ -1,0 +1,166 @@
+# G1 probe F04 S01 (G1 v0.2, way A). One manual run on a free standard
+# runner, time-boxed. Builds experiments/f01-s01 (pinned reviewed lock) from
+# an exact commit with and without the bundled egui fonts, then checks that
+# every Vietnamese letter gets a glyph: bundled fonts, Windows system font
+# fallback only, and Segoe UI loaded at run time. Zero cost: public repo,
+# standard runner, no artifacts, no cache, no secrets. Relock after the run.
+name: G1 F04 fonts probe
+'on':
+  workflow_dispatch:
+    inputs:
+      commit:
+        description: Exact 40-character commit holding experiments/f01-s01
+        required: true
+        type: string
+permissions: {}
+concurrency:
+  group: g1-f04-fonts
+  cancel-in-progress: false
+jobs:
+  probe:
+    if: ${{ github.repository == 'TRIMIHI/ai-writing-studio' && github.ref == 'refs/heads/main' && github.event.repository.private == false && github.run_attempt == 1 }}
+    runs-on: windows-2025
+    timeout-minutes: 120
+    steps:
+      - name: Probe
+        shell: pwsh
+        env:
+          PROBE_COMMIT: ${{ inputs.commit }}
+          GIT_TERMINAL_PROMPT: '0'
+          GIT_LFS_SKIP_SMUDGE: '1'
+        run: |
+          $ErrorActionPreference = 'Stop'
+          [Console]::OutputEncoding = [Text.Encoding]::UTF8
+          function Mark([string]$m) { Write-Host ('G1PROBE ' + $m) }
+          # Time box: this activation expires at the end of 2026-12-12 UTC.
+          if ([DateTimeOffset]::UtcNow -ge [DateTimeOffset]::Parse('2026-12-13T00:00:00Z')) { throw 'G1_EXPIRED' }
+          if ($env:RUNNER_ENVIRONMENT -cne 'github-hosted' -or $env:RUNNER_OS -cne 'Windows' -or $env:RUNNER_ARCH -cne 'X64') { throw 'G1_RUNNER' }
+          if ($env:PROBE_COMMIT -cnotmatch '^[0-9a-f]{40}\z') { throw 'G1_COMMIT_INPUT' }
+          $root = Join-Path $env:RUNNER_TEMP 'g1f04'
+          $null = New-Item -ItemType Directory $root
+          Set-Location $root
+
+          # Monitored limits (the runner cannot enforce them; the step stops itself).
+          $driveName = (Get-Item $root).PSDrive.Name
+          $free0 = (Get-PSDrive $driveName).Free
+          $diskLimit = 10GB
+          $netLimit = 1GB
+          function NetRx { [long](Get-NetAdapterStatistics | Measure-Object ReceivedBytes -Sum).Sum }
+          $rx0 = NetRx
+          Mark ('DISK free_start=' + $free0)
+
+          # Exact source, fetched without credentials.
+          git -c credential.helper= init -q src
+          if ($LASTEXITCODE -ne 0) { throw 'G1_GIT' }
+          git -C src -c credential.helper= fetch -q --no-tags --depth=1 https://github.com/TRIMIHI/ai-writing-studio.git $env:PROBE_COMMIT
+          if ($LASTEXITCODE -ne 0) { throw 'G1_GIT' }
+          git -C src -c advice.detachedHead=false checkout -q --detach FETCH_HEAD
+          if ($LASTEXITCODE -ne 0 -or (git -C src rev-parse HEAD) -cne $env:PROBE_COMMIT) { throw 'G1_WRONG_COMMIT' }
+          $proj = Join-Path $root 'src\experiments\f01-s01'
+          $lock = Join-Path $proj 'Cargo.lock'
+          if (!(Test-Path -LiteralPath $lock)) { throw 'G1_NO_LOCK' }
+          Mark ('SOURCE commit=' + $env:PROBE_COMMIT + ' lock_sha256=' + (Get-FileHash $lock -Algorithm SHA256).Hash.ToLower())
+
+          # Preinstalled toolchain only, pinned as in Q3 v0.9. Nothing is installed or updated.
+          $tc = 'C:\Users\runneradmin\.rustup\toolchains\stable-x86_64-pc-windows-msvc\bin'
+          $cargo = Join-Path $tc 'cargo.exe'
+          $rustc = Join-Path $tc 'rustc.exe'
+          $msvc = 'C:\Program Files\Microsoft Visual Studio\18\Enterprise\VC\Tools\MSVC\14.52.37025'
+          $link = $msvc + '\bin\Hostx64\x64\link.exe'
+          $kits = 'C:\Program Files (x86)\Windows Kits\10'
+          $sdk = '10.0.26100.0'
+          foreach ($p in @($cargo, $rustc, $link)) { if (!(Test-Path -LiteralPath $p)) { Mark ('TOOL_MISSING ' + $p); throw 'G1_TOOL_MISSING' } }
+          $rv = (& $rustc -vV) -join ' '
+          $cv = (& $cargo -V) -join ' '
+          Mark ('TOOLS rustc=[' + $rv + '] cargo=[' + $cv + '] link_sha256=' + (Get-FileHash $link -Algorithm SHA256).Hash.ToLower())
+          if ($rv -cnotmatch '^rustc 1\.100\.1 ' -or $rv -cnotmatch 'host: x86_64-pc-windows-msvc' -or $cv -cnotmatch '^cargo 1\.100\.1 ') { throw 'G1_TOOL_DRIFT' }
+
+          # Clean, isolated build environment.
+          $env:CARGO_HOME = Join-Path $root 'cargo-home'
+          $env:CARGO_TARGET_DIR = Join-Path $root 'target'
+          $env:CARGO_TERM_COLOR = 'never'
+          foreach ($v in 'RUSTC_WRAPPER','RUSTC_WORKSPACE_WRAPPER','RUSTFLAGS','CARGO_ENCODED_RUSTFLAGS','CARGO_BUILD_RUSTFLAGS','RUSTUP_TOOLCHAIN') { Remove-Item ('Env:' + $v) -ErrorAction SilentlyContinue }
+          $env:RUSTC = $rustc
+          $env:CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_LINKER = $link
+          $env:PATH = $tc + ';' + $msvc + '\bin\Hostx64\x64;' + $env:PATH
+          $env:INCLUDE = $msvc + '\include;' + $kits + '\Include\' + $sdk + '\ucrt;' + $kits + '\Include\' + $sdk + '\um;' + $kits + '\Include\' + $sdk + '\shared'
+          $env:LIB = $msvc + '\lib\x64;' + $kits + '\Lib\' + $sdk + '\um\x64;' + $kits + '\Lib\' + $sdk + '\ucrt\x64'
+
+          # Keep link.exe from starting the vctip telemetry helper (method proven in Q3 v0.9).
+          $ifeo = 'SOFTWARE\Microsoft\Windows NT\CurrentVersion\Image File Execution Options\vctip.exe'
+          $ifeoMade = $false
+          $existing = [Microsoft.Win32.Registry]::LocalMachine.OpenSubKey($ifeo, $false)
+          if ($null -eq $existing) {
+            $k = [Microsoft.Win32.Registry]::LocalMachine.CreateSubKey($ifeo, $true)
+            try { $k.SetValue('Debugger', (Join-Path $root 'no-such-dir\none.exe'), [Microsoft.Win32.RegistryValueKind]::String) } finally { $k.Dispose() }
+            $ifeoMade = $true
+          } else { $existing.Dispose() }
+          Mark ('VCTIP_BLOCK made=' + $ifeoMade)
+
+          function Run-Watched([string]$label, [string]$exe, [string[]]$argList, [int]$seconds) {
+            $out = Join-Path $root ($label + '.out.txt')
+            $err = Join-Path $root ($label + '.err.txt')
+            $sp = @{ FilePath = $exe; WorkingDirectory = $proj; PassThru = $true; NoNewWindow = $true; RedirectStandardOutput = $out; RedirectStandardError = $err }
+            if ($argList.Count -gt 0) { $sp['ArgumentList'] = $argList }
+            $p = Start-Process @sp
+            $null = $p.Handle
+            $clock = [Diagnostics.Stopwatch]::StartNew()
+            $stop = 'none'
+            while (!$p.HasExited) {
+              Start-Sleep -Milliseconds 500
+              if (((NetRx) - $rx0) -gt $netLimit) { $stop = 'NET_LIMIT' }
+              elseif (($free0 - (Get-PSDrive $driveName).Free) -gt $diskLimit) { $stop = 'DISK_LIMIT' }
+              elseif ($clock.Elapsed.TotalSeconds -gt $seconds) { $stop = 'TIME_LIMIT' }
+              if ($stop -cne 'none') { & taskkill.exe /PID $p.Id /T /F | Out-Null; break }
+            }
+            $p.WaitForExit()
+            $code = if ($stop -cne 'none') { -1 } else { $p.ExitCode }
+            Get-Content -LiteralPath $out -ErrorAction SilentlyContinue | ForEach-Object { Write-Host ('  [' + $label + '] ' + $_) }
+            Get-Content -LiteralPath $err -ErrorAction SilentlyContinue | Select-Object -Last 60 | ForEach-Object { Write-Host ('  [' + $label + ' err] ' + $_) }
+            Mark ('STEP ' + $label + ' exit=' + $code + ' stop=' + $stop + ' ms=' + [long]$clock.Elapsed.TotalMilliseconds + ' rx=' + ((NetRx) - $rx0) + ' disk_used=' + ($free0 - (Get-PSDrive $driveName).Free))
+            return $code
+          }
+
+          $ok = $true
+          try {
+            # Way A: Cargo downloads exactly the locked packages from crates.io and checks each checksum.
+            if ((Run-Watched 'fetch' $cargo @('fetch', '--locked', '--target', 'x86_64-pc-windows-msvc') 1200) -ne 0) { throw 'G1_FETCH' }
+            if ((Run-Watched 'build' $cargo @('build', '--offline', '--locked', '--release', '--target', 'x86_64-pc-windows-msvc', '--bin', 'f04_s01') 3600) -ne 0) { throw 'G1_BUILD' }
+            $rel = Join-Path $env:CARGO_TARGET_DIR 'x86_64-pc-windows-msvc\release'
+            $bundledExe = Join-Path $root 'f04_bundled.exe'
+            Copy-Item -LiteralPath (Join-Path $rel 'f04_s01.exe') -Destination $bundledExe
+            if ((Run-Watched 'build_nofonts' $cargo @('build', '--offline', '--locked', '--release', '--target', 'x86_64-pc-windows-msvc', '--bin', 'f04_s01', '--no-default-features') 3600) -ne 0) { throw 'G1_BUILD_NOFONTS' }
+            $systemExe = Join-Path $root 'f04_system.exe'
+            Copy-Item -LiteralPath (Join-Path $rel 'f04_s01.exe') -Destination $systemExe
+            foreach ($e in $bundledExe, $systemExe) { Mark ('EXE ' + (Split-Path $e -Leaf) + ' bytes=' + (Get-Item -LiteralPath $e).Length + ' sha256=' + (Get-FileHash $e -Algorithm SHA256).Hash.ToLower()) }
+            foreach ($f in 'segoeui.ttf', 'consola.ttf') { $p = Join-Path $env:WINDIR ('Fonts\' + $f); Mark ('FONTFILE ' + $f + ' present=' + (Test-Path -LiteralPath $p)) }
+            Mark ('OS ' + [Environment]::OSVersion.VersionString + ' culture=' + (Get-Culture).Name + ' uiculture=' + (Get-UICulture).Name)
+
+            function Run-F04([string]$label, [string]$exe, [string]$mode) {
+              $out = Join-Path $root ($label + '.out.txt'); $err = Join-Path $root ($label + '.err.txt')
+              $p = Start-Process -FilePath $exe -ArgumentList $mode -WorkingDirectory $root -PassThru -NoNewWindow -RedirectStandardOutput $out -RedirectStandardError $err
+              $null = $p.Handle
+              $clock = [Diagnostics.Stopwatch]::StartNew()
+              if (!$p.WaitForExit(150000)) { & taskkill.exe /PID $p.Id /T /F | Out-Null; Mark ('STEP ' + $label + ' killed=timeout') }
+              if (!$p.WaitForExit(15000)) { Mark ('STEP ' + $label + ' still_running_after_kill') }
+              Get-Content -LiteralPath $out -ErrorAction SilentlyContinue | ForEach-Object { Write-Host ('  [' + $label + '] ' + $_) }
+              Get-Content -LiteralPath $err -ErrorAction SilentlyContinue | Select-Object -Last 30 | ForEach-Object { Write-Host ('  [' + $label + ' err] ' + $_) }
+              $code = if ($p.HasExited) { $p.ExitCode } else { -1 }
+              Mark ('STEP ' + $label + ' exit=' + $code + ' ms=' + [long]$clock.Elapsed.TotalMilliseconds)
+              return $code
+            }
+            # Baseline (bundled fonts) is recorded, not judged; the two no-bundle modes decide.
+            $null = Run-F04 'f04_bundled' $bundledExe 'installed'
+            if ((Run-F04 'f04_system_fallback' $systemExe 'installed') -ne 0) { $ok = $false }
+            if ((Run-F04 'f04_segoe' $systemExe 'segoe') -ne 0) { $ok = $false }
+          } catch {
+            Mark ('FAILED ' + $_.Exception.Message)
+            $ok = $false
+          } finally {
+            if ($ifeoMade) {
+              [Microsoft.Win32.Registry]::LocalMachine.DeleteSubKeyTree($ifeo, $false)
+              Mark ('VCTIP_BLOCK removed=' + ($null -eq [Microsoft.Win32.Registry]::LocalMachine.OpenSubKey($ifeo, $false)))
+            }
+          }
+          Mark ('END ok=' + $ok)
+          if (!$ok) { exit 1 }
