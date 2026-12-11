@@ -42,4 +42,8 @@ Phase 0: specification, architecture and UI design are approved; there is no run
 Ứng dụng máy tính mã nguồn mở để đọc, học, huấn luyện mô hình, viết truyện, kiểm tra chất lượng và xuất bản; viết bằng Rust, ưu tiên Windows, chạy cục bộ. Bắt đầu đọc từ [`docs/HANDOFF.md`](docs/HANDOFF.md) (trạng thái hiện tại) và [`docs/README.md`](docs/README.md) (mục lục tài liệu).
 
 ## License
-Not chosen yet; the project owner will decide before any public release.
+AI Writing Studio is free software, licensed under the GNU General Public License, version 3 or (at your option) any later version (`GPL-3.0-or-later`). The full text is in [`LICENSE`](LICENSE).
+
+Bundled third-party code and fonts keep their own licences. Their texts ship with any release, as listed for each experiment (for example [`experiments/f01-s01/third-party/`](https://github.com/TRIMIHI/ai-writing-studio/tree/experiment/f01-s01/experiments/f01-s01/third-party) on the `experiment/f01-s01` branch).
+
+Giấy phép: GPL-3.0 hoặc mới hơn (xem [`LICENSE`](LICENSE)). Thư viện và phông chữ đi kèm giữ giấy phép riêng của chúng.
