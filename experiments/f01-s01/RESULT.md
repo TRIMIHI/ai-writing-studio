@@ -34,3 +34,15 @@ Windows build set equals the reviewed 148 crates. The F01 window result has
 not been repeated with the pinned lock; the four changes are patch-level.
 
 Licences, SBOM and the vulnerability note: see `third-party/LICENCE_REVIEW.md`.
+
+## G1 probes F01–F03, run 48858886196 (2026-12-11, success)
+
+Workflow `.github/workflows/g1-probes.yml` (main 2a015b5, relocked at e436e0d), commit 1ae7431, free `windows-2025` runner, WARP software renderer (no GPU). Reviewed before the push; seven review points fixed.
+
+- Lock: the runner's file hash 24b4c1ff… is the reviewed lock c7054e71… with CRLF line endings (checked locally). Same 148 Windows crates.
+- Fetch 5.8 s (about 115 MB), build 3 min 3 s (about 1.1 GB disk). Session 2, interactive, 1024x768.
+- **F01 again (pinned lock):** first frame 558 ms, 120 frames, exit 0.
+- **F02 typing and undo:** 82 characters typed with real Windows input (Vietnamese with all tone marks, newline, ü é 末 —) arrived exactly. The emoji 😀 did not arrive: winit 0.30.13 handles each half of a UTF-16 surrogate pair alone when it comes from SendInput, so this was expected and kept out of the pass check. Ctrl+Z after a 1.5 s pause removed the whole typed text in one step (final text was only the stop mark).
+- **F03 long manuscript:** synthetic 60 chapters × 5,000 words (1.33 M characters) built in 2 ms; chapter ids stable and unique; search for "kiếm" found 15,008 matches by both methods. Chapter of 22,287 characters opened with 21.7 ms layout. 300 of 300 typed characters (plus stop mark) arrived. App work per frame while typing: median 2.5 ms, 95th percentile 3.4 ms. But the screen updated only about every 231 ms (95th percentile 249 ms) while typing at one key per 30 ms; the time goes to drawing on the CPU renderer, not to the app. Working set 67 MB, private memory 286 MB.
+
+Open: the 231 ms screen update gap must be measured on a real Windows 11 machine with a GPU before F03 can count as passed; emoji input must be checked with the Windows emoji panel or an IME on a real machine; undo granularity is a design question for the editor.
