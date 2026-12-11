@@ -231,3 +231,11 @@ Chủ dự án dừng Codex và giao lại toàn bộ dự án cho Claude (12:41
 - Kết quả: workflow khoá v0.6 0 lỗi (bước chặn và bước chính); 4 đoạn mã nhúng 0 lỗi; dòng AST của driver v0.6 đúng như bộ kiểm tĩnh dự kiến; danh sách 54 test khớp mã băm đã ghim. Bản mẫu 2099 0 lỗi.
 - Đối chứng: workflow v0.5 cho đúng 4 dòng AST mà lượt chạy thật in ra; bản v0.6 cố ý bỏ một dấu `}` báo 1 lỗi. Kiểm thêm trên cây cú pháp: 0 phát hiện ở 30 hàm bẫy, 34 kiểu và 30 thành phần tĩnh của .NET đều có; các lỗi cài thử đều bị bắt.
 - Giới hạn: chỉ chứng minh cú pháp. Hành vi thật trên Windows (audit, quy tắc SACL, WMI, nhật ký Security) vẫn chưa kiểm chứng. Công cụ và kết quả lưu cục bộ trong tài liệu dự án trên Claude (thư mục `mr03/q3/v6-parse/`).
+
+### 2026-12-11: Q3 v0.6 duyệt A, ghi workflow lên main (Claude)
+
+- Chủ dự án chọn "Duyệt A, ghi lên main" trên thẻ quyết định lúc 02:44:30 UTC. Quy tắc của thẻ: hạn bắt đầu khoảng 60 phút sau lúc ghi; Claude không bấm chạy.
+- Dựng lại lúc 02:45 UTC bằng bộ dựng từ file nháp trên nhánh này (`902983d`), hạn `2026-12-11T03:50:00Z`: 117802 byte, 1805 dòng, SHA256 `f3f573706bde6af30654df4d7c973f354268d27fa7bd26b149056b463d2b1846`, blob `5c1daa7f`. Bản khoá dựng lại trùng file nháp; kiểm tĩnh với hạn này đạt; so với bản mẫu 2099 đã kiểm actionlint chỉ khác chuỗi hạn ở dòng 37 và 39; PowerShell 7.6.10 đọc cú pháp 0 lỗi.
+- Kiểm trước khi ghi: main `28ad5d7` không bảo vệ, 0 ruleset, chưa có file đích, kho công khai id 1489267304, tổng run 9.
+- Ghi lúc 02:46 UTC từ một bản làm việc tách rời của `origin/main`: commit `faa4a47e743b6388e60ff34cf78071f403b30119`, cha `28ad5d7`, đúng một file mới. Đọc lại qua API: blob và từng byte trùng bản đã kiểm. Workflow id 449253748 đang bật, 0 run; tổng run 9.
+- Gửi chủ dự án các bước bấm chạy (approved_commit = `faa4a47e…0119`, hạn 10:50 giờ Việt Nam). Không ghi gì khác lên main trước lượt chạy. Khoá lại (blob khoá `d680c574`) là bước duyệt riêng.
