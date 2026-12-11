@@ -4,7 +4,7 @@
 
 Owner decision (card, 08:56 UTC): "Nghiên cứu chặn vctip (v0.9)", frozen rules kept. This document is the design only. Drafts, checks, writing to main and the run each need their own approval.
 
-Base: dev/core-c01 `7c73de8`; main `10f3055` (v0.8 relocked); v0.8 locked drafts at `68589ea` ([design v0.8](2026-12-11-q3-core-tests-windows-design-v0.8.md)). Research: shared folder `mr03/q3/v8-run1/RESEARCH_VCTIP.md` (Codex thread, with an independent Codex take; both ranked the options the same way).
+Base: dev/core-c01 `7c73de8`; main `10f3055` (v0.8 relocked); v0.8 locked drafts at `68589ea` ([design v0.8](../../archive/q3-specs/2026-12-11-q3-core-tests-windows-design-v0.8.md)). Research: shared folder `mr03/q3/v8-run1/RESEARCH_VCTIP.md` (Codex thread, with an independent Codex take; both ranked the options the same way).
 
 ## 1. Why
 

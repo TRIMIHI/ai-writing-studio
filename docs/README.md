@@ -31,7 +31,7 @@ Các bản thiết kế W1–W7 và gói thiết kế khác do chủ dự án gi
 | [`HANDOFF.md`](HANDOFF.md) | Bàn giao trạng thái dự án (tiếng Việt), cập nhật sau mỗi bước. |
 | [`HANDOFF_HISTORY.md`](HANDOFF_HISTORY.md) | Chi tiết từng bước đã chuyển nguyên văn ra khỏi HANDOFF ngày 10/12; chi tiết bước mới thêm ở cuối. |
 | [`HANDOFF_CHATGPT_2026-12-10.md`](HANDOFF_CHATGPT_2026-12-10.md) | Bàn giao của ChatGPT ngày 10/12, giữ nguyên văn tiếng Anh. |
-| [`archive/`](archive/) | Bản lưu trữ nguyên văn: [`archive/HANDOFF_2026-12-11_full.md`](archive/HANDOFF_2026-12-11_full.md) là HANDOFF đầy đủ trước khi rút gọn ngày 12/12. |
+| [`archive/`](archive/) | Bản lưu trữ nguyên văn: [`archive/HANDOFF_2026-12-11_full.md`](archive/HANDOFF_2026-12-11_full.md) là HANDOFF đầy đủ trước khi rút gọn ngày 12/12; [`archive/q3-drafts/`](archive/q3-drafts/README.md) và [`archive/q3-specs/`](archive/q3-specs/README.md) là bản nháp và thiết kế Q3 cũ v0.1 đến v0.8 (chuyển nguyên vẹn ngày 12/12). |
 | [`product/SPECIFICATION.md`](product/SPECIFICATION.md) | Đặc tả sản phẩm v0.2, đã duyệt 09/12. |
 | [`product/ARCHITECTURE.md`](product/ARCHITECTURE.md) | Kiến trúc kỹ thuật v0.1, đã duyệt 09/12. |
 | [`product/FEASIBILITY.md`](product/FEASIBILITY.md) | Nghiên cứu khả thi vòng 2; đề xuất, chưa chọn thư viện. |
@@ -53,7 +53,7 @@ Các bản thiết kế W1–W7 và gói thiết kế khác do chủ dự án gi
 | [`gates/g1-foundation/`](gates/g1-foundation/) | G1: chuẩn bị chạy thử trên máy ảo | 4 | Chờ; thí nghiệm G1 nhỏ chỉ xét sau Q1 |
 | [`gates/s00-smoke/`](gates/s00-smoke/) | S00: bài thử Rust rất nhỏ | 3 | Đã chạy 1 lần thành công 09/12, chủ dự án chấp nhận |
 | [`gates/f01-ui-dependency/`](gates/f01-ui-dependency/) | F01: chọn thư viện giao diện; R01, R02, R02A | 20 | R01 đã chạy 1 lần thành công; F01, R02, R02A bị chặn |
-| [`gates/c07-core-rc1/`](gates/c07-core-rc1/) | C07: lõi RC1, bộ chạy kiểm thử, Q1, Q2 | 17 | Q1 đạt trong phạm vi Q1 (10/12); Q2 đang làm; Q3, C08 bị chặn |
+| [`gates/c07-core-rc1/`](gates/c07-core-rc1/) | C07: lõi RC1, bộ chạy kiểm thử, Q1, Q2, Q3 (hồ sơ chia vào `q1/`, `q2/`, `q3/`; bản Q3 cũ trong `q3/archive/`) | 27 | Q1, Q2, Q3 đều đạt và đã khoá lại; Q3 đạt với v0.9 (11/12) |
 
 ## Bảng đường dẫn cũ sang mới
 Ngày 2026-12-10, 50 hồ sơ cổng được chuyển từ gốc `docs/` vào `docs/gates/` bằng `git mv`. Tên file và từng byte nội dung giữ nguyên, nên mã băm (blob) không đổi. Các hồ sơ cũ, Cognee và bản thiết kế ngoài kho vẫn ghi đường dẫn cũ: tra bảng này. Link GitHub ghim theo commit vẫn mở được. Trên GitHub, bấm phím `t` rồi gõ tên file cũng tìm ra.
@@ -100,15 +100,15 @@ Ngày 2026-12-10, 50 hồ sơ cổng được chuyển từ gốc `docs/` vào `
 | `docs/C07_RC1_HARNESS_INTEGRATION_V02.md` | [`docs/gates/c07-core-rc1/C07_RC1_HARNESS_INTEGRATION_V02.md`](gates/c07-core-rc1/C07_RC1_HARNESS_INTEGRATION_V02.md) |
 | `docs/C07_RC1_HARNESS_QUALIFICATION_GATE.md` | [`docs/gates/c07-core-rc1/C07_RC1_HARNESS_QUALIFICATION_GATE.md`](gates/c07-core-rc1/C07_RC1_HARNESS_QUALIFICATION_GATE.md) |
 | `docs/C07_RC1_HARNESS_REVIEW.md` | [`docs/gates/c07-core-rc1/C07_RC1_HARNESS_REVIEW.md`](gates/c07-core-rc1/C07_RC1_HARNESS_REVIEW.md) |
-| `docs/C07_RC1_Q1_DISABLED_REGISTRATION_PACKET.md` | [`docs/gates/c07-core-rc1/C07_RC1_Q1_DISABLED_REGISTRATION_PACKET.md`](gates/c07-core-rc1/C07_RC1_Q1_DISABLED_REGISTRATION_PACKET.md) |
-| `docs/C07_RC1_Q1_DISABLED_REGISTRATION_REPORT.md` | [`docs/gates/c07-core-rc1/C07_RC1_Q1_DISABLED_REGISTRATION_REPORT.md`](gates/c07-core-rc1/C07_RC1_Q1_DISABLED_REGISTRATION_REPORT.md) |
-| `docs/C07_RC1_Q1_EVIDENCE_READER_VALIDATION.md` | [`docs/gates/c07-core-rc1/C07_RC1_Q1_EVIDENCE_READER_VALIDATION.md`](gates/c07-core-rc1/C07_RC1_Q1_EVIDENCE_READER_VALIDATION.md) |
-| `docs/C07_RC1_Q1_EXACT_YAML_REVIEW.md` | [`docs/gates/c07-core-rc1/C07_RC1_Q1_EXACT_YAML_REVIEW.md`](gates/c07-core-rc1/C07_RC1_Q1_EXACT_YAML_REVIEW.md) |
-| `docs/C07_RC1_Q1_FINAL_ACTIVATION_READINESS.md` | [`docs/gates/c07-core-rc1/C07_RC1_Q1_FINAL_ACTIVATION_READINESS.md`](gates/c07-core-rc1/C07_RC1_Q1_FINAL_ACTIVATION_READINESS.md) |
-| `docs/C07_RC1_Q1_GRAPHIFY_REVIEW_FEASIBILITY.md` | [`docs/gates/c07-core-rc1/C07_RC1_Q1_GRAPHIFY_REVIEW_FEASIBILITY.md`](gates/c07-core-rc1/C07_RC1_Q1_GRAPHIFY_REVIEW_FEASIBILITY.md) |
-| `docs/C07_RC1_Q1_PRE_ACTIVATION_REVIEW.md` | [`docs/gates/c07-core-rc1/C07_RC1_Q1_PRE_ACTIVATION_REVIEW.md`](gates/c07-core-rc1/C07_RC1_Q1_PRE_ACTIVATION_REVIEW.md) |
-| `docs/C07_RC1_Q1_PRE_REGISTRATION_REVIEW.md` | [`docs/gates/c07-core-rc1/C07_RC1_Q1_PRE_REGISTRATION_REVIEW.md`](gates/c07-core-rc1/C07_RC1_Q1_PRE_REGISTRATION_REVIEW.md) |
-| `docs/C07_RC1_Q1_REVIEWER_HANDOFF.md` | [`docs/gates/c07-core-rc1/C07_RC1_Q1_REVIEWER_HANDOFF.md`](gates/c07-core-rc1/C07_RC1_Q1_REVIEWER_HANDOFF.md) |
+| `docs/C07_RC1_Q1_DISABLED_REGISTRATION_PACKET.md` | [`docs/gates/c07-core-rc1/q1/C07_RC1_Q1_DISABLED_REGISTRATION_PACKET.md`](gates/c07-core-rc1/q1/C07_RC1_Q1_DISABLED_REGISTRATION_PACKET.md) |
+| `docs/C07_RC1_Q1_DISABLED_REGISTRATION_REPORT.md` | [`docs/gates/c07-core-rc1/q1/C07_RC1_Q1_DISABLED_REGISTRATION_REPORT.md`](gates/c07-core-rc1/q1/C07_RC1_Q1_DISABLED_REGISTRATION_REPORT.md) |
+| `docs/C07_RC1_Q1_EVIDENCE_READER_VALIDATION.md` | [`docs/gates/c07-core-rc1/q1/C07_RC1_Q1_EVIDENCE_READER_VALIDATION.md`](gates/c07-core-rc1/q1/C07_RC1_Q1_EVIDENCE_READER_VALIDATION.md) |
+| `docs/C07_RC1_Q1_EXACT_YAML_REVIEW.md` | [`docs/gates/c07-core-rc1/q1/C07_RC1_Q1_EXACT_YAML_REVIEW.md`](gates/c07-core-rc1/q1/C07_RC1_Q1_EXACT_YAML_REVIEW.md) |
+| `docs/C07_RC1_Q1_FINAL_ACTIVATION_READINESS.md` | [`docs/gates/c07-core-rc1/q1/C07_RC1_Q1_FINAL_ACTIVATION_READINESS.md`](gates/c07-core-rc1/q1/C07_RC1_Q1_FINAL_ACTIVATION_READINESS.md) |
+| `docs/C07_RC1_Q1_GRAPHIFY_REVIEW_FEASIBILITY.md` | [`docs/gates/c07-core-rc1/q1/C07_RC1_Q1_GRAPHIFY_REVIEW_FEASIBILITY.md`](gates/c07-core-rc1/q1/C07_RC1_Q1_GRAPHIFY_REVIEW_FEASIBILITY.md) |
+| `docs/C07_RC1_Q1_PRE_ACTIVATION_REVIEW.md` | [`docs/gates/c07-core-rc1/q1/C07_RC1_Q1_PRE_ACTIVATION_REVIEW.md`](gates/c07-core-rc1/q1/C07_RC1_Q1_PRE_ACTIVATION_REVIEW.md) |
+| `docs/C07_RC1_Q1_PRE_REGISTRATION_REVIEW.md` | [`docs/gates/c07-core-rc1/q1/C07_RC1_Q1_PRE_REGISTRATION_REVIEW.md`](gates/c07-core-rc1/q1/C07_RC1_Q1_PRE_REGISTRATION_REVIEW.md) |
+| `docs/C07_RC1_Q1_REVIEWER_HANDOFF.md` | [`docs/gates/c07-core-rc1/q1/C07_RC1_Q1_REVIEWER_HANDOFF.md`](gates/c07-core-rc1/q1/C07_RC1_Q1_REVIEWER_HANDOFF.md) |
 | `docs/C07_RC1_VERIFICATION_GATE.md` | [`docs/gates/c07-core-rc1/C07_RC1_VERIFICATION_GATE.md`](gates/c07-core-rc1/C07_RC1_VERIFICATION_GATE.md) |
 
 Ngày 2026-12-11 (chủ dự án duyệt trên thẻ, 09:09 UTC), 11 tài liệu nền được chuyển từ gốc `docs/` vào `docs/product/`, `docs/process/` và `docs/validation/`, cũng bằng `git mv`, giữ nguyên tên và từng byte. `ROADMAP.md`, hồ sơ cổng và nhật ký vẫn ghi đường dẫn cũ, giữ nguyên văn: tra bảng này.

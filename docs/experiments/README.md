@@ -1,8 +1,8 @@
 # File nháp không chạy (docs/experiments)
 
-*English: inert drafts (workflows, scripts, patches) referenced by the gate records. Nothing here runs on its own; do not move or rename these files.*
+*English: inert drafts (workflows, scripts, patches) referenced by the gate records. Nothing here runs on its own; do not rename these files. Superseded Q3 drafts v0.1–v0.8 were moved unchanged to `../archive/q3-drafts/` on 2026-12-12.*
 
-Mọi file ở đây là bản nháp **không tự chạy**: workflow nằm ngoài `.github/workflows/` nên GitHub không nhận, script PowerShell đều có lệnh `throw` chặn ngay dòng đầu. Hồ sơ các cổng trong [`../gates/`](../gates/) ghi đường dẫn và mã băm của từng file, nên **không chuyển chỗ, không đổi tên** file nào trong thư mục này. File mới thì thêm vào đây và ghi một dòng vào bảng dưới.
+Mọi file ở đây là bản nháp **không tự chạy**: workflow nằm ngoài `.github/workflows/` nên GitHub không nhận, script PowerShell đều có lệnh `throw` chặn ngay dòng đầu. Hồ sơ các cổng trong [`../gates/`](../gates/) ghi đường dẫn và mã băm của từng file, nên **không đổi tên** file nào trong thư mục này. Bản nháp Q3 cũ (v0.1 đến v0.8) đã chuyển nguyên vẹn sang `../archive/q3-drafts/` ngày 2026-12-12; hồ sơ cổng cũ vẫn ghi đường dẫn cũ `docs/experiments/…` của lúc đó. File mới thì thêm vào đây và ghi một dòng vào bảng dưới.
 
 ## F01, R02, R02A (thư viện giao diện, xem `../gates/f01-ui-dependency/`)
 | File | Là gì | Hồ sơ liên quan |
@@ -33,38 +33,7 @@ Mọi file ở đây là bản nháp **không tự chạy**: workflow nằm ngo�
 | `rc1-q2-fixtures.yml.draft` | Workflow Q2 nháp, **đang khoá** (dựng từ 4 script trên) | `C07_RC1_Q2_DRAFT_REVIEW.md` |
 | `rc1-q2-evidence-reader.py.draft` | Bộ đọc bằng chứng Q2 (chỉ kiểm cấu trúc) | `C07_RC1_Q2_DRAFT_REVIEW.md` |
 | `rc1-q2-evidence-reader-fixtures.py.draft` | 16 ca thử tổng hợp cho bộ đọc Q2 (16/16 đạt) | `C07_RC1_Q2_DRAFT_REVIEW.md` |
-| `rc1-q3-verification.ps1.draft` | Bộ điều khiển Q3: ghim công cụ theo kiểm kê Q1, lấy mã RC1 qua git, chạy 54 bài thử lõi | `C07_RC1_Q3_DRAFT_REVIEW.md` |
-| `rc1-q3-verification.yml.draft` | Workflow Q3 nháp, **đang khoá** (dựng từ 4 script và danh sách 54 tên) | `C07_RC1_Q3_DRAFT_REVIEW.md` |
-| `rc1-q3-evidence-reader.py.draft` | Bộ đọc bằng chứng Q3 (dựng lại sổ ghi, kiểm blob và 54 tên) | `C07_RC1_Q3_DRAFT_REVIEW.md` |
-| `rc1-q3-evidence-reader-fixtures.py.draft` | 21 ca thử tổng hợp cho bộ đọc Q3 (21/21 đạt) | `C07_RC1_Q3_DRAFT_REVIEW.md` |
-| `rc1-q3v2-verification.ps1.draft` | Bộ điều khiển Q3 v0.2: ghim cả Git bằng mã băm, lấy mã qua HTTPS bằng Schannel | `C07_RC1_Q3V2_DRAFT_REVIEW.md` |
-| `rc1-q3v2-verification.yml.draft` | Workflow Q3 v0.2 nháp, **đang khoá** (file tương lai `core-rc1-verification-v2.yml`) | `C07_RC1_Q3V2_DRAFT_REVIEW.md` |
-| `rc1-q3v2-evidence-reader.py.draft` | Bộ đọc bằng chứng Q3 v0.2 | `C07_RC1_Q3V2_DRAFT_REVIEW.md` |
-| `rc1-q3v2-evidence-reader-fixtures.py.draft` | 25 ca thử tổng hợp cho bộ đọc Q3 v0.2 (25/25 đạt) | `C07_RC1_Q3V2_DRAFT_REVIEW.md` |
-| `rc1-q3v3-verification.ps1.draft` | Bộ điều khiển Q3 v0.3: Git nhận đúng hai bản đã duyệt (máy cũ, máy mới), mỗi bản gắn chữ phiên bản riêng | `C07_RC1_Q3V3_DRAFT_REVIEW.md` |
-| `rc1-q3v3-verification.yml.draft` | Workflow Q3 v0.3 nháp, **đang khoá** (file tương lai `core-rc1-verification-v3.yml`) | `C07_RC1_Q3V3_DRAFT_REVIEW.md` |
-| `rc1-q3v3-evidence-reader.py.draft` | Bộ đọc bằng chứng Q3 v0.3 | `C07_RC1_Q3V3_DRAFT_REVIEW.md` |
-| `rc1-q3v3-evidence-reader-fixtures.py.draft` | 40 ca thử tổng hợp cho bộ đọc Q3 v0.3 (40/40 đạt) | `C07_RC1_Q3V3_DRAFT_REVIEW.md` |
-| `rc1-q3v4-verification.ps1.draft` | Bộ điều khiển Q3 v0.4: như v0.3, thêm một lần xem chỉ đọc sau khi dừng để ghi tên file gây dừng (dòng POST) | `C07_RC1_Q3V4_DRAFT_REVIEW.md` |
-| `rc1-q3v4-verification.yml.draft` | Workflow Q3 v0.4 nháp, **đang khoá** (file tương lai `core-rc1-verification-v4.yml`) | `C07_RC1_Q3V4_DRAFT_REVIEW.md` |
-| `rc1-q3v4-evidence-reader.py.draft` | Bộ đọc bằng chứng Q3 v0.4 (đọc thêm dòng POST) | `C07_RC1_Q3V4_DRAFT_REVIEW.md` |
-| `rc1-q3v4-evidence-reader-fixtures.py.draft` | 65 ca thử tổng hợp cho bộ đọc Q3 v0.4 (65/65 đạt) | `C07_RC1_Q3V4_DRAFT_REVIEW.md` |
-| `rc1-q3v5-verification.ps1.draft` | Bộ điều khiển Q3 v0.5 INERT: thêm một biến môi trường cho tiến trình con (VSCMD_SKIP_SENDTELEMETRY=1) và lần xem chỉ đọc có giới hạn; đã sửa SV05, SV02, SV04 | `C07_RC1_Q3V5_DRAFT_REVIEW.md`, `C07_RC1_Q3V5_FIX_REVIEW.md` |
-| `rc1-q3v5-verification.yml.draft` | Workflow Q3 v0.5 nháp, **đang khoá** (file tương lai `core-rc1-verification-v5.yml`), dựng lại sau lần sửa | `C07_RC1_Q3V5_DRAFT_REVIEW.md`, `C07_RC1_Q3V5_FIX_REVIEW.md` |
-| `rc1-q3v5-evidence-reader.py.draft` | Bộ đọc bằng chứng Q3 v0.5; đã sửa SV01–SV04 (kiểm mã băm công cụ, metadata, kiểu số, thuộc tính) | `C07_RC1_Q3V5_DRAFT_REVIEW.md`, `C07_RC1_Q3V5_FIX_REVIEW.md` |
-| `rc1-q3v5-evidence-reader-fixtures.py.draft` | 81 ca thử tổng hợp cho bộ đọc Q3 v0.5 (81/81 đạt, chạy trên máy của Claude) | `C07_RC1_Q3V5_DRAFT_REVIEW.md`, `C07_RC1_Q3V5_FIX_REVIEW.md` |
-| `rc1-q3v6-verification.ps1.draft` | Bộ điều khiển Q3 v0.6 INERT: như v0.5, thêm bẫy lỗi (audit của Windows trên thư mục `home`, junction mồi ngoài vùng làm việc, WMI làm nhân chứng thứ hai) để chỉ ra chương trình tạo junction | `C07_RC1_Q3V6_DRAFT_REVIEW.md` |
-| `rc1-q3v6-verification.yml.draft` | Workflow Q3 v0.6 nháp, **đang khoá** (file tương lai `core-rc1-verification-v6.yml`) | `C07_RC1_Q3V6_DRAFT_REVIEW.md` |
-| `rc1-q3v6-evidence-reader.py.draft` | Bộ đọc bằng chứng Q3 v0.6: đọc thêm bản ghi bẫy, kết luận CAUGHT / MISSED / TRAP-FAILED… kèm cách xử lý định trước | `C07_RC1_Q3V6_DRAFT_REVIEW.md` |
-| `rc1-q3v6-evidence-reader-fixtures.py.draft` | 121 ca thử tổng hợp cho bộ đọc Q3 v0.6 (121/121 đạt, chạy trên máy của Claude) | `C07_RC1_Q3V6_DRAFT_REVIEW.md` |
-| `rc1-q3v7-verification.ps1.draft` | Bộ điều khiển Q3 v0.7 INERT: như v0.6, thêm H2 (dời thư mục Internet cache của người dùng máy chạy ra ngoài vùng làm việc, trả lại sau) và sửa bẫy | `C07_RC1_Q3V7_DRAFT_REVIEW.md` |
-| `rc1-q3v7-verification.yml.draft` | Workflow Q3 v0.7 nháp, **đang khoá** (file tương lai `core-rc1-verification-v7.yml`) | `C07_RC1_Q3V7_DRAFT_REVIEW.md` |
-| `rc1-q3v7-evidence-reader.py.draft` | Bộ đọc bằng chứng Q3 v0.7: thêm bản ghi H2 và kết luận H2-CONFIRMED / H2-NO-EFFECT… | `C07_RC1_Q3V7_DRAFT_REVIEW.md` |
-| `rc1-q3v7-evidence-reader-fixtures.py.draft` | 161 ca thử tổng hợp cho bộ đọc Q3 v0.7 (161/161 đạt, chạy trên máy của Claude) | `C07_RC1_Q3V7_DRAFT_REVIEW.md` |
-| `rc1-q3v8-verification.ps1.draft` | Bộ điều khiển Q3 v0.8 INERT: như v0.7, dời thêm thư mục Cookies và History, thêm bản ghi loại lỗi ERR | `C07_RC1_Q3V8_DRAFT_REVIEW.md` |
-| `rc1-q3v8-verification.yml.draft` | Workflow Q3 v0.8 nháp, **đang khoá** (file tương lai `core-rc1-verification-v8.yml`) | `C07_RC1_Q3V8_DRAFT_REVIEW.md` |
-| `rc1-q3v8-evidence-reader.py.draft` | Bộ đọc bằng chứng Q3 v0.8: thêm H2 Cookies/History, bản ghi ERR, kết luận WALK-RACE / WALK-ACCESS… | `C07_RC1_Q3V8_DRAFT_REVIEW.md` |
-| `rc1-q3v8-evidence-reader-fixtures.py.draft` | 214 ca thử tổng hợp cho bộ đọc Q3 v0.8 (214/214 đạt) | `C07_RC1_Q3V8_DRAFT_REVIEW.md` |
+| Q3 v0.1 đến v0.8 (32 file `rc1-q3-*` đến `rc1-q3v8-*`) | Đã chuyển nguyên vẹn (không đổi nội dung, mã băm giữ nguyên) vào [`../archive/q3-drafts/`](../archive/q3-drafts/README.md) ngày 2026-12-12 | Hồ sơ trong `../gates/c07-core-rc1/q3/archive/` |
 | `rc1-q3v9-verification.ps1.draft` | Bộ điều khiển Q3 v0.9 INERT: như v0.8, thêm khoá IFEO chặn vctip.exe trong lúc chạy, xoá sau | `C07_RC1_Q3V9_DRAFT_REVIEW.md` |
 | `rc1-q3v9-verification.yml.draft` | Workflow Q3 v0.9 nháp, **đang khoá** (file tương lai `core-rc1-verification-v9.yml`) | `C07_RC1_Q3V9_DRAFT_REVIEW.md` |
 | `rc1-q3v9-evidence-reader.py.draft` | Bộ đọc Q3 v0.9: thêm bản ghi H3 và kết luận H3-CONFIRMED / H3-LINK-FAILED… | `C07_RC1_Q3V9_DRAFT_REVIEW.md` |

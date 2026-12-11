@@ -1,6 +1,6 @@
 # C07 Core RC1: Q3 v0.9 locked drafts review (2026-12-11)
 
-Owner approval: card "Duyệt thiết kế v0.9", 2026-12-11 08:59 UTC (drafts, local checks, actionlint only). Design: [`2026-12-11-q3-core-tests-windows-design-v0.9.md`](../../superpowers/specs/2026-12-11-q3-core-tests-windows-design-v0.9.md). No main write, no run.
+Owner approval: card "Duyệt thiết kế v0.9", 2026-12-11 08:59 UTC (drafts, local checks, actionlint only). Design: [`2026-12-11-q3-core-tests-windows-design-v0.9.md`](../../../superpowers/specs/2026-12-11-q3-core-tests-windows-design-v0.9.md). No main write, no run.
 
 ## Who did what
 - Claude: design; H3 core (IFEO entry for vctip.exe, `e3_h3` part); review and independent re-check.

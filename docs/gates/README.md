@@ -80,6 +80,10 @@ Ngày 09/12. F01 xét thư viện giao diện native (egui/eframe, wgpu DX12). R
 
 Ngày 09–10/12. Lõi Rust C01–C06 đóng băng thành bản ứng viên RC1 tại commit `bf0c727`; các bản bộ chạy kiểm thử v0.1 đến v0.3; cổng Q1 (đủ điều kiện cho bộ chạy) từ đăng ký đến sẵn sàng kích hoạt. Script và workflow nháp nằm trong [`../experiments/`](../experiments/) (tên bắt đầu bằng `rc1-`). Workflow Q1 thật nằm trên `main`: `.github/workflows/core-rc1-q1-qualification.yml`.
 
+**Sắp xếp (2026-12-12):** hồ sơ Q1 nằm trong `c07-core-rc1/q1/`, Q2 trong `q2/`, Q3 v0.9 (bản đã đạt) trong `q3/`, các bản Q3 v0.1 đến v0.8 trong `q3/archive/`. Hồ sơ chung của RC1 và bộ chạy vẫn ở thư mục gốc `c07-core-rc1/`. Nội dung hồ sơ không đổi, chỉ đường dẫn đổi.
+
+**Trạng thái mới nhất (2026-12-12):** Q1, Q2 và Q3 đều đạt và đã khoá lại; Q3 đạt với v0.9 (run `48752289597`). Đoạn dưới đây là trạng thái ghi ngày 10/12, giữ lại làm lịch sử.
+
 **Trạng thái:** Q1 và Q2 đạt, mỗi cổng chỉ trong phạm vi của nó (run `48486882344` và `48491286443`, chủ dự án chấp nhận ngày 10/12); cả hai workflow đã khoá lại. Q3 chưa đạt: 4 lần chạy đều dừng trước khi chạy 54 bài test lõi. Bản Q3 v0.5 là nháp đang khoá, đã sửa 5 lỗi rà soát và chỉ được kiểm tra trên máy của Claude. C08 bị chặn. Trạng thái mới nhất xem `../HANDOFF.md`.
 
 | # | File | Tiêu đề trong file | Commit tạo |
@@ -91,23 +95,23 @@ Ngày 09–10/12. Lõi Rust C01–C06 đóng băng thành bản ứng viên RC1 
 | 5 | [`C07_RC1_HARNESS_HARDENING_V03.md`](c07-core-rc1/C07_RC1_HARNESS_HARDENING_V03.md) | RC1 Harness Final Hardening v0.3 — static stop record | `aeaf12e` |
 | 6 | [`C07_RC1_BILLING_EVIDENCE_2026-12-09.md`](c07-core-rc1/C07_RC1_BILLING_EVIDENCE_2026-12-09.md) | RC1 Billing evidence — 2026-12-09 | `e5cfc05` |
 | 7 | [`C07_RC1_HARNESS_QUALIFICATION_GATE.md`](c07-core-rc1/C07_RC1_HARNESS_QUALIFICATION_GATE.md) | RC1 Harness Qualification Gate — Q1 inert candidate | `5c67472` |
-| 8 | [`C07_RC1_Q1_PRE_REGISTRATION_REVIEW.md`](c07-core-rc1/C07_RC1_Q1_PRE_REGISTRATION_REVIEW.md) | RC1 Q1 pre-registration review — static evidence only | `4035dd1` |
-| 9 | [`C07_RC1_Q1_DISABLED_REGISTRATION_PACKET.md`](c07-core-rc1/C07_RC1_Q1_DISABLED_REGISTRATION_PACKET.md) | RC1 Q1 disabled registration packet — owner decision B | `4401b8b` |
-| 10 | [`C07_RC1_Q1_DISABLED_REGISTRATION_REPORT.md`](c07-core-rc1/C07_RC1_Q1_DISABLED_REGISTRATION_REPORT.md) | Q1 disabled registration report | `4e88f08` |
-| 11 | [`C07_RC1_Q1_PRE_ACTIVATION_REVIEW.md`](c07-core-rc1/C07_RC1_Q1_PRE_ACTIVATION_REVIEW.md) | Q1 pre-activation review — registered workflow unchanged | `5429c7b` |
-| 12 | [`C07_RC1_Q1_EXACT_YAML_REVIEW.md`](c07-core-rc1/C07_RC1_Q1_EXACT_YAML_REVIEW.md) | Q1 exact uploaded YAML review — 2026-12-09 | `0bd2c7e` |
-| 13 | [`C07_RC1_Q1_EVIDENCE_READER_VALIDATION.md`](c07-core-rc1/C07_RC1_Q1_EVIDENCE_READER_VALIDATION.md) | Q1 evidence reader validation — 2026-12-09 | `c3d2930` |
-| 14 | [`C07_RC1_Q1_FINAL_ACTIVATION_READINESS.md`](c07-core-rc1/C07_RC1_Q1_FINAL_ACTIVATION_READINESS.md) | Q1 final activation readiness — 2026-12-09 | `78da258` |
-| 15 | [`C07_RC1_Q1_GRAPHIFY_REVIEW_FEASIBILITY.md`](c07-core-rc1/C07_RC1_Q1_GRAPHIFY_REVIEW_FEASIBILITY.md) | Q1 Graphify independent review feasibility — 2026-12-09 | `970dd7c` |
-| 16 | [`C07_RC1_Q1_REVIEWER_HANDOFF.md`](c07-core-rc1/C07_RC1_Q1_REVIEWER_HANDOFF.md) | Q1 independent reviewer handoff — 2026-12-09 | `17d49ce` |
-| 17 | [`C07_RC1_Q2_DRAFT_REVIEW.md`](c07-core-rc1/C07_RC1_Q2_DRAFT_REVIEW.md) | Q2 Windows fixtures: draft review record (2026-12-10) | `7c6ec2e` |
-| 18 | [`C07_RC1_Q3_DRAFT_REVIEW.md`](c07-core-rc1/C07_RC1_Q3_DRAFT_REVIEW.md) | Q3 Core tests on Windows: draft review record (2026-12-10) | `436ef58` |
-| 19 | [`C07_RC1_Q3V2_DRAFT_REVIEW.md`](c07-core-rc1/C07_RC1_Q3V2_DRAFT_REVIEW.md) | Q3 v0.2 Core tests on Windows: draft review record (2026-12-10) | `32aecbe` |
-| 20 | [`C07_RC1_Q3V3_DRAFT_REVIEW.md`](c07-core-rc1/C07_RC1_Q3V3_DRAFT_REVIEW.md) | Q3 v0.3 Core tests on Windows: draft review record (2026-12-10) | `09f4c72` |
-| 21 | [`C07_RC1_Q3V4_DRAFT_REVIEW.md`](c07-core-rc1/C07_RC1_Q3V4_DRAFT_REVIEW.md) | Q3 v0.4 Core tests on Windows: draft review record (2026-12-10) | `105a320` |
-| 22 | [`C07_RC1_Q3V5_DRAFT_REVIEW.md`](c07-core-rc1/C07_RC1_Q3V5_DRAFT_REVIEW.md) | C07 Q3 v0.5 draft review — 2026-12-10 | `23fef9b` |
-| 23 | [`C07_RC1_Q3V5_FIX_REVIEW.md`](c07-core-rc1/C07_RC1_Q3V5_FIX_REVIEW.md) | C07 Q3 v0.5 draft fix pass - 2026-12-10 | `cbb747b` |
-| 24 | [`C07_RC1_Q3V6_DRAFT_REVIEW.md`](c07-core-rc1/C07_RC1_Q3V6_DRAFT_REVIEW.md) | C07 Q3 v0.6 trap drafts review - 2026-12-11 | commit chứa dòng này |
-| 25 | [`C07_RC1_Q3V7_DRAFT_REVIEW.md`](c07-core-rc1/C07_RC1_Q3V7_DRAFT_REVIEW.md) | C07 Q3 v0.7 drafts review (H2 cache relocation, trap fixes, external Codex review) - 2026-12-11 | `8494bbe` |
-| 26 | [`C07_RC1_Q3V8_DRAFT_REVIEW.md`](c07-core-rc1/C07_RC1_Q3V8_DRAFT_REVIEW.md) | C07 Q3 v0.8 drafts review (Cookies/History relocation, ERR record, Codex-built checks) - 2026-12-11 | `68589ea` |
-| 27 | [`C07_RC1_Q3V9_DRAFT_REVIEW.md`](c07-core-rc1/C07_RC1_Q3V9_DRAFT_REVIEW.md) | C07 Q3 v0.9 drafts review (IFEO block for vctip.exe) - 2026-12-11 | commit chứa dòng này |
+| 8 | [`C07_RC1_Q1_PRE_REGISTRATION_REVIEW.md`](c07-core-rc1/q1/C07_RC1_Q1_PRE_REGISTRATION_REVIEW.md) | RC1 Q1 pre-registration review — static evidence only | `4035dd1` |
+| 9 | [`C07_RC1_Q1_DISABLED_REGISTRATION_PACKET.md`](c07-core-rc1/q1/C07_RC1_Q1_DISABLED_REGISTRATION_PACKET.md) | RC1 Q1 disabled registration packet — owner decision B | `4401b8b` |
+| 10 | [`C07_RC1_Q1_DISABLED_REGISTRATION_REPORT.md`](c07-core-rc1/q1/C07_RC1_Q1_DISABLED_REGISTRATION_REPORT.md) | Q1 disabled registration report | `4e88f08` |
+| 11 | [`C07_RC1_Q1_PRE_ACTIVATION_REVIEW.md`](c07-core-rc1/q1/C07_RC1_Q1_PRE_ACTIVATION_REVIEW.md) | Q1 pre-activation review — registered workflow unchanged | `5429c7b` |
+| 12 | [`C07_RC1_Q1_EXACT_YAML_REVIEW.md`](c07-core-rc1/q1/C07_RC1_Q1_EXACT_YAML_REVIEW.md) | Q1 exact uploaded YAML review — 2026-12-09 | `0bd2c7e` |
+| 13 | [`C07_RC1_Q1_EVIDENCE_READER_VALIDATION.md`](c07-core-rc1/q1/C07_RC1_Q1_EVIDENCE_READER_VALIDATION.md) | Q1 evidence reader validation — 2026-12-09 | `c3d2930` |
+| 14 | [`C07_RC1_Q1_FINAL_ACTIVATION_READINESS.md`](c07-core-rc1/q1/C07_RC1_Q1_FINAL_ACTIVATION_READINESS.md) | Q1 final activation readiness — 2026-12-09 | `78da258` |
+| 15 | [`C07_RC1_Q1_GRAPHIFY_REVIEW_FEASIBILITY.md`](c07-core-rc1/q1/C07_RC1_Q1_GRAPHIFY_REVIEW_FEASIBILITY.md) | Q1 Graphify independent review feasibility — 2026-12-09 | `970dd7c` |
+| 16 | [`C07_RC1_Q1_REVIEWER_HANDOFF.md`](c07-core-rc1/q1/C07_RC1_Q1_REVIEWER_HANDOFF.md) | Q1 independent reviewer handoff — 2026-12-09 | `17d49ce` |
+| 17 | [`C07_RC1_Q2_DRAFT_REVIEW.md`](c07-core-rc1/q2/C07_RC1_Q2_DRAFT_REVIEW.md) | Q2 Windows fixtures: draft review record (2026-12-10) | `7c6ec2e` |
+| 18 | [`C07_RC1_Q3_DRAFT_REVIEW.md`](c07-core-rc1/q3/archive/C07_RC1_Q3_DRAFT_REVIEW.md) | Q3 Core tests on Windows: draft review record (2026-12-10) | `436ef58` |
+| 19 | [`C07_RC1_Q3V2_DRAFT_REVIEW.md`](c07-core-rc1/q3/archive/C07_RC1_Q3V2_DRAFT_REVIEW.md) | Q3 v0.2 Core tests on Windows: draft review record (2026-12-10) | `32aecbe` |
+| 20 | [`C07_RC1_Q3V3_DRAFT_REVIEW.md`](c07-core-rc1/q3/archive/C07_RC1_Q3V3_DRAFT_REVIEW.md) | Q3 v0.3 Core tests on Windows: draft review record (2026-12-10) | `09f4c72` |
+| 21 | [`C07_RC1_Q3V4_DRAFT_REVIEW.md`](c07-core-rc1/q3/archive/C07_RC1_Q3V4_DRAFT_REVIEW.md) | Q3 v0.4 Core tests on Windows: draft review record (2026-12-10) | `105a320` |
+| 22 | [`C07_RC1_Q3V5_DRAFT_REVIEW.md`](c07-core-rc1/q3/archive/C07_RC1_Q3V5_DRAFT_REVIEW.md) | C07 Q3 v0.5 draft review — 2026-12-10 | `23fef9b` |
+| 23 | [`C07_RC1_Q3V5_FIX_REVIEW.md`](c07-core-rc1/q3/archive/C07_RC1_Q3V5_FIX_REVIEW.md) | C07 Q3 v0.5 draft fix pass - 2026-12-10 | `cbb747b` |
+| 24 | [`C07_RC1_Q3V6_DRAFT_REVIEW.md`](c07-core-rc1/q3/archive/C07_RC1_Q3V6_DRAFT_REVIEW.md) | C07 Q3 v0.6 trap drafts review - 2026-12-11 | commit chứa dòng này |
+| 25 | [`C07_RC1_Q3V7_DRAFT_REVIEW.md`](c07-core-rc1/q3/archive/C07_RC1_Q3V7_DRAFT_REVIEW.md) | C07 Q3 v0.7 drafts review (H2 cache relocation, trap fixes, external Codex review) - 2026-12-11 | `8494bbe` |
+| 26 | [`C07_RC1_Q3V8_DRAFT_REVIEW.md`](c07-core-rc1/q3/archive/C07_RC1_Q3V8_DRAFT_REVIEW.md) | C07 Q3 v0.8 drafts review (Cookies/History relocation, ERR record, Codex-built checks) - 2026-12-11 | `68589ea` |
+| 27 | [`C07_RC1_Q3V9_DRAFT_REVIEW.md`](c07-core-rc1/q3/C07_RC1_Q3V9_DRAFT_REVIEW.md) | C07 Q3 v0.9 drafts review (IFEO block for vctip.exe) - 2026-12-11 | commit chứa dòng này |

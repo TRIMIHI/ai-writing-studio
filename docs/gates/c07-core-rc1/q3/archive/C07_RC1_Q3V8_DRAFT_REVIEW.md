@@ -1,6 +1,6 @@
 # C07 Core RC1: Q3 v0.8 locked drafts review (2026-12-11)
 
-Owner approval: card "Duyệt thiết kế v0.8", 2026-12-11 08:12 UTC (drafts, local checks, actionlint only). Design: [`2026-12-11-q3-core-tests-windows-design-v0.8.md`](../../superpowers/specs/2026-12-11-q3-core-tests-windows-design-v0.8.md). No main write, no run.
+Owner approval: card "Duyệt thiết kế v0.8", 2026-12-11 08:12 UTC (drafts, local checks, actionlint only). Design: [`2026-12-11-q3-core-tests-windows-design-v0.8.md`](../../../../archive/q3-specs/2026-12-11-q3-core-tests-windows-design-v0.8.md). No main write, no run.
 
 ## Who did what
 - Claude: design; new H2X (Cookies, History) and ERR code (`e2_h2x` part); record shapes and rulings; independent re-check and this review.
