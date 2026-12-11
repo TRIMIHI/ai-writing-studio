@@ -1,4 +1,4 @@
-# INERT DRAFT. Q3 Core RC1 verification v0.8; owner-approved design v0.8 2026-12-11. ACTIVATION CANDIDATE.
+# INERT DRAFT. Q3 Core RC1 verification v0.8; owner-approved design v0.8 2026-12-11. LOCKED: no run authorized.
 name: Core RC1 Verification (Q3 v0.8 draft)
 'on':
   workflow_dispatch:
@@ -13,16 +13,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   q3:
-    if: >-
-      ${{ github.repository == 'TRIMIHI/ai-writing-studio' &&
-          github.repository_id == '1489267304' &&
-          github.event.repository.visibility == 'public' &&
-          github.event_name == 'workflow_dispatch' &&
-          github.ref == 'refs/heads/main' &&
-          github.workflow_ref == 'TRIMIHI/ai-writing-studio/.github/workflows/core-rc1-verification-v8.yml@refs/heads/main' &&
-          github.actor == 'TRIMIHI' && github.actor_id == '366771419' &&
-          github.run_number == '1' && github.run_attempt == '1' &&
-          github.workflow_sha == github.sha && github.sha == inputs.approved_commit }}
+    if: ${{ false }}
     runs-on: windows-2025
     timeout-minutes: 10
     steps:
@@ -34,9 +25,10 @@ jobs:
         run: |
           Set-StrictMode -Version Latest
           $ErrorActionPreference = 'Stop'
-          # ACTIVATION CANDIDATE. Start deadline 2026-12-11T09:50:00Z UTC; owner approval A binds these exact bytes.
+          throw 'RC1 Q3 VERIFICATION NOT AUTHORIZED'
+          # EXPIRED PLACEHOLDER. Replace only in a separately reviewed activation candidate.
           # The dispatch input is a consistency check, not proof of owner approval.
-          $expiry = [DateTimeOffset]::ParseExact('2026-12-11T09:50:00Z', "yyyy-MM-dd'T'HH:mm:ss'Z'", [Globalization.CultureInfo]::InvariantCulture, [Globalization.DateTimeStyles]::AssumeUniversal)
+          $expiry = [DateTimeOffset]::ParseExact('2000-01-01T00:00:00Z', "yyyy-MM-dd'T'HH:mm:ss'Z'", [Globalization.CultureInfo]::InvariantCulture, [Globalization.DateTimeStyles]::AssumeUniversal)
           if ([DateTimeOffset]::UtcNow -ge $expiry -or
               $env:GITHUB_REPOSITORY_ID -cne '1489267304' -or
               $env:GITHUB_ACTOR_ID -cne '366771419' -or
