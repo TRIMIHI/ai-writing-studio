@@ -67,7 +67,7 @@ impl eframe::App for Probe {
                 self.checkpoints += 1;
                 println!("F02S01 CHECKPOINT n={} chars={} hex={}", self.checkpoints, len, hex(&self.text));
             }
-            if self.text.ends_with(STOP) && !self.done {
+            if self.text.contains(STOP) && !self.done {
                 self.done = true;
                 println!("F02S01 FINAL chars={} edits={} hex={}", len, self.edits, hex(&self.text));
                 ctx.send_viewport_cmd(egui::ViewportCommand::Close);

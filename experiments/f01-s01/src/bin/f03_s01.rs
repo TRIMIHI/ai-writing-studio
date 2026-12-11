@@ -116,6 +116,7 @@ struct Probe {
     chapter_title: String,
     chapter_id: u64,
     text: String,
+    start_chars: usize,
     last_len: usize,
     last_frame: Option<Instant>,
     typing_ui_ms: Vec<f64>,
@@ -164,18 +165,19 @@ impl eframe::App for Probe {
             if let Some(prev) = self.last_frame {
                 self.typing_gap_ms.push(t0.duration_since(prev).as_secs_f64() * 1000.0);
             }
-            if self.text.ends_with(STOP) && !self.done {
+            if self.text.contains(STOP) && !self.done {
                 self.done = true;
                 let samples = self.typing_ui_ms.len();
                 println!(
-                    "F03S01 TYPING frames={} ui_ms_p50={:.2} ui_ms_p95={:.2} ui_ms_max={:.2} gap_ms_p50={:.2} gap_ms_p95={:.2} chapter_chars={}",
+                    "F03S01 TYPING frames={} ui_ms_p50={:.2} ui_ms_p95={:.2} ui_ms_max={:.2} gap_ms_p50={:.2} gap_ms_p95={:.2} chapter_chars={} typed_chars={}",
                     samples,
                     pct(&mut self.typing_ui_ms, 50.0),
                     pct(&mut self.typing_ui_ms, 95.0),
                     pct(&mut self.typing_ui_ms, 100.0),
                     pct(&mut self.typing_gap_ms, 50.0),
                     pct(&mut self.typing_gap_ms, 95.0),
-                    self.text.chars().count()
+                    self.text.chars().count(),
+                    self.text.chars().count() as i64 - self.start_chars as i64
                 );
                 ctx.send_viewport_cmd(egui::ViewportCommand::Close);
                 return;
@@ -251,6 +253,7 @@ fn main() -> ExitCode {
                 frames: app_frames,
                 chapter_title: ch.title,
                 chapter_id: ch.id,
+                start_chars: ch.body.chars().count(),
                 text: ch.body,
                 last_len: len,
                 last_frame: None,
