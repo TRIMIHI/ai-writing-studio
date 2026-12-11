@@ -1,0 +1,269 @@
+# G1 probes F01/F02/F03 S01 (G1 v0.2, way A). One manual run on a free
+# standard runner, time-boxed. Builds experiments/f01-s01 (pinned reviewed
+# lock) from an exact commit, then runs three window probes: F01 draw check,
+# F02 exact typing and undo, F03 long chapter typing cost. Keyboard input is
+# real Windows input (SendInput) into the probe window. Zero cost: public repo,
+# standard runner, no artifacts, no cache, no secrets. Relock after the run.
+name: G1 F01-F03 probes
+'on':
+  workflow_dispatch:
+    inputs:
+      commit:
+        description: Exact 40-character commit holding experiments/f01-s01
+        required: true
+        type: string
+permissions: {}
+concurrency:
+  group: g1-probes
+  cancel-in-progress: false
+jobs:
+  probe:
+    if: ${{ github.repository == 'TRIMIHI/ai-writing-studio' && github.ref == 'refs/heads/main' && github.event.repository.private == false && github.run_attempt == 1 }}
+    runs-on: windows-2025
+    timeout-minutes: 120
+    steps:
+      - name: Probe
+        shell: pwsh
+        env:
+          PROBE_COMMIT: ${{ inputs.commit }}
+          GIT_TERMINAL_PROMPT: '0'
+          GIT_LFS_SKIP_SMUDGE: '1'
+        run: |
+          $ErrorActionPreference = 'Stop'
+          [Console]::OutputEncoding = [Text.Encoding]::UTF8
+          function Mark([string]$m) { Write-Host ('G1PROBE ' + $m) }
+          # Time box: this activation expires at the end of 2026-12-12 UTC.
+          if ([DateTimeOffset]::UtcNow -ge [DateTimeOffset]::Parse('2026-12-13T00:00:00Z')) { throw 'G1_EXPIRED' }
+          if ($env:RUNNER_ENVIRONMENT -cne 'github-hosted' -or $env:RUNNER_OS -cne 'Windows' -or $env:RUNNER_ARCH -cne 'X64') { throw 'G1_RUNNER' }
+          if ($env:PROBE_COMMIT -cnotmatch '^[0-9a-f]{40}\z') { throw 'G1_COMMIT_INPUT' }
+          $root = Join-Path $env:RUNNER_TEMP 'g1probes'
+          $null = New-Item -ItemType Directory $root
+          Set-Location $root
+
+          # Monitored limits (the runner cannot enforce them; the step stops itself).
+          $driveName = (Get-Item $root).PSDrive.Name
+          $free0 = (Get-PSDrive $driveName).Free
+          $diskLimit = 10GB
+          $netLimit = 1GB
+          function NetRx { [long](Get-NetAdapterStatistics | Measure-Object ReceivedBytes -Sum).Sum }
+          $rx0 = NetRx
+          Mark ('DISK free_start=' + $free0)
+
+          # Exact source, fetched without credentials.
+          git -c credential.helper= init -q src
+          if ($LASTEXITCODE -ne 0) { throw 'G1_GIT' }
+          git -C src -c credential.helper= fetch -q --no-tags --depth=1 https://github.com/TRIMIHI/ai-writing-studio.git $env:PROBE_COMMIT
+          if ($LASTEXITCODE -ne 0) { throw 'G1_GIT' }
+          git -C src -c advice.detachedHead=false checkout -q --detach FETCH_HEAD
+          if ($LASTEXITCODE -ne 0 -or (git -C src rev-parse HEAD) -cne $env:PROBE_COMMIT) { throw 'G1_WRONG_COMMIT' }
+          $proj = Join-Path $root 'src\experiments\f01-s01'
+          $lock = Join-Path $proj 'Cargo.lock'
+          if (!(Test-Path -LiteralPath $lock)) { throw 'G1_NO_LOCK' }
+          Mark ('SOURCE commit=' + $env:PROBE_COMMIT + ' lock_sha256=' + (Get-FileHash $lock -Algorithm SHA256).Hash.ToLower())
+
+          # Preinstalled toolchain only, pinned as in Q3 v0.9. Nothing is installed or updated.
+          $tc = 'C:\Users\runneradmin\.rustup\toolchains\stable-x86_64-pc-windows-msvc\bin'
+          $cargo = Join-Path $tc 'cargo.exe'
+          $rustc = Join-Path $tc 'rustc.exe'
+          $msvc = 'C:\Program Files\Microsoft Visual Studio\18\Enterprise\VC\Tools\MSVC\14.52.37025'
+          $link = $msvc + '\bin\Hostx64\x64\link.exe'
+          $kits = 'C:\Program Files (x86)\Windows Kits\10'
+          $sdk = '10.0.26100.0'
+          foreach ($p in @($cargo, $rustc, $link)) { if (!(Test-Path -LiteralPath $p)) { Mark ('TOOL_MISSING ' + $p); throw 'G1_TOOL_MISSING' } }
+          $rv = (& $rustc -vV) -join ' '
+          $cv = (& $cargo -V) -join ' '
+          Mark ('TOOLS rustc=[' + $rv + '] cargo=[' + $cv + '] link_sha256=' + (Get-FileHash $link -Algorithm SHA256).Hash.ToLower())
+          if ($rv -cnotmatch '^rustc 1\.100\.1 ' -or $rv -cnotmatch 'host: x86_64-pc-windows-msvc' -or $cv -cnotmatch '^cargo 1\.100\.1 ') { throw 'G1_TOOL_DRIFT' }
+
+          # Clean, isolated build environment.
+          $env:CARGO_HOME = Join-Path $root 'cargo-home'
+          $env:CARGO_TARGET_DIR = Join-Path $root 'target'
+          $env:CARGO_TERM_COLOR = 'never'
+          foreach ($v in 'RUSTC_WRAPPER','RUSTC_WORKSPACE_WRAPPER','RUSTFLAGS','CARGO_ENCODED_RUSTFLAGS','CARGO_BUILD_RUSTFLAGS','RUSTUP_TOOLCHAIN') { Remove-Item ('Env:' + $v) -ErrorAction SilentlyContinue }
+          $env:RUSTC = $rustc
+          $env:CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_LINKER = $link
+          $env:PATH = $tc + ';' + $msvc + '\bin\Hostx64\x64;' + $env:PATH
+          $env:INCLUDE = $msvc + '\include;' + $kits + '\Include\' + $sdk + '\ucrt;' + $kits + '\Include\' + $sdk + '\um;' + $kits + '\Include\' + $sdk + '\shared'
+          $env:LIB = $msvc + '\lib\x64;' + $kits + '\Lib\' + $sdk + '\um\x64;' + $kits + '\Lib\' + $sdk + '\ucrt\x64'
+
+          # Keep link.exe from starting the vctip telemetry helper (method proven in Q3 v0.9).
+          $ifeo = 'SOFTWARE\Microsoft\Windows NT\CurrentVersion\Image File Execution Options\vctip.exe'
+          $ifeoMade = $false
+          $existing = [Microsoft.Win32.Registry]::LocalMachine.OpenSubKey($ifeo, $false)
+          if ($null -eq $existing) {
+            $k = [Microsoft.Win32.Registry]::LocalMachine.CreateSubKey($ifeo, $true)
+            try { $k.SetValue('Debugger', (Join-Path $root 'no-such-dir\none.exe'), [Microsoft.Win32.RegistryValueKind]::String) } finally { $k.Dispose() }
+            $ifeoMade = $true
+          } else { $existing.Dispose() }
+          Mark ('VCTIP_BLOCK made=' + $ifeoMade)
+
+          function Run-Watched([string]$label, [string]$exe, [string[]]$argList, [int]$seconds) {
+            $out = Join-Path $root ($label + '.out.txt')
+            $err = Join-Path $root ($label + '.err.txt')
+            $sp = @{ FilePath = $exe; WorkingDirectory = $proj; PassThru = $true; NoNewWindow = $true; RedirectStandardOutput = $out; RedirectStandardError = $err }
+            if ($argList.Count -gt 0) { $sp['ArgumentList'] = $argList }
+            $p = Start-Process @sp
+            $null = $p.Handle
+            $clock = [Diagnostics.Stopwatch]::StartNew()
+            $stop = 'none'
+            while (!$p.HasExited) {
+              Start-Sleep -Milliseconds 500
+              if (((NetRx) - $rx0) -gt $netLimit) { $stop = 'NET_LIMIT' }
+              elseif (($free0 - (Get-PSDrive $driveName).Free) -gt $diskLimit) { $stop = 'DISK_LIMIT' }
+              elseif ($clock.Elapsed.TotalSeconds -gt $seconds) { $stop = 'TIME_LIMIT' }
+              if ($stop -cne 'none') { & taskkill.exe /PID $p.Id /T /F | Out-Null; break }
+            }
+            $p.WaitForExit()
+            $code = if ($stop -cne 'none') { -1 } else { $p.ExitCode }
+            Get-Content -LiteralPath $out -ErrorAction SilentlyContinue | ForEach-Object { Write-Host ('  [' + $label + '] ' + $_) }
+            Get-Content -LiteralPath $err -ErrorAction SilentlyContinue | Select-Object -Last 60 | ForEach-Object { Write-Host ('  [' + $label + ' err] ' + $_) }
+            Mark ('STEP ' + $label + ' exit=' + $code + ' stop=' + $stop + ' ms=' + [long]$clock.Elapsed.TotalMilliseconds + ' rx=' + ((NetRx) - $rx0) + ' disk_used=' + ($free0 - (Get-PSDrive $driveName).Free))
+            return $code
+          }
+
+          $ok = $true
+          $f1 = $null; $f2 = $null; $f3 = $null
+          try {
+            # Way A: Cargo downloads exactly the locked packages from crates.io and checks each checksum.
+            if ((Run-Watched 'fetch' $cargo @('fetch', '--locked', '--target', 'x86_64-pc-windows-msvc') 1200) -ne 0) { throw 'G1_FETCH' }
+            if ((Run-Watched 'build' $cargo @('build', '--offline', '--locked', '--release', '--target', 'x86_64-pc-windows-msvc', '--bins') 3600) -ne 0) { throw 'G1_BUILD' }
+            $rel = Join-Path $env:CARGO_TARGET_DIR 'x86_64-pc-windows-msvc\release'
+            foreach ($b in 'f01-s01-probe','f02_s01','f03_s01') { $e = Join-Path $rel ($b + '.exe'); Mark ('EXE ' + $b + ' bytes=' + (Get-Item -LiteralPath $e).Length + ' sha256=' + (Get-FileHash $e -Algorithm SHA256).Hash.ToLower()) }
+
+            Add-Type -AssemblyName System.Windows.Forms
+            $screens = @([System.Windows.Forms.Screen]::AllScreens | ForEach-Object { [string]$_.Bounds.Width + 'x' + [string]$_.Bounds.Height }) -join ','
+            Mark ('SESSION id=' + [Diagnostics.Process]::GetCurrentProcess().SessionId + ' interactive=' + [Environment]::UserInteractive + ' screens=' + $screens)
+            Add-Type -TypeDefinition @'
+          using System;
+          using System.Runtime.InteropServices;
+          public static class G1Keys {
+            [StructLayout(LayoutKind.Sequential)] struct KEYBDINPUT { public ushort wVk; public ushort wScan; public uint dwFlags; public uint time; public IntPtr dwExtraInfo; }
+            [StructLayout(LayoutKind.Sequential)] struct MOUSEINPUT { public int dx; public int dy; public uint mouseData; public uint dwFlags; public uint time; public IntPtr dwExtraInfo; }
+            [StructLayout(LayoutKind.Explicit)] struct UNION { [FieldOffset(0)] public MOUSEINPUT mi; [FieldOffset(0)] public KEYBDINPUT ki; }
+            [StructLayout(LayoutKind.Sequential)] struct INPUT { public uint type; public UNION u; }
+            [DllImport("user32.dll", SetLastError=true)] static extern uint SendInput(uint n, INPUT[] inputs, int size);
+            [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
+            [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+            [DllImport("user32.dll")] static extern void keybd_event(byte vk, byte scan, uint flags, UIntPtr extra);
+            const uint KEYUP = 2, UNICODE = 4;
+            static uint Send(INPUT[] a) { return SendInput((uint)a.Length, a, Marshal.SizeOf(typeof(INPUT))); }
+            static INPUT K(ushort vk, ushort scan, uint flags) { var i = new INPUT(); i.type = 1; i.u.ki.wVk = vk; i.u.ki.wScan = scan; i.u.ki.dwFlags = flags; return i; }
+            public static uint Unit(char c) { return Send(new[] { K(0, c, UNICODE), K(0, c, UNICODE | KEYUP) }); }
+            public static uint Vk(ushort vk) { return Send(new[] { K(vk, 0, 0), K(vk, 0, KEYUP) }); }
+            public static uint Chord(ushort mod, ushort vk) { return Send(new[] { K(mod, 0, 0), K(vk, 0, 0), K(vk, 0, KEYUP), K(mod, 0, KEYUP) }); }
+            public static bool Front(IntPtr h) { keybd_event(0x12, 0, 0, UIntPtr.Zero); keybd_event(0x12, 0, 2, UIntPtr.Zero); return SetForegroundWindow(h); }
+          }
+          '@
+            function Type-Text([string]$t, [int]$gapMs) {
+              $sent = 0
+              foreach ($ch in $t.ToCharArray()) {
+                if ($ch -eq "`n") { $sent += [G1Keys]::Vk(0x0D) } else { $sent += [G1Keys]::Unit($ch) }
+                Start-Sleep -Milliseconds $gapMs
+              }
+              return $sent
+            }
+            function Start-Probe([string]$name) {
+              $out = Join-Path $root ($name + '.out.txt'); $err = Join-Path $root ($name + '.err.txt')
+              $p = Start-Process -FilePath (Join-Path $rel ($name + '.exe')) -WorkingDirectory $root -PassThru -NoNewWindow -RedirectStandardOutput $out -RedirectStandardError $err
+              $null = $p.Handle
+              return @{ P = $p; Out = $out; Err = $err; Clock = [Diagnostics.Stopwatch]::StartNew() }
+            }
+            function Wait-Line($pr, [string]$pattern, [int]$seconds) {
+              $w = [Diagnostics.Stopwatch]::StartNew()
+              while ($true) {
+                $done = $pr.P.HasExited
+                $l = Get-Content -LiteralPath $pr.Out -ErrorAction SilentlyContinue | Where-Object { $_ -match $pattern } | Select-Object -First 1
+                if ($l) { return $l }
+                if ($done -or $w.Elapsed.TotalSeconds -ge $seconds) { return $null }
+                Start-Sleep -Milliseconds 200
+              }
+            }
+            function Focus-Probe($pr) {
+              for ($i = 0; $i -lt 50 -and $pr.P.MainWindowHandle -eq [IntPtr]::Zero; $i++) { Start-Sleep -Milliseconds 100; $pr.P.Refresh() }
+              $h = $pr.P.MainWindowHandle
+              $set = [G1Keys]::Front($h)
+              Start-Sleep -Milliseconds 300
+              Mark ('FOCUS hwnd=' + $h + ' set=' + $set + ' foreground=' + ([G1Keys]::GetForegroundWindow() -eq $h))
+            }
+            function Finish-Probe($pr, [string]$name, [int]$seconds) {
+              if (!$pr.P.WaitForExit($seconds * 1000)) { & taskkill.exe /PID $pr.P.Id /T /F | Out-Null; Mark ('STEP ' + $name + ' killed=timeout') }
+              if (!$pr.P.WaitForExit(15000)) { Mark ('STEP ' + $name + ' still_running_after_kill') }
+              Get-Content -LiteralPath $pr.Out -ErrorAction SilentlyContinue | ForEach-Object { Write-Host ('  [' + $name + '] ' + $_) }
+              Get-Content -LiteralPath $pr.Err -ErrorAction SilentlyContinue | Select-Object -Last 30 | ForEach-Object { Write-Host ('  [' + $name + ' err] ' + $_) }
+              Mark ('STEP ' + $name + ' exit=' + $pr.P.ExitCode + ' ms=' + [long]$pr.Clock.Elapsed.TotalMilliseconds)
+              return $pr.P.ExitCode
+            }
+            function From-Hex([string]$h) { $b = [byte[]]::new($h.Length / 2); for ($i = 0; $i -lt $b.Length; $i++) { $b[$i] = [Convert]::ToByte($h.Substring(2 * $i, 2), 16) }; return [Text.Encoding]::UTF8.GetString($b) }
+
+            # F01 again, with the pinned reviewed lock.
+            $f1 = Start-Probe 'f01-s01-probe'
+            if ((Finish-Probe $f1 'f01' 90) -ne 0) { $ok = $false }
+
+            # F02: exact typing, a checkpoint, then Ctrl+Z, then stop.
+            $partA = 'Xin chào thế giới. Tiếng Việt có dấu: ắ ằ ẳ ẵ ặ, ơ ư đ Đ.'
+            $partB = 'Chữ khác: ü é 😀 末 — hết.'
+            $f2 = Start-Probe 'f02_s01'
+            $ready = Wait-Line $f2 '^F02S01 READY' 60
+            Mark ('F02 ready=' + [bool]$ready)
+            if ($ready) {
+              Focus-Probe $f2
+              $n = Type-Text ($partA + "`n" + $partB + [string][char]0x23F8) 20
+              Mark ('F02 typed_events=' + $n)
+              $cp = Wait-Line $f2 '^F02S01 CHECKPOINT' 15
+              Start-Sleep -Milliseconds 1500
+              $null = [G1Keys]::Chord(0x11, 0x5A)
+              Start-Sleep -Milliseconds 700
+              $null = Type-Text ([string][char]0x23F9) 20
+              $fin = Wait-Line $f2 '^F02S01 FINAL' 15
+              # Known before the run: winit 0.30.13 finishes each WM_CHAR alone, so a surrogate pair
+              # injected with KEYEVENTF_UNICODE arrives as two halves and is dropped. The emoji is
+              # recorded on its own line (ASTRAL) and is not part of the pass check.
+              $emoji = [char]::ConvertFromUtf32(0x1F600)
+              $expected = ($partA + "`n" + $partB).Replace($emoji, '') + [string][char]0x23F8
+              if ($cp -and $cp -match 'hex=([0-9a-f]+)') {
+                $got = From-Hex $Matches[1]
+                Mark ('F02 ASTRAL arrived=' + $got.Contains($emoji))
+                $gotBmp = $got.Replace($emoji, '')
+                Mark ('F02 CHECK exact_bmp=' + ($gotBmp -ceq $expected) + ' expected_chars=' + $expected.Length + ' got_chars=' + $gotBmp.Length)
+                if ($gotBmp -cne $expected) {
+                  $i = 0; while ($i -lt $expected.Length -and $i -lt $gotBmp.Length -and $expected[$i] -ceq $gotBmp[$i]) { $i++ }
+                  $cp2 = { param($t, $k) (($t.ToCharArray() | Select-Object -Skip ([math]::Max(0, $k - 3)) -First 7 | ForEach-Object { 'U+{0:X4}' -f [int]$_ }) -join ' ') }
+                  Mark ('F02 DIFF index=' + $i + ' expected=[' + (& $cp2 $expected $i) + '] got=[' + (& $cp2 $gotBmp $i) + ']')
+                  $ok = $false
+                }
+              } else { Mark 'F02 CHECK no_checkpoint'; $ok = $false }
+              if ($fin -and $fin -match 'hex=([0-9a-f]+)') {
+                $final = From-Hex $Matches[1]
+                Mark ('F02 UNDO final_chars=' + $final.Length + ' final=' + $final.Replace("`n", '\n'))
+              } else { Mark 'F02 UNDO no_final'; $ok = $false }
+            } else { $ok = $false }
+            if ((Finish-Probe $f2 'f02' 30) -ne 0) { $ok = $false }
+
+            # F03: long chapter, typing cost.
+            $f3 = Start-Probe 'f03_s01'
+            $ready = Wait-Line $f3 '^F03S01 READY' 90
+            Mark ('F03 ready=' + [bool]$ready)
+            if ($ready) {
+              Focus-Probe $f3
+              $n = Type-Text (('Một đoạn mới được gõ thêm vào chương. ' * 8).Substring(0, 300)) 30
+              $f3.P.Refresh()
+              Mark ('F03 typed_events=' + $n + ' working_set_mb=' + [math]::Round($f3.P.WorkingSet64 / 1MB, 1) + ' private_mb=' + [math]::Round($f3.P.PrivateMemorySize64 / 1MB, 1))
+              $null = Type-Text ([string][char]0x23F9) 30
+              $ty = Wait-Line $f3 '^F03S01 TYPING' 30
+              if ($ty -and $ty -match 'typed_chars=(-?\d+)') { Mark ('F03 CHECK typed_chars=' + $Matches[1] + ' expected=301'); if ([int]$Matches[1] -ne 301) { $ok = $false } } else { Mark 'F03 CHECK no_typing_line'; $ok = $false }
+            } else { $ok = $false }
+            if ((Finish-Probe $f3 'f03' 60) -ne 0) { $ok = $false }
+          } catch {
+            Mark ('FAILED ' + $_.Exception.Message)
+            $ok = $false
+          } finally {
+            foreach ($pr in @($f1, $f2, $f3)) {
+              if ($null -ne $pr -and !$pr.P.HasExited) { & taskkill.exe /PID $pr.P.Id /T /F | Out-Null; $null = $pr.P.WaitForExit(15000); Mark ('CLEANUP killed pid=' + $pr.P.Id) }
+            }
+            if ($ifeoMade) {
+              [Microsoft.Win32.Registry]::LocalMachine.DeleteSubKeyTree($ifeo, $false)
+              Mark ('VCTIP_BLOCK removed=' + ($null -eq [Microsoft.Win32.Registry]::LocalMachine.OpenSubKey($ifeo, $false)))
+            }
+          }
+          Mark ('END ok=' + $ok)
+          if (!$ok) { exit 1 }
