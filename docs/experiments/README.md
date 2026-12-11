@@ -57,3 +57,7 @@ Mọi file ở đây là bản nháp **không tự chạy**: workflow nằm ngo�
 | `rc1-q3v6-verification.yml.draft` | Workflow Q3 v0.6 nháp, **đang khoá** (file tương lai `core-rc1-verification-v6.yml`) | `C07_RC1_Q3V6_DRAFT_REVIEW.md` |
 | `rc1-q3v6-evidence-reader.py.draft` | Bộ đọc bằng chứng Q3 v0.6: đọc thêm bản ghi bẫy, kết luận CAUGHT / MISSED / TRAP-FAILED… kèm cách xử lý định trước | `C07_RC1_Q3V6_DRAFT_REVIEW.md` |
 | `rc1-q3v6-evidence-reader-fixtures.py.draft` | 121 ca thử tổng hợp cho bộ đọc Q3 v0.6 (121/121 đạt, chạy trên máy của Claude) | `C07_RC1_Q3V6_DRAFT_REVIEW.md` |
+| `rc1-q3v7-verification.ps1.draft` | Bộ điều khiển Q3 v0.7 INERT: như v0.6, thêm H2 (dời thư mục Internet cache của người dùng máy chạy ra ngoài vùng làm việc, trả lại sau) và sửa bẫy | `C07_RC1_Q3V7_DRAFT_REVIEW.md` |
+| `rc1-q3v7-verification.yml.draft` | Workflow Q3 v0.7 nháp, **đang khoá** (file tương lai `core-rc1-verification-v7.yml`) | `C07_RC1_Q3V7_DRAFT_REVIEW.md` |
+| `rc1-q3v7-evidence-reader.py.draft` | Bộ đọc bằng chứng Q3 v0.7: thêm bản ghi H2 và kết luận H2-CONFIRMED / H2-NO-EFFECT… | `C07_RC1_Q3V7_DRAFT_REVIEW.md` |
+| `rc1-q3v7-evidence-reader-fixtures.py.draft` | 161 ca thử tổng hợp cho bộ đọc Q3 v0.7 (161/161 đạt, chạy trên máy của Claude) | `C07_RC1_Q3V7_DRAFT_REVIEW.md` |

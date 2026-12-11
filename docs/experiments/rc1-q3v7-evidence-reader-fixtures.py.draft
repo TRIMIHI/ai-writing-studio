@@ -1641,6 +1641,18 @@ def test_v7_review_r9(R):
     trap = counted(1, 0, home=0, h2cache=1)
     assert h2_rejects(R, h2=h2, trap=trap, auto=False, files=[fev("[redacted]", 0x100, 7300, VCTIP, 17400)])
 
+def test_v7_review_file_after_chain_rejected(R):
+    # TRAPEV lines are split by position: a file event written after a chain event must be rejected.
+    kw = dict(procev=VCTIP_PROC, files=[fev("home/a", 0x2, 7300, VCTIP, 17400), fev("home/b", 0x2, 7300, VCTIP, 17401)],
+              chains=[cev(7300, 7200, VCTIP, LINK, 17400)])
+    part = trap_part(**kw)
+    assert h2_review(R, **kw)["trap"]["counts"]["fileOut"] == 2
+    ev = [i for i, line in enumerate(part) if line.startswith("RC1Q3 TRAPEV ")]
+    assert len(ev) == 3, ev
+    moved = part[:ev[0]] + [part[ev[1]], part[ev[2]], part[ev[0]]] + part[ev[2] + 1:]
+    assert sorted(moved) == sorted(part) and moved != part
+    assert rejects(R, log(markers(recs=ledger(), post=NOHOME, trap=moved)))
+
 def main():
     loader = SourceFileLoader("rc1_q3_reader", sys.argv[1])
     spec = importlib.util.spec_from_loader("rc1_q3_reader", loader)
