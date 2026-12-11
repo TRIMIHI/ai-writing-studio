@@ -21,10 +21,10 @@ Adaptive Studio · v0.1 · 2026-12-09. Design only; all validation pending. UI01
 Adaptive Studio native Rust desktop, Windows-first, Local-only project default, free/open source, voluntary donate. Reuse UI01/UI02 components and canonical data; no speculative services or dependencies. All proposed feature sequencing subject to feasibility and approved implementation plan. No code, PoC, native audit or dependency selection.
 
 ## Related documents
-- [Specification](../SPECIFICATION.md)
-- [Architecture](../ARCHITECTURE.md)
-- [Technical validation plan](../TECHNICAL_VALIDATION_PLAN.md)
-- [Technical test standards](../TECHNICAL_TEST_STANDARDS.md)
+- [Specification](../product/SPECIFICATION.md)
+- [Architecture](../product/ARCHITECTURE.md)
+- [Technical validation plan](../validation/TECHNICAL_VALIDATION_PLAN.md)
+- [Technical test standards](../validation/TECHNICAL_TEST_STANDARDS.md)
 
 ## Migration history
 Original files preserved in [pre-migration commit](https://github.com/TRIMIHI/ai-writing-studio/tree/766929bdc9208ddf93d1bf3d949561c9a326f7b2). UI01–UI04 moved unchanged; UI05–UI12 split without changing section text. Shared constraints centralized here.

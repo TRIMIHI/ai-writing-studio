@@ -27,7 +27,7 @@ Chủ dự án đã duyệt: Specification v0.2, kiến trúc modular monolith, 
 
 - Không có issue và không có pull request nào.
 - GitHub Actions: 10 run quan sát được (đọc lại 2026-12-11); 4 success (S00, R01, Q1, Q2), 6 failure (Q3 v0.1–v0.6). Q3 v0.6 run `48701012247`, đã khoá lại; không chạy lại.
-- **Cấu trúc tài liệu** (sắp xếp ngày 2026-12-10): mục lục và bảng đường dẫn cũ sang mới ở [`docs/README.md`](README.md). Hồ sơ cổng mới đặt vào `docs/gates/<cổng>/`; file nháp không chạy đặt vào `docs/experiments/` và thêm một dòng vào README của thư mục đó; không thêm file nào ở gốc kho.
+- **Cấu trúc tài liệu** (sắp xếp ngày 2026-12-10 và 2026-12-11): mục lục và bảng đường dẫn cũ sang mới ở [`docs/README.md`](README.md). Tài liệu nền nằm trong `docs/product/`, `docs/process/`, `docs/validation/`; gốc `docs/` chỉ còn mục lục và ba file HANDOFF. Hồ sơ cổng mới đặt vào `docs/gates/<cổng>/`; file nháp không chạy đặt vào `docs/experiments/` và thêm một dòng vào README của thư mục đó; không thêm file nào ở gốc kho.
 - Hai workflow trên nhánh `dev/core-c01` (`g1-smoke.yml`, `r01-registry.yml`) chỉ manual dispatch; push tài liệu không có trigger Actions trong hai workflow này. Không suy ra mọi tích hợp ngoài đều miễn phí.
 
 ## 4. Lõi đã viết (C01 đến C06)
@@ -84,7 +84,7 @@ Mục này chỉ ghi **trạng thái hiện tại**, sửa tại chỗ và giữ
 - **Việc giao cho Codex/Gemini — đã nhận đủ kết quả v0.8 (08:42 UTC); đang giao: không có. (luật chủ dự án 2026-12-11: Claude là thợ chính; giao trước việc chuẩn bị phòng khi Claude hết hạn mức):** Codex nhận việc qua luồng "Claude giao việc cho Codex"; chỉ ghi vào thư mục chung hoặc nhánh phụ, không ghi `dev/core-c01` hay `main`, không chạy cổng. Đã giao và đã nhận về: rà v0.7 (kết quả `mr03/q3/v7-drafts/codex-review/CODEX_REVIEW.md`), sửa bộ đọc (`CODEX_FIX_R.md`, `.diff`); Claude đã kiểm và đưa vào commit `b1d2d9e` và commit chứa dòng này. Đang giao: không có. Gemini: kết nối qua Composio báo khoá API không hợp lệ, chưa dùng được (chủ dự án cần kết nối lại bằng khoá miễn phí). Khi Claude quay lại sau gián đoạn: đọc file này, kiểm từng kết quả trong thư mục trên rồi làm tiếp.
 - **C08:** chờ F01 và C07 (Q3).
 
-**Luồng B: thiết kế W1–W7 (bản nháp cục bộ, NOT RUN).** Các file thiết kế nằm ngoài kho (chủ dự án giữ, hoặc trong tài liệu dự án trên Claude); mã băm ghi trong [`B3_DESIGN_BASELINE_INDEX.md`](B3_DESIGN_BASELINE_INDEX.md). Không phải phê duyệt triển khai.
+**Luồng B: thiết kế W1–W7 (bản nháp cục bộ, NOT RUN).** Các file thiết kế nằm ngoài kho (chủ dự án giữ, hoặc trong tài liệu dự án trên Claude); mã băm ghi trong [`B3_DESIGN_BASELINE_INDEX.md`](product/B3_DESIGN_BASELINE_INDEX.md). Không phải phê duyệt triển khai.
 
 | Phần | Nội dung chính | Ai viết |
 |---|---|---|
@@ -190,4 +190,6 @@ Mục này chỉ ghi **trạng thái hiện tại**, sửa tại chỗ và giữ
 | 2026-12-11 | Claude (chủ dự án báo "đã chạy", 08:53 UTC) | Đọc chỉ-đọc run Q3 v0.8 `48748521153`: H2 xác nhận, lỗi mới `RC1_DESCENDANTS_REMAIN` do vctip.exe còn sống. Chưa khoá lại. | `c5e365a` |
 | 2026-12-11 | Claude (chủ dự án chọn "Duyệt khoá lại" và "Nghiên cứu chặn vctip (v0.9)", 08:55 UTC) | Khoá lại Q3 v0.8 trên `main` (`10f3055`, blob `02a430d5`), đọc lại trùng. Giao nghiên cứu vctip cho luồng Codex. | `7c73de8` |
 | 2026-12-11 | Claude | Viết thiết kế Q3 v0.9 (chỉ tài liệu): chặn link.exe khởi động vctip.exe bằng khoá IFEO, trả lại sau. | `2eb1947` |
+| 2026-12-11 | Claude (chủ dự án: "cho gemini vào đây đảm nhiệm luồng này, sắp xếp lại kho github", 09:03 UTC) | Gemini (gemini-3.5-flash-lite, miễn phí, qua Composio) soạn nháp sắp xếp thư mục; Claude đối chiếu với kho và sửa. Đề xuất v0.2 nằm ngoài kho, trong tài liệu dự án `repo-tidy/`: đợt 1 gom 11 file ở gốc `docs/` vào `docs/product/`, `docs/process/`, `docs/validation/`; đợt 2 (sau Q3) cất bản Q3 cũ. **Chưa dời file nào**, chờ chủ dự án duyệt. | `60c40e3` |
+| 2026-12-11 | Claude (chủ dự án chọn "Làm đợt 1 ngay, đợt 2 sau Q3", 09:09 UTC) | Sắp xếp kho đợt 1: chuyển 11 tài liệu nền từ gốc `docs/` vào `docs/product/`, `docs/process/`, `docs/validation/` bằng `git mv` (11/11 blob giữ nguyên), sửa link ở `docs/README.md` (thêm bảng cũ → mới), `README.md`, `docs/ui/README.md`, HANDOFF phần 3 và 7. 0 link gãy; `src`, Cargo, `.github`, `ROADMAP.md`, gates, experiments, superpowers, `main` không đổi. Chi tiết: HANDOFF_HISTORY phần C. | `5b1a00d` |
 | 2026-12-11 | Claude + Codex (chủ dự án chọn "Duyệt thiết kế v0.9", 08:59 UTC) | File nháp khoá Q3 v0.9 (`rc1-q3v9-*`): khoá IFEO chặn vctip. Kiểm đủ, không ghi `main`, không chạy. | commit chứa dòng này |
