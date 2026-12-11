@@ -1,0 +1,1310 @@
+# INERT DRAFT. Q3 Core RC1 verification v0.7; owner-approved design v0.7 2026-12-11. NOT RUN.
+throw 'RC1 Q3 VERIFICATION NOT AUTHORIZED'
+Set-StrictMode -Version Latest
+$ErrorActionPreference = 'Stop'
+# Requires the monitor, integration and hardening definitions (each minus its line 2) loaded first.
+# The nine pins come from the owner-accepted Q1 inventory (run 48486882344, accepted 2026-12-10 06:28 UTC),
+# runner image 20261129.326.1; Q3 v0.2 run 48497737297 saw the same nine files on image 20261207.335.1.
+# Git accepts exactly two owner-accepted profiles, one per image (design v0.3 section 4.1).
+# Nothing observed in this run is trusted as a pin; observations are only printed for review.
+# v0.5: one child env key; bounded, redacted post-observation. Fix pass 2026-12-10: SV02, SV04, SV05.
+
+function Get-Rc1Q3Pins {
+    [ordered]@{
+        'Pwsh' = @{Path='C:\Program Files\PowerShell\7\pwsh.exe'; Bytes=[long]301384; Sha256='e94166ed9f376559c1359bafb08bc49e463a494c330f67644ec1d9f1ffeb5ee5'}
+        'Cargo' = @{Path='C:\Users\runneradmin\.rustup\toolchains\stable-x86_64-pc-windows-msvc\bin\cargo.exe'; Bytes=[long]27369472; Sha256='2f6ad610878d6bfcb3440ec9164f4260a009527446dde776917dd5d15ce01786'}
+        'Rustc' = @{Path='C:\Users\runneradmin\.rustup\toolchains\stable-x86_64-pc-windows-msvc\bin\rustc.exe'; Bytes=[long]111104; Sha256='f541bdcfb8aa8d620aaefd9d61ef2766261e8aac163f63e210935093d72f92d2'}
+        'RustStd' = @{Path='C:\Users\runneradmin\.rustup\toolchains\stable-x86_64-pc-windows-msvc\lib\rustlib\x86_64-pc-windows-msvc\lib\libstd-1f187c4060916d30.rlib'; Bytes=[long]6049828; Sha256='508ce284672c8c3836f5376f0c6957abefe0c3fe454503dde1c7daae2d2253e5'}
+        'Linker' = @{Path='C:\Program Files\Microsoft Visual Studio\18\Enterprise\VC\Tools\MSVC\14.52.37025\bin\Hostx64\x64\link.exe'; Bytes=[long]3592544; Sha256='6089fbb8ca5d7beb5a69e625bf614ef23ebe07100a987c8a32b121f906e3fb51'}
+        'LibcmtLib' = @{Path='C:\Program Files\Microsoft Visual Studio\18\Enterprise\VC\Tools\MSVC\14.52.37025\lib\x64\libcmt.lib'; Bytes=[long]6516864; Sha256='3e31fc7708c00abdc5f3af055e09b56c846f703754ca85666a4d3493ed2434e8'}
+        'Kernel32Lib' = @{Path='C:\Program Files (x86)\Windows Kits\10\Lib\10.0.26100.0\um\x64\kernel32.lib'; Bytes=[long]311908; Sha256='842f5ce7ad8cf5aab7491b791e7968d2be510ae93f4019d3311797289399d221'}
+        'UcrtLib' = @{Path='C:\Program Files (x86)\Windows Kits\10\Lib\10.0.26100.0\ucrt\x64\ucrt.lib'; Bytes=[long]285588; Sha256='7ef4eac926bf597d2f243f16cdfed7e0db22cb3ca34a1d7e088a84c994a03d66'}
+        'WindowsHeader' = @{Path='C:\Program Files (x86)\Windows Kits\10\Include\10.0.26100.0\um\Windows.h'; Bytes=[long]7511; Sha256='b337d661d03a4abefb7b86a2742ce1ad5d19b57cd8b858bd13e7bbcc1dbeeaaa'}
+    }
+}
+
+function Get-Rc1Q3GitPath { 'C:\Program Files\Git\cmd\git.exe' }
+
+function Get-Rc1Q3GitProfiles {
+    # G1: image 20261129.326.1 (Q1 inventory, seen again in Q3 v0.1 run 48495395501).
+    # G2: image 20261207.335.1 (Q3 v0.2 run 48497737297). Each hash is tied to its own version text.
+    @(
+        @{Name='G1'; Bytes=[long]44872; Sha256='177bc8a9af84fa3a400c694c975fda731d048279c074e1a93947ce8b067ebb48'; Version='git version 2.56.1.windows.1'}
+        @{Name='G2'; Bytes=[long]43864; Sha256='eb67dcd0f977339831558d5cbd0e8896c3b3b78eef50f707df403830e2c6e696'; Version='git version 2.56.1.windows.2'}
+    )
+}
+
+function Get-Rc1Q3GitProfile($Row) {
+    # The accepted profile whose size and hash equal the observed row, or nothing.
+    foreach ($candidate in Get-Rc1Q3GitProfiles) {
+        if ($Row.Exists -and $Row.Bytes -eq $candidate.Bytes -and $Row.Sha256 -ceq $candidate.Sha256) { return $candidate }
+    }
+    $null
+}
+
+function Get-Rc1Q3FileRow([string]$Kind,[string]$Path) {
+    # Observation only: size, SHA-256 and file version of an existing local file. Nothing is executed.
+    $row = [ordered]@{Kind=$Kind; Path=$Path; Exists=$false; Bytes=0L; Sha256='none'; FileVersion=''}
+    try {
+        Assert-Rc1Path $Path
+        $item = Get-Item -LiteralPath $Path -Force -ErrorAction Stop
+        if (-not $item.PSIsContainer -and $item.Length -gt 0 -and $item.Length -le 256MB) {
+            $stream = [IO.File]::OpenRead($Path)
+            try { $sha = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($stream)).ToLowerInvariant() }
+            finally { $stream.Dispose() }
+            $version = [string][Diagnostics.FileVersionInfo]::GetVersionInfo($Path).FileVersion
+            if ($version -cnotmatch '^[ -~]{0,80}$') { $version = 'unprintable' }
+            $row.Bytes = [long]$item.Length
+            $row.Sha256 = $sha
+            $row.FileVersion = $version
+            $row.Exists = $true
+        }
+    } catch {
+        $row.Exists = $false; $row.Bytes = 0L; $row.Sha256 = 'none'; $row.FileVersion = ''
+    }
+    [pscustomobject]$row
+}
+
+function Test-Rc1Q3Binding {
+    # Observe every pin before deciding, so a drifted image yields a complete observation.
+    $rows = [Collections.Generic.List[object]]::new()
+    $pins = Get-Rc1Q3Pins
+    foreach ($kind in @($pins.Keys)) {
+        $pin = $pins[$kind]
+        $row = Get-Rc1Q3FileRow $kind $pin.Path
+        $verdict = 'DRIFT'
+        if (-not $row.Exists) { $verdict = 'MISSING' }
+        elseif ($row.Bytes -eq $pin.Bytes -and $row.Sha256 -ceq $pin.Sha256) { $verdict = 'MATCH' }
+        $row | Add-Member -NotePropertyName Verdict -NotePropertyValue $verdict
+        $rows.Add($row)
+    }
+    # Design v0.3 section 4.1: Git matches only if it equals one of the two accepted profiles.
+    $row = Get-Rc1Q3FileRow 'Git' (Get-Rc1Q3GitPath)
+    $verdict = 'DRIFT'
+    if (-not $row.Exists) { $verdict = 'MISSING' }
+    elseif ($null -ne (Get-Rc1Q3GitProfile $row)) { $verdict = 'MATCH' }
+    $row | Add-Member -NotePropertyName Verdict -NotePropertyValue $verdict
+    $rows.Add($row)
+    $rows.ToArray()
+}
+
+function Get-Rc1Q3GitLayout {
+    # Observation only (design v0.3 section 4.2): names of the top-level entries of the Git folder, to explain a
+    # Git failure. Never trusted, never gated; nothing inside the folder is opened or run.
+    $path = 'C:\Program Files\Git'
+    $names = [Collections.Generic.List[string]]::new()
+    try {
+        Assert-Rc1Path $path
+        foreach ($entry in [IO.DirectoryInfo]::new($path).GetFileSystemInfos()) {
+            $name = [string]$entry.Name
+            if ($name.Length -gt 60) { $name = $name.Substring(0,60) }
+            if ($name -cnotmatch '^[ -~]+$') { $name = 'unprintable' }
+            if (($entry.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) { $name = $name + ' (link)' }
+            $names.Add($name)
+        }
+        $all = $names.ToArray()
+        [Array]::Sort($all,[StringComparer]::Ordinal)
+        $names.Clear()
+        foreach ($name in $all) { if ($names.Count -lt 40) { $names.Add($name) } }
+    } catch {
+        $names.Clear()
+    }
+    [ordered]@{type='observe'; kind='GitLayout'; path=$path; entries=$names.ToArray()}
+}
+
+function Get-Rc1Q3GitSystemConfig {
+    # Observation only (design v0.2 section 4.4): the image's own Git system config. The child environment sets
+    # GIT_CONFIG_NOSYSTEM, so this file does not affect the run; it is printed to explain a transport failure.
+    $empty = [ordered]@{bytes=0L; sha256='none'; ssl=@()}
+    try {
+        $path = 'C:\Program Files\Git\etc\gitconfig'
+        Assert-Rc1Path $path
+        if (-not [IO.File]::Exists($path)) { return $empty }
+        $bytes = [IO.File]::ReadAllBytes($path)
+        if ($bytes.Length -le 0 -or $bytes.Length -gt 65536) { return $empty }
+        $lines = [Collections.Generic.List[string]]::new()
+        foreach ($line in ([Text.Encoding]::ASCII.GetString($bytes) -split '\r?\n')) {
+            $t = $line.Trim()
+            if ($lines.Count -lt 12 -and ($t -match '^\[http' -or $t -match 'ssl')) {
+                if ($t.Length -gt 160) { $t = $t.Substring(0,160) }
+                if ($t -cnotmatch '^[ -~]*$') { $t = 'unprintable' }
+                $lines.Add($t)
+            }
+        }
+        [ordered]@{bytes=[long]$bytes.Length; sha256=(Get-Rc1Q3Sha256 $bytes); ssl=$lines.ToArray()}
+    } catch {
+        $empty
+    }
+}
+
+function Assert-Rc1Q3Binding {
+    if ($env:RUNNER_ENVIRONMENT -cne 'github-hosted' -or $env:RUNNER_OS -cne 'Windows' -or $env:RUNNER_ARCH -cne 'X64') {
+        throw 'RC1_RUNNER_BINDING'
+    }
+    foreach ($row in @(Test-Rc1Q3Binding)) {
+        if ($row.Verdict -ceq 'MISSING') { throw 'RC1_TOOL_BINDING' }
+        if ($row.Verdict -ceq 'DRIFT') { throw 'RC1_TOOL_HASH' }
+    }
+}
+
+function Get-Rc1Q3Environment {
+    # Reviewed constant map for child processes (spec section 10). Every directory must exist on the runner.
+    $msvc = 'C:\Program Files\Microsoft Visual Studio\18\Enterprise\VC\Tools\MSVC\14.52.37025'
+    $kits = 'C:\Program Files (x86)\Windows Kits\10'
+    $sdk = '10.0.26100.0'
+    @{
+        SystemRoot = 'C:\Windows'
+        WINDIR = 'C:\Windows'
+        SystemDrive = 'C:'
+        ComSpec = 'C:\Windows\system32\cmd.exe'
+        PATHEXT = '.COM;.EXE;.BAT;.CMD'
+        NUMBER_OF_PROCESSORS = '4'
+        PROCESSOR_ARCHITECTURE = 'AMD64'
+        PATH = ('C:\Users\runneradmin\.rustup\toolchains\stable-x86_64-pc-windows-msvc\bin;' + $msvc + '\bin\Hostx64\x64;C:\Windows\System32;C:\Windows')
+        INCLUDE = ($msvc + '\include;' + $kits + '\Include\' + $sdk + '\ucrt;' + $kits + '\Include\' + $sdk + '\um;' + $kits + '\Include\' + $sdk + '\shared')
+        LIB = ($msvc + '\lib\x64;' + $kits + '\Lib\' + $sdk + '\um\x64;' + $kits + '\Lib\' + $sdk + '\ucrt\x64')
+    }
+}
+
+function Assert-Rc1Q3GitVersion([string]$Text,[string]$Expected) {
+    # The probe must print exactly the version text of the profile whose hash matched.
+    if ($Expected -cnotmatch '^git version 2\.56\.1\.windows\.[12]$') { throw 'RC1_TOOL_VERSION' }
+    $lines = @($Text -split '\r?\n' | Where-Object { $_ -ne '' })
+    if ($lines.Count -ne 1 -or $lines[0] -cne $Expected) { throw 'RC1_TOOL_VERSION' }
+}
+
+function Invoke-Rc1Q3Sequence([string]$RunnerTemp,[string[]]$ExpectedNames) {
+    # The frozen Invoke-Rc1Sequence steps, with the Q3 binding and a Git version probe tied to the matched profile.
+    # Any stop is recorded as the terminal reason; nothing is retried.
+    $clock = [Diagnostics.Stopwatch]::StartNew()
+    $limits = New-Rc1Limits
+    $root = New-Rc1Workspace $RunnerTemp
+    $evidence = New-Rc1Evidence $root
+    $reason = 'sequence-ended-review-required'
+    try { $null = Start-Rc1Q3Trap $root $clock } catch { $null = $_ } # v0.7 trap
+    try {
+        Assert-Rc1Q3Binding
+        $pins = Get-Rc1Q3Pins
+        $cargo = $pins['Cargo'].Path
+        $rustc = $pins['Rustc'].Path
+        $linker = $pins['Linker'].Path
+        $git = Get-Rc1Q3GitPath
+        $gitProfile = Get-Rc1Q3GitProfile (Get-Rc1Q3FileRow 'Git' $git)
+        if ($null -eq $gitProfile) { throw 'RC1_TOOL_HASH' }
+        $envMap = New-Rc1Environment $root $rustc $linker (Get-Rc1Q3Environment)
+        $envMap['VSCMD_SKIP_SENDTELEMETRY'] = '1'
+        # Design v0.2 section 4.3: HTTPS through Windows Secure Channel and the Windows certificate store, no CA file.
+        $envMap['GIT_CONFIG_COUNT'] = '1'
+        $envMap['GIT_CONFIG_KEY_0'] = 'http.sslBackend'
+        $envMap['GIT_CONFIG_VALUE_0'] = 'schannel'
+        $source = Join-Path $root 'source'
+        $target = Join-Path $root 'target'
+        $evidence.Label = 'rustc-version'
+        $v = Invoke-Rc1Monitored $rustc @('-vV') $source $root $envMap $clock $limits $evidence
+        Assert-Rc1Version (Convert-Rc1Utf8 $v.Out) 'rustc'
+        $evidence.Label = 'cargo-version'
+        $v = Invoke-Rc1Monitored $cargo @('-vV') $source $root $envMap $clock $limits $evidence
+        Assert-Rc1Version (Convert-Rc1Utf8 $v.Out) 'cargo'
+        $evidence.Label = 'git-version'
+        $v = Invoke-Rc1Monitored $git @('--version') $source $root $envMap $clock $limits $evidence
+        Assert-Rc1Q3GitVersion (Convert-Rc1Utf8 $v.Out) $gitProfile.Version
+        $evidence.Label = 'git-source'
+        Import-Rc1Source $git $root $envMap $clock $limits $evidence
+        foreach ($stage in Get-Rc1CommandPlan) {
+            $evidence.Label = $stage.Name
+            Assert-Rc1Source $source
+            Assert-Rc1Q3Binding
+            $result = Invoke-Rc1Monitored $cargo $stage.Args $source $root $envMap $clock $limits $evidence
+            Assert-Rc1Source $source
+            if ($stage.Name -eq 'metadata') { Assert-Rc1Metadata (Convert-Rc1Utf8 $result.Out) $source $target }
+            if ($stage.Name -cin @('debug','release')) { Assert-Rc1Tests (Convert-Rc1Utf8 $result.Out) $ExpectedNames }
+            $null = Measure-Rc1Workspace $root $limits.WorkspaceBytes
+            if ($clock.ElapsedMilliseconds -ge $limits.ElapsedMs) { throw 'RC1_LIMIT_ElapsedMs' }
+        }
+    } catch {
+        $reason = Get-Rc1Reason $_
+    }
+    try { Save-Rc1Terminal $evidence $reason } catch { $reason = Get-Rc1Reason $_ }
+    try { $null = Stop-Rc1Q3Trap $root $clock } catch { $null = $_ } # v0.7 trap
+    [pscustomobject]@{Root=$root; Ledger=$evidence; Reason=$reason}
+}
+
+function Get-Rc1Q3Sha256([byte[]]$Bytes) {
+    [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($Bytes)).ToLowerInvariant()
+}
+
+function Write-Rc1Q3Inv([System.Collections.IDictionary]$Record) {
+    $raw = [Text.Encoding]::UTF8.GetBytes(($Record | ConvertTo-Json -Compress -Depth 4))
+    if ($raw.Length -le 0 -or $raw.Length -gt 4096) { throw 'RC1_EVIDENCE_LIMIT' }
+    Write-Output ('RC1Q3 INV ' + (Get-Rc1Q3Sha256 $raw) + ' ' + [Convert]::ToBase64String($raw))
+}
+
+function New-Rc1Q3PostRecord([string]$Status,[string]$Cleanup) {
+    [ordered]@{type='post'; kind='WorkspaceReparse'; status=$Status; cleanup=$Cleanup
+        driveFormat=''; visited=0; truncated=$false; items=@(); home=@(); tmp=@()}
+}
+function Get-Rc1Q3SafeRelative([string]$Text,[int]$Max) {
+    if ($Text.Length -lt 1 -or $Text.Length -gt $Max -or $Text -cnotmatch '^[A-Za-z0-9_.() /-]+\z') { return '[redacted]' }
+    foreach ($part in $Text.Split('/')) {
+        if ($part -eq '' -or $part -eq '.' -or $part -eq '..' -or $part.EndsWith('.') -or $part.EndsWith(' ')) { return '[redacted]' }
+    }
+    $Text
+}
+function Get-Rc1Q3AttributeText([IO.FileAttributes]$Attributes) {
+    # Fixed names in a fixed order (at most 75 characters); any other set bit is shown only as Other.
+    $value = [long]$Attributes
+    $found = [Collections.Generic.List[string]]::new()
+    $flags = [ordered]@{ReadOnly=1; Hidden=2; System=4; Directory=16; ReparsePoint=1024; NotContentIndexed=8192}
+    foreach ($key in $flags.Keys) { if (($value -band $flags[$key]) -ne 0) { $found.Add($key) } }
+    if (($value -band (-bnot [long]9239)) -ne 0) { $found.Add('Other') }
+    $found -join ', '
+}
+function Assert-Rc1Q3OrdinaryPath([string]$Path,[bool]$Directory,[Diagnostics.Stopwatch]$Clock) {
+    # Root-to-leaf attribute check. Best effort, not race-proof.
+    if ($Path.Length -gt 1024 -or $Path -cnotmatch '^[A-Za-z]:\\' -or $Path.Substring(2).Contains(':')) { throw 'RC1_Q3_OBSERVE_PATH' }
+    $full = [IO.Path]::GetFullPath($Path)
+    if (-not [string]::Equals($full,$Path,[StringComparison]::OrdinalIgnoreCase)) { throw 'RC1_Q3_OBSERVE_PATH' }
+    $drive = [IO.Path]::GetPathRoot($full)
+    $current = $drive
+    $parts = @($full.Substring($drive.Length).Split([char]'\') | Where-Object { $_ -ne '' })
+    for ($i=0; $i -le $parts.Count; $i++) {
+        if ($Clock.ElapsedMilliseconds -ge 2000) { throw 'RC1_Q3_OBSERVE_BUDGET' }
+        if ($i -gt 0) { $current = [IO.Path]::Combine($current,$parts[$i-1]) }
+        $attrs = [IO.File]::GetAttributes($current)
+        if (($attrs -band [IO.FileAttributes]::ReparsePoint) -ne 0) { throw 'RC1_Q3_OBSERVE_PATH' }
+        $isDir = ($attrs -band [IO.FileAttributes]::Directory) -ne 0
+        if (($i -lt $parts.Count -and -not $isDir) -or ($i -eq $parts.Count -and $isDir -ne $Directory)) { throw 'RC1_Q3_OBSERVE_PATH' }
+    }
+}
+function Test-Rc1Q3ObservedCleanup([string]$Root,[string]$RunnerTemp,$Ledger,[string]$Reason,[Diagnostics.Stopwatch]$Clock) {
+    # Read only a bounded first header of the harness's own last command evidence.
+    if ([string]::IsNullOrEmpty($Root) -or $null -eq $Ledger) { return $false }
+    try {
+        if ($Ledger.Broken -or -not $Ledger.Terminal -or $Ledger.Count -lt 1 -or $Ledger.Count -gt 64) { return $false }
+        if ([IO.Path]::GetFileName($Root) -cnotmatch '^rc1-[0-9a-f]{32}\z') { return $false }
+        if (-not [string]::Equals([IO.Path]::GetDirectoryName($Root),$RunnerTemp.TrimEnd('\'),[StringComparison]::OrdinalIgnoreCase)) { return $false }
+        Assert-Rc1Q3OrdinaryPath $Root $true $Clock
+        $dir = [IO.Path]::Combine($Root,'logs')
+        if (-not [string]::Equals($dir,[string]$Ledger.Dir,[StringComparison]::OrdinalIgnoreCase)) { return $false }
+        $path = [IO.Path]::Combine($dir,('command-{0:D3}.jsonl' -f $Ledger.Count))
+        Assert-Rc1Q3OrdinaryPath $path $false $Clock
+        $stream = [IO.File]::Open($path,[IO.FileMode]::Open,[IO.FileAccess]::Read,[IO.FileShare]::Read)
+        try {
+            $buf = [Collections.Generic.List[byte]]::new()
+            $ended = $false
+            for ($i=0; $i -lt 4096; $i++) {
+                if ($Clock.ElapsedMilliseconds -ge 2000) { return $false }
+                $ch = $stream.ReadByte()
+                if ($ch -eq 10) { $ended=$true; break }
+                if ($ch -lt 0) { return $false }
+                $buf.Add([byte]$ch)
+            }
+            if (-not $ended) { return $false }
+            $header = [Text.UTF8Encoding]::new($false,$true).GetString($buf.ToArray()) | ConvertFrom-Json -AsHashtable -Depth 4
+            if ($header.type -cne 'command' -or $header.seq -ne $Ledger.Count -or $header.cleanup -cne 'observed-empty') { return $false }
+            # A stop raised while saving a command record leaves the previous record last, so its cleanup says nothing
+            # about the command that ran after it. Trust the header only when no record can be missing.
+            if ($Reason -ceq 'sequence-ended-review-required') { return $true }
+            if ($header.failed -is [bool] -and $header.failed -and $header.reason -ceq $Reason) { return $true }
+            return ($Reason -cmatch '^RC1_[A-Za-z0-9_]{1,80}\z' -and $Reason -cnotmatch '^RC1_(EVIDENCE_[A-Za-z0-9_]+|INVALID_COUNTER|PATH|REPARSE_POINT|UNCLASSIFIED_ERROR)\z')
+        } finally { $stream.Dispose() }
+    } catch { return $false }
+}
+function Get-Rc1Q3WorkspaceReparse([string]$Root,[string]$RunnerTemp,$Ledger,[string]$Reason) {
+    $clock = [Diagnostics.Stopwatch]::StartNew()
+    $record = New-Rc1Q3PostRecord 'unavailable' 'unverified'
+    if (-not (Test-Rc1Q3ObservedCleanup $Root $RunnerTemp $Ledger $Reason $clock)) { return $record }
+    $record.cleanup = 'observed-empty'; $record.status = 'complete'
+    $items = [Collections.Generic.List[object]]::new()
+    $homeNames = [Collections.Generic.List[string]]::new()
+    $tmpNames = [Collections.Generic.List[string]]::new()
+    try {
+        Assert-Rc1Q3OrdinaryPath $Root $true $clock
+        $drive = [IO.DriveInfo]::new([IO.Path]::GetPathRoot($Root))
+        $format = [string]$drive.DriveFormat
+        if ($format -cmatch '^[A-Za-z0-9-]{1,16}\z') { $record.driveFormat=$format }
+        $prefix = $Root.TrimEnd('\') + '\'
+        $stack = [Collections.Generic.Stack[string]]::new()
+        $stack.Push($Root)
+        $options = [IO.EnumerationOptions]::new()
+        $options.AttributesToSkip = [IO.FileAttributes]0
+        $options.IgnoreInaccessible = $false
+        $options.RecurseSubdirectories = $false
+        $options.ReturnSpecialDirectories = $false
+        while ($stack.Count -gt 0 -and -not $record.truncated) {
+            if ($clock.ElapsedMilliseconds -ge 2000 -or $record.visited -ge 20000) { $record.truncated=$true; break }
+            $dir = $stack.Pop()
+            if ($dir -cne $Root -and -not $dir.StartsWith($prefix,[StringComparison]::OrdinalIgnoreCase)) { throw 'RC1_Q3_OBSERVE_PATH' }
+            Assert-Rc1Q3OrdinaryPath $dir $true $clock
+            $iter = [IO.DirectoryInfo]::new($dir).EnumerateFileSystemInfos('*',$options).GetEnumerator()
+            try {
+                while ($true) {
+                    if ($clock.ElapsedMilliseconds -ge 2000 -or $record.visited -ge 20000) { $record.truncated=$true; break }
+                    if (-not $iter.MoveNext()) { break }
+                    $record.visited++
+                    $entry = $iter.Current
+                    $full = [string]$entry.FullName
+                    if (-not $full.StartsWith($prefix,[StringComparison]::OrdinalIgnoreCase)) { throw 'RC1_Q3_OBSERVE_PATH' }
+                    $relative = $full.Substring($prefix.Length).Replace('\','/')
+                    $attrs = $entry.Attributes
+                    $isDir = ($attrs -band [IO.FileAttributes]::Directory) -ne 0
+                    $isLink = ($attrs -band [IO.FileAttributes]::ReparsePoint) -ne 0
+                    $names = $null
+                    if ([string]::Equals($dir,([IO.Path]::Combine($Root,'home')),[StringComparison]::OrdinalIgnoreCase)) { $names=$homeNames }
+                    if ([string]::Equals($dir,([IO.Path]::Combine($Root,'tmp')),[StringComparison]::OrdinalIgnoreCase)) { $names=$tmpNames }
+                    if ($null -ne $names) {
+                        if ($names.Count -ge 15) { $record.truncated=$true; break }
+                        $name = Get-Rc1Q3SafeRelative ([string]$entry.Name) 40
+                        if ($name.Contains('/')) { $name='[redacted]' }
+                        if ($isLink) { $name += ' (link)' }
+                        $names.Add($name)
+                    }
+                    if ($isLink) {
+                        if ($items.Count -ge 10) { $record.truncated=$true; break }
+                        # Never inspect the target, size or timestamp through a reparse entry.
+                        $items.Add([ordered]@{path=(Get-Rc1Q3SafeRelative $relative 160); dir=$isDir
+                            attributes=(Get-Rc1Q3AttributeText $attrs); bytes=$(if ($isDir) { 0 } else { -1 }); created=''; linkTarget='[redacted]'})
+                    } elseif ($isDir) {
+                        if ($stack.Count -ge 256 -or $full.Length -gt 1024) { $record.truncated=$true; break }
+                        $stack.Push($full)
+                    }
+                }
+            } finally { $iter.Dispose() }
+        }
+        if ($clock.ElapsedMilliseconds -ge 2000) { $record.truncated=$true }
+        if ($record.truncated) { $record.status='partial' }
+    } catch {
+        $record.truncated=$true
+        if ($clock.ElapsedMilliseconds -ge 2000) { $record.status='partial' } else { $record.status='error' }
+    }
+    # Never name a local $home: it is PowerShell's read-only, all-scope $HOME and the assignment would throw.
+    $homeList = $homeNames.ToArray(); $tmpList = $tmpNames.ToArray()
+    [Array]::Sort($homeList,[StringComparer]::Ordinal); [Array]::Sort($tmpList,[StringComparer]::Ordinal)
+    $record.items = $items.ToArray(); $record.home = $homeList; $record.tmp = $tmpList
+    $record
+}
+function Write-Rc1Q3Post([string]$Root,[string]$RunnerTemp,$Ledger,[string]$Reason) {
+    $raw = $null
+    try {
+        $raw = [Text.Encoding]::UTF8.GetBytes(((Get-Rc1Q3WorkspaceReparse $Root $RunnerTemp $Ledger $Reason) | ConvertTo-Json -Compress -Depth 5))
+        if ($raw.Length -le 0 -or $raw.Length -gt 8192) { $raw=$null }
+    } catch { $raw=$null }
+    if ($null -eq $raw) {
+        $raw = [Text.Encoding]::UTF8.GetBytes(((New-Rc1Q3PostRecord 'error' 'unverified') | ConvertTo-Json -Compress -Depth 5))
+    }
+    Write-Output ('RC1Q3 POST ' + (Get-Rc1Q3Sha256 $raw) + ' ' + [Convert]::ToBase64String($raw))
+}
+
+function Write-Rc1Q3Evidence($Ledger,[string]$Reason) {
+    # Re-emit the local JSONL ledger line by line; the reader rebuilds and re-checks it.
+    $count = 0
+    $total = 0L
+    if ($null -ne $Ledger -and [IO.Directory]::Exists($Ledger.Dir)) {
+        $files = [IO.Directory]::GetFiles($Ledger.Dir,'command-*.jsonl')
+        [Array]::Sort($files,[StringComparer]::Ordinal)
+        $all = [Collections.Generic.List[string]]::new()
+        foreach ($file in $files) { $all.Add($file) }
+        $terminal = Join-Path $Ledger.Dir 'terminal.jsonl'
+        if ([IO.File]::Exists($terminal)) { $all.Add($terminal) }
+        foreach ($file in $all) {
+            $bytes = [IO.File]::ReadAllBytes($file)
+            $total += $bytes.Length
+            $text = [Text.UTF8Encoding]::new($false,$true).GetString($bytes)
+            foreach ($line in ($text -split [string][char]10)) {
+                if ($line -ceq '') { continue }
+                $raw = [Text.Encoding]::UTF8.GetBytes($line)
+                Write-Output ('RC1Q3 REC ' + (Get-Rc1Q3Sha256 $raw) + ' ' + [Convert]::ToBase64String($raw))
+                $count++
+            }
+        }
+    }
+    Write-Output ('RC1Q3 LEDGER_END ' + $count + ' ' + $total)
+    Write-Output ('RC1Q3 TERMINAL ' + $Reason)
+    Write-Output 'RC1Q3 END REVIEW_REQUIRED'
+}
+
+# v0.7 trap begin
+# Q3 v0.7 error trap and H2 (design v0.7, owner-approved 2026-12-11 07:14 UTC; spec v0.6 sections 5.1 to 5.5 and
+# v0.7 sections 5.1 to 5.5). Windows security auditing records which program writes under the workspace home or the
+# relocated Internet cache; a WMI process trace is the second witness. H2 points the runner user's Internet cache
+# folder (one per-user registry value) at a new folder outside the workspace for the sequence, then restores it.
+# Nothing here throws to its caller, writes to the output stream outside Write-Rc1Q3Trap, or touches the ledger.
+# Programs run only through Diagnostics.Process, so the step exit-code variable is never created.
+# State lives only in the script-scope variable Rc1Q3Trap. The frozen rules and the stop reason are unchanged.
+function Get-Rc1Q3AuditSubcategories {
+    # GUIDs avoid localized names (auditpol documentation); the report must still name them as below.
+    @(
+        [ordered]@{Key='fileSystem'; Guid='{0CCE921D-69AE-11D9-BED3-505054503030}'; Name='File System'}
+        [ordered]@{Key='processCreation'; Guid='{0CCE922B-69AE-11D9-BED3-505054503030}'; Name='Process Creation'}
+    )
+}
+function Add-Rc1Q3TrapCode($List,[string]$Code) {
+    if (-not $List.Contains($Code)) { $List.Add($Code) }
+}
+function Invoke-Rc1Q3Auditpol($State,[string[]]$Arguments) {
+    # The only program the trap runs: Windows' own auditpol, by absolute path, output captured, at most 10 s.
+    $info = [System.Diagnostics.ProcessStartInfo]::new([string]$State.AuditpolPath)
+    $info.UseShellExecute = $false
+    $info.CreateNoWindow = $true
+    $info.RedirectStandardOutput = $true
+    $info.RedirectStandardError = $true
+    foreach ($argument in $Arguments) { $info.ArgumentList.Add($argument) }
+    $proc = [System.Diagnostics.Process]::Start($info)
+    try {
+        $outTask = $proc.StandardOutput.ReadToEndAsync()
+        $errTask = $proc.StandardError.ReadToEndAsync()
+        if (-not $proc.WaitForExit(10000)) {
+            try { $proc.Kill() } catch { $null = $_ }
+            throw 'RC1_Q3_TRAP'
+        }
+        $proc.WaitForExit()
+        $null = $errTask.Result
+        [ordered]@{ExitCode=[int]$proc.ExitCode; Out=([string]$outTask.Result).Replace([string][char]0,'')}
+    } finally { $proc.Dispose() }
+}
+function Get-Rc1Q3AuditSetting($State,$Subcategory) {
+    # Exactly one report row with this GUID and its English name; the inclusion setting gives the state.
+    $run = Invoke-Rc1Q3Auditpol $State @('/get',('/subcategory:' + $Subcategory.Guid),'/r')
+    if ($run.ExitCode -ne 0) { return 'unknown' }
+    $found = 'unknown'
+    $rows = 0
+    foreach ($line in ($run.Out -split '\r?\n')) {
+        $cells = $line.Split(',')
+        if ($cells.Length -lt 5) { continue }
+        if (-not [string]::Equals($cells[3].Trim(),[string]$Subcategory.Guid,[StringComparison]::OrdinalIgnoreCase)) { continue }
+        $rows++
+        $setting = $cells[4].Trim()
+        if ($cells[2].Trim() -cne [string]$Subcategory.Name) { $found = 'unknown' }
+        elseif ($setting -ceq 'No Auditing') { $found = 'none' }
+        elseif ($setting -ceq 'Success') { $found = 'success' }
+        elseif ($setting -ceq 'Failure') { $found = 'failure' }
+        elseif ($setting -ceq 'Success and Failure') { $found = 'both' }
+        else { $found = 'unknown' }
+    }
+    if ($rows -ne 1) { return 'unknown' }
+    $found
+}
+function Get-Rc1Q3CrashOnAuditFail($State) {
+    # Spec 5.1 step 1: 'off' only when the option row says Disabled and nothing says Enabled or 2.
+    $run = Invoke-Rc1Q3Auditpol $State @('/get','/option:CrashOnAuditFail','/r')
+    if ($run.ExitCode -ne 0) { return 'unknown' }
+    $off = $false
+    $on = $false
+    foreach ($line in ($run.Out -split '\r?\n')) {
+        if ($line.IndexOf('CrashOnAuditFail',[StringComparison]::OrdinalIgnoreCase) -lt 0) { continue }
+        foreach ($cell in $line.Split(',')) {
+            $value = $cell.Trim()
+            if ([string]::Equals($value,'Disabled',[StringComparison]::OrdinalIgnoreCase)) { $off = $true }
+            if ([string]::Equals($value,'Enabled',[StringComparison]::OrdinalIgnoreCase) -or $value -ceq '2') { $on = $true }
+        }
+    }
+    if ($on) { return 'on' }
+    if ($off) { return 'off' }
+    'unknown'
+}
+function Set-Rc1Q3AuditRule([string]$Path) {
+    # Spec 5.1 step 5. A new DirectorySecurity that holds one audit rule, so only the audit part (SACL) is written;
+    # the owner, group and access rules of the folder stay as they were.
+    $rights = [System.Security.AccessControl.FileSystemRights]'CreateFiles, CreateDirectories, WriteAttributes, WriteExtendedAttributes, Delete'
+    $inherit = [System.Security.AccessControl.InheritanceFlags]'ContainerInherit, ObjectInherit'
+    $rule = [System.Security.AccessControl.FileSystemAuditRule]::new([System.Security.Principal.SecurityIdentifier]::new('S-1-1-0'),$rights,$inherit,[System.Security.AccessControl.PropagationFlags]::None,[System.Security.AccessControl.AuditFlags]::Success)
+    $security = [System.Security.AccessControl.DirectorySecurity]::new()
+    $security.AddAuditRule($rule)
+    [System.IO.FileSystemAclExtensions]::SetAccessControl([System.IO.DirectoryInfo]::new($Path),$security)
+}
+function Test-Rc1Q3AuditRule([string]$Path) {
+    # Read back the folder's own audit rules and look for the rule above (65814 = 0x10116, the five rights).
+    $want = [long]65814
+    $inherit = [System.Security.AccessControl.InheritanceFlags]'ContainerInherit, ObjectInherit'
+    $acl = Get-Acl -LiteralPath $Path -Audit -ErrorAction Stop
+    foreach ($rule in $acl.GetAuditRules($true,$false,[System.Security.Principal.SecurityIdentifier])) {
+        if ([string]$rule.IdentityReference.Value -cne 'S-1-1-0') { continue }
+        if (([long]$rule.FileSystemRights -band $want) -ne $want) { continue }
+        if ($rule.AuditFlags -ne [System.Security.AccessControl.AuditFlags]::Success) { continue }
+        if ($rule.InheritanceFlags -ne $inherit -or $rule.IsInherited) { continue }
+        return $true
+    }
+    $false
+}
+function Get-Rc1Q3SecurityEvents([int[]]$Ids,[datetime]$Since,[int]$Max) {
+    # Security log records, oldest first. Actions runs the step with error action Stop, so the cmdlet's
+    # "no events found" error is caught here and means an empty result.
+    try {
+        @(Get-WinEvent -FilterHashtable @{LogName='Security'; Id=$Ids; StartTime=$Since} -MaxEvents $Max -Oldest -ErrorAction Stop)
+    } catch {
+        if ([string]$_.FullyQualifiedErrorId -cmatch '^NoMatchingEventsFound') { return }
+        throw
+    }
+}
+function Test-Rc1Q3Success($Record) {
+    # Audit Success keyword bit 0x0020000000000000; failure records never count.
+    $keywords = $Record.Keywords
+    if ($null -eq $keywords) { return $false }
+    ([long]$keywords -band [long]9007199254740992) -ne 0
+}
+function Get-Rc1Q3EventFields($Record,[string[]]$Names) {
+    # Only the named EventData fields, from the record's XML; the message text is never used.
+    $fields = @{}
+    $xml = [xml]$Record.ToXml()
+    foreach ($node in $xml.GetElementsByTagName('Data')) {
+        $key = [string]$node.GetAttribute('Name')
+        if ($Names -ccontains $key) { $fields[$key] = [string]$node.InnerText }
+    }
+    $fields
+}
+function Convert-Rc1Q3Hex([string]$Text) {
+    # Process ids and access masks are hex text in these events; -1 when the text is not a 32-bit hex number.
+    if ($Text -cnotmatch '^0x0{0,8}[0-9A-Fa-f]{1,8}\z') { return -1L }
+    [Convert]::ToInt64($Text.Substring(2),16)
+}
+function Get-Rc1Q3TrapMs($State,[datetime]$Utc) {
+    # Ledger clock: anchorMs plus the event's UTC time minus anchorUtc.
+    [long][Math]::Round($State.AnchorMs + ($Utc - $State.AnchorUtc).TotalMilliseconds)
+}
+function Get-Rc1Q3TrapObject([string]$Name,[string]$HomeName) {
+    # Workspace-relative path of an object at or under home, in the form the decoy event showed; '' otherwise.
+    if ([string]::Equals($Name,$HomeName,[StringComparison]::OrdinalIgnoreCase)) { return 'home' }
+    if (-not $Name.StartsWith($HomeName + '\',[StringComparison]::OrdinalIgnoreCase)) { return '' }
+    Get-Rc1Q3SafeRelative ('home/' + $Name.Substring($HomeName.Length + 1).Replace('\','/')) 160
+}
+function Get-Rc1Q3TrapImage([string]$Path) {
+    # Full program path when it is a plain drive path, else the file name only, else redacted.
+    if ($Path -cmatch '^[A-Za-z]:\\[A-Za-z0-9_.() \\-]{1,255}\z') { return $Path }
+    $leaf = $Path.Substring($Path.LastIndexOf('\') + 1)
+    if ($leaf -cmatch '^[A-Za-z0-9_.() -]{1,64}\z') { return $leaf }
+    '[redacted]'
+}
+function Get-Rc1Q3CimValue($Instance,[string]$Name) {
+    $property = $Instance.CimInstanceProperties[$Name]
+    if ($null -eq $property) { return $null }
+    $property.Value
+}
+function Get-Rc1Q3HandleSubcategory($State) {
+    # Spec v0.7 5.2: no Microsoft page gives this GUID, so it is taken from the system's own list by its English
+    # name. Exactly one row may name it, with one GUID-shaped cell; anything else means not found ($null).
+    $run = Invoke-Rc1Q3Auditpol $State @('/list','/subcategory:*','/v','/r')
+    if ($run.ExitCode -ne 0) { return $null }
+    $hits = [System.Collections.Generic.List[string]]::new()
+    foreach ($line in ($run.Out -split '\r?\n')) {
+        $cells = @($line.Split(',') | ForEach-Object { $_.Trim() })
+        if (-not ($cells -ccontains 'Handle Manipulation')) { continue }
+        $guids = @($cells | Where-Object { $_ -cmatch '^\{[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}\}\z' })
+        if ($guids.Count -ne 1) { return $null }
+        $hits.Add([string]$guids[0])
+    }
+    if ($hits.Count -ne 1) { return $null }
+    [ordered]@{Key='handleManipulation'; Guid=$hits[0].ToUpperInvariant(); Name='Handle Manipulation'}
+}
+function Split-Rc1Q3Name([string]$Name) {
+    # Object-name form and the path after the volume part: drive (C:...), device (\Device\HarddiskVolumeN...), other.
+    if ($Name -cmatch '^[A-Za-z]:(\\|\z)') { return [ordered]@{form='drive'; rest=$Name.Substring(2)} }
+    $m = [regex]::Match($Name,'^\\Device\\HarddiskVolume[0-9]{1,3}(?=\\|\z)')
+    if ($m.Success) { return [ordered]@{form='device'; rest=$Name.Substring($m.Length)} }
+    [ordered]@{form='other'; rest=''}
+}
+function Get-Rc1Q3TrapObject7([string]$Name,[string]$HomeName,[string]$CacheName) {
+    # v0.6 home mapping, plus the relocated cache folder (spec v0.7 5.2) as h2cache; '' for anything else.
+    $obj = Get-Rc1Q3TrapObject $Name $HomeName
+    if ($obj -cne '' -or $CacheName -ceq '') { return $obj }
+    if ([string]::Equals($Name,$CacheName,[StringComparison]::OrdinalIgnoreCase)) { return 'h2cache' }
+    if (-not $Name.StartsWith($CacheName + '\',[StringComparison]::OrdinalIgnoreCase)) { return '' }
+    Get-Rc1Q3SafeRelative ('h2cache/' + $Name.Substring($CacheName.Length + 1).Replace('\','/')) 160
+}
+function Get-Rc1Q3Diag($State,$Record,$Fields,[string]$At) {
+    # Spec v0.7 5.2: one unmatched record, reduced to id, success flag, mask, program leaf, name form, tail and a
+    # name relative to the probe, the relocated cache folder or the workspace; anything else is [outside].
+    $name = [string]$Fields['ObjectName']
+    $split = Split-Rc1Q3Name $name
+    $tail = 'none'
+    $rel = '[outside]'
+    if ($split.form -cne 'other') {
+        $areas = [System.Collections.Generic.List[object]]::new()
+        if ([string]$State.Probe -cne '') { $areas.Add(@('probe',$State.Probe.Substring(2),'probe')) }
+        if ([string]$State.H2.Folder -cne '') { $areas.Add(@('h2cache',$State.H2.Folder.Substring(2),'h2cache')) }
+        $areas.Add(@('ws/home',($State.Root.Substring(2) + '\home'),'home'))
+        $areas.Add(@('ws',$State.Root.Substring(2),'none'))
+        foreach ($area in $areas) {
+            if ([string]::Equals($split.rest,$area[1],[StringComparison]::OrdinalIgnoreCase)) { $rel = $area[0]; $tail = $area[2]; break }
+            if ($split.rest.StartsWith($area[1] + '\',[StringComparison]::OrdinalIgnoreCase)) {
+                $rel = Get-Rc1Q3SafeRelative ($area[0] + '/' + $split.rest.Substring($area[1].Length + 1).Replace('\','/')) 160
+                $tail = $area[2]
+                break
+            }
+        }
+    }
+    $image = [string]$Fields['ProcessName']
+    $leaf = $image.Substring($image.LastIndexOf('\') + 1)
+    if ($leaf -cnotmatch '^[A-Za-z0-9_.() -]{1,64}\z') { $leaf = '[redacted]' }
+    $ms = -1L
+    if ($null -ne $Record.TimeCreated) { $ms = Get-Rc1Q3TrapMs $State $Record.TimeCreated.ToUniversalTime() }
+    [ordered]@{diag=$At; id=[long]$Record.Id; ok=[bool](Test-Rc1Q3Success $Record); mask=(Convert-Rc1Q3Hex ([string]$Fields['AccessMask']))
+        image=$leaf; form=[string]$split.form; tail=$tail; rel=$rel; ms=[long]$ms}
+}
+function New-Rc1Q3H2State {
+    [ordered]@{
+        Before='unknown'; Old=$null; Folder=''; FolderCreated=$false; CacheRule=$false; Touched=$false; Armed=$false
+        ResolvedOutside=$false; Listed=$false; Items=[System.Collections.Generic.List[object]]::new(); ItemsTotal=0L
+        ItemsTruncated=$false; Restored=$false; Codes=[System.Collections.Generic.List[string]]::new()
+    }
+}
+function New-Rc1Q3TrapState([string]$Root,[System.Diagnostics.Stopwatch]$Clock) {
+    [ordered]@{
+        Root=$Root; Clock=$Clock; Collected=$false
+        DriverPid=[long][Environment]::ProcessId; DriverImage=[string][Environment]::ProcessPath
+        ArmUtc=[DateTime]::UtcNow; AnchorUtc=[DateTime]::UtcNow; AnchorMs=0L; ArmMs=0L; EndMs=0L; GraceMs=0L
+        AuditpolPath=''; AuditpolSha256='none'; AuditpolBytes=0L; CrashOnAuditFail='unknown'
+        Before=[ordered]@{fileSystem='unknown'; processCreation='unknown'}
+        After=[ordered]@{fileSystem='unknown'; processCreation='unknown'}
+        Touched=$false; Armed=$false; Restored=$false; HomeRule=$false; Prefix=''; Probe=''
+        Handle=[ordered]@{Sub=$null; Touched=$false; Armed=$false; Before='unknown'; After='unknown'}
+        Decoy=[ordered]@{caught=$false; pidMatch=$false; objectForm='none'; cleaned=$false}
+        FileControl=$false; WaitSeen=@{}; WaitDiag=[System.Collections.Generic.List[object]]::new(); WaitUnmatched=0L
+        FinalDiag=[System.Collections.Generic.List[object]]::new(); FinalUnmatched=0L
+        TrapCodes=[System.Collections.Generic.List[string]]::new(); ProcCodes=[System.Collections.Generic.List[string]]::new()
+        Registered=[System.Collections.Generic.List[string]]::new(); ProcEvents=[System.Collections.Generic.List[object]]::new()
+        ProcDropped=0L; ProcEarly=0L; FileEvents=[System.Collections.Generic.List[object]]::new()
+        ChainEvents=[System.Collections.Generic.List[object]]::new(); TrapDropped=0L; TrapTruncated=$false
+        Counts=[ordered]@{file=0L; chain=0L; home=0L; h2cache=0L}
+        H2=(New-Rc1Q3H2State)
+    }
+}
+function Start-Rc1Q3Handle($State) {
+    # Spec v0.7 5.2: success auditing for Handle Manipulation too (event 4656), optional: a failure here is the
+    # code RC1Q3_TRAP_HANDLE and never stops the trap. Restored with the other two.
+    $sub = Get-Rc1Q3HandleSubcategory $State
+    if ($null -eq $sub) { throw 'RC1_Q3_TRAP' }
+    $State.Handle.Sub = $sub
+    $State.Handle.Before = Get-Rc1Q3AuditSetting $State $sub
+    if ($State.Handle.Before -ceq 'unknown') { throw 'RC1_Q3_TRAP' }
+    $State.Handle.Touched = $true
+    $run = Invoke-Rc1Q3Auditpol $State @('/set',('/subcategory:' + $sub.Guid),'/success:enable')
+    if ($run.ExitCode -ne 0) { throw 'RC1_Q3_TRAP' }
+    $now = Get-Rc1Q3AuditSetting $State $sub
+    if ($now -cne 'success' -and $now -cne 'both') { throw 'RC1_Q3_TRAP' }
+    $State.Handle.Armed = $true
+}
+function Start-Rc1Q3Audit($State) {
+    # Spec 5.1 steps 1 to 5. A throw before Armed means the policy step failed; Touched tells collection to restore.
+    $State.AuditpolPath = [System.IO.Path]::Combine([string]$env:SystemRoot,'System32','auditpol.exe')
+    $row = Get-Rc1Q3FileRow 'Auditpol' $State.AuditpolPath
+    if (-not $row.Exists) { throw 'RC1_Q3_TRAP' }
+    $State.AuditpolSha256 = [string]$row.Sha256
+    $State.AuditpolBytes = [long]$row.Bytes
+    $State.CrashOnAuditFail = Get-Rc1Q3CrashOnAuditFail $State
+    if ($State.CrashOnAuditFail -cne 'off') { throw 'RC1_Q3_TRAP' }
+    $subs = @(Get-Rc1Q3AuditSubcategories)
+    foreach ($sub in $subs) { $State.Before[$sub.Key] = Get-Rc1Q3AuditSetting $State $sub }
+    foreach ($sub in $subs) { if ($State.Before[$sub.Key] -ceq 'unknown') { throw 'RC1_Q3_TRAP' } }
+    $State.Touched = $true
+    foreach ($sub in $subs) {
+        $run = Invoke-Rc1Q3Auditpol $State @('/set',('/subcategory:' + $sub.Guid),'/success:enable')
+        if ($run.ExitCode -ne 0) { throw 'RC1_Q3_TRAP' }
+    }
+    foreach ($sub in $subs) {
+        $now = Get-Rc1Q3AuditSetting $State $sub
+        if ($now -cne 'success' -and $now -cne 'both') { throw 'RC1_Q3_TRAP' }
+    }
+    $State.Armed = $true
+    try { Start-Rc1Q3Handle $State } catch { Add-Rc1Q3TrapCode $State.TrapCodes 'RC1Q3_TRAP_HANDLE' }
+    try { Invoke-Rc1Q3Decoy $State } catch { Add-Rc1Q3TrapCode $State.TrapCodes 'RC1Q3_TRAP_PROBE' }
+    try {
+        $homeDir = [System.IO.Path]::Combine($State.Root,'home')
+        Set-Rc1Q3AuditRule $homeDir
+        $State.HomeRule = Test-Rc1Q3AuditRule $homeDir
+    } catch { $State.HomeRule = $false }
+    if (-not $State.HomeRule) { Add-Rc1Q3TrapCode $State.TrapCodes 'RC1Q3_TRAP_SACL' }
+}
+function Invoke-Rc1Q3Decoy($State) {
+    # Spec 5.1 step 4 and v0.7 5.2: two positive controls outside the workspace, a plain file f and a junction j.
+    # Only these four paths are created and deleted; the junction is deleted without following it.
+    $temp = [System.IO.Path]::GetDirectoryName($State.Root)
+    if ([string]$temp -cnotmatch '^[A-Za-z]:\\[^:]*\z') { throw 'RC1_Q3_TRAP' }
+    $probe = [System.IO.Path]::Combine($temp,('rc1-trap-probe-' + [guid]::NewGuid().ToString('N')))
+    $probeT = [System.IO.Path]::Combine($probe,'t')
+    $probeJ = [System.IO.Path]::Combine($probe,'j')
+    $probeF = [System.IO.Path]::Combine($probe,'f')
+    if ([System.IO.Directory]::Exists($probe) -or [System.IO.File]::Exists($probe)) { throw 'RC1_Q3_TRAP' }
+    $null = [System.IO.Directory]::CreateDirectory($probe)
+    $State.Probe = $probe
+    try {
+        Set-Rc1Q3AuditRule $probe
+        if (-not (Test-Rc1Q3AuditRule $probe)) { throw 'RC1_Q3_TRAP' }
+        $null = [System.IO.Directory]::CreateDirectory($probeT)
+        $since = [DateTime]::UtcNow.AddSeconds(-1)
+        [System.IO.File]::WriteAllBytes($probeF,[byte[]]@(49))
+        $null = New-Item -ItemType Junction -Path $probeJ -Target $probeT -ErrorAction Stop
+        Wait-Rc1Q3Decoy $State $probeJ $probeF $since
+    } finally {
+        try { if ([System.IO.Directory]::Exists($probeJ)) { [System.IO.Directory]::Delete($probeJ) } } catch { $null = $_ }
+        try { if ([System.IO.File]::Exists($probeF)) { [System.IO.File]::Delete($probeF) } } catch { $null = $_ }
+        try { if ([System.IO.Directory]::Exists($probeT)) { [System.IO.Directory]::Delete($probeT) } } catch { $null = $_ }
+        try { if ([System.IO.Directory]::Exists($probe)) { [System.IO.Directory]::Delete($probe) } } catch { $null = $_ }
+        $State.Decoy.cleaned = -not ([System.IO.Directory]::Exists($probeJ) -or [System.IO.File]::Exists($probeF) -or [System.IO.Directory]::Exists($probeT) -or [System.IO.Directory]::Exists($probe))
+    }
+    if (-not ($State.Decoy.caught -and $State.Decoy.pidMatch -and $State.Decoy.cleaned)) { throw 'RC1_Q3_TRAP' }
+}
+function Wait-Rc1Q3Decoy($State,[string]$ProbeJ,[string]$ProbeF,[datetime]$Since) {
+    # Up to 15 s, polls 100 ms apart, for success 4656 or 4663 records that name j and f. Only the driver's own pid
+    # and program prove the trap; the object-name form of that record maps the workspace home later. Every other
+    # record seen here is counted once, and the first 20 are kept as diag records (spec v0.7 5.2).
+    $tailJ = $ProbeJ.Substring(2)
+    $tailF = $ProbeF.Substring(2)
+    $wait = [System.Diagnostics.Stopwatch]::StartNew()
+    while ($wait.ElapsedMilliseconds -lt 15000) {
+        foreach ($rec in @(Get-Rc1Q3SecurityEvents @(4656,4663) $Since 500)) {
+            $f = Get-Rc1Q3EventFields $rec @('ObjectName','ProcessId','ProcessName','AccessMask')
+            $name = [string]$f['ObjectName']
+            $split = Split-Rc1Q3Name $name
+            $ok = Test-Rc1Q3Success $rec
+            $own = (Convert-Rc1Q3Hex $f['ProcessId']) -eq $State.DriverPid -and [string]::Equals([string]$f['ProcessName'],[string]$State.DriverImage,[StringComparison]::OrdinalIgnoreCase)
+            $prefix = $name.Substring(0,$name.Length - $split.rest.Length)
+            if ($ok -and $split.form -cne 'other' -and [string]::Equals($split.rest,$tailJ,[StringComparison]::OrdinalIgnoreCase)) {
+                $State.Decoy.caught = $true
+                if ($own -or $State.Decoy.objectForm -ceq 'none') { $State.Decoy.objectForm = $split.form; $State.Prefix = $prefix }
+                if ($own) { $State.Decoy.pidMatch = $true }
+                continue
+            }
+            if ($ok -and $own -and $split.form -cne 'other' -and [string]::Equals($split.rest,$tailF,[StringComparison]::OrdinalIgnoreCase)) {
+                $State.FileControl = $true
+                if (-not $State.Decoy.pidMatch) { $State.Prefix = $prefix }
+                continue
+            }
+            $key = [string]$rec.RecordId
+            if ($State.WaitSeen.ContainsKey($key)) { continue }
+            $State.WaitSeen[$key] = $true
+            $State.WaitUnmatched++
+            if ($State.WaitDiag.Count -lt 20) { $State.WaitDiag.Add((Get-Rc1Q3Diag $State $rec $f 'wait')) }
+        }
+        if ($State.Decoy.pidMatch -and $State.FileControl) { return }
+        Start-Sleep -Milliseconds 100
+    }
+}
+function Register-Rc1Q3Proc($State) {
+    # Spec 5.1 step 6: the second witness, for the whole sequence.
+    $null = Register-CimIndicationEvent -ClassName 'Win32_ProcessStartTrace' -SourceIdentifier 'Rc1Q3ProcStart' -OperationTimeoutSec 10 -ErrorAction Stop
+    $State.Registered.Add('Rc1Q3ProcStart')
+    $null = Register-CimIndicationEvent -ClassName 'Win32_ProcessStopTrace' -SourceIdentifier 'Rc1Q3ProcStop' -OperationTimeoutSec 10 -ErrorAction Stop
+    $State.Registered.Add('Rc1Q3ProcStop')
+}
+function Get-Rc1Q3H2KeyPath {
+    # Spec v0.7 5.1: the per-user shell-folder value that holds the Internet cache folder (FOLDERID_InternetCache).
+    'Software\Microsoft\Windows\CurrentVersion\Explorer\User Shell Folders'
+}
+function Read-Rc1Q3H2Value {
+    # The raw value, never expanded: whether it exists, its kind, the stored object, and its text when it is a string.
+    $key = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey((Get-Rc1Q3H2KeyPath),$false)
+    if ($null -eq $key) { return [ordered]@{Exists=$false; Kind='none'; KindValue=$null; Value=$null; Text=''} }
+    try {
+        if (-not (@($key.GetValueNames()) -contains 'Cache')) { return [ordered]@{Exists=$false; Kind='none'; KindValue=$null; Value=$null; Text=''} }
+        $kind = $key.GetValueKind('Cache')
+        $value = $key.GetValue('Cache',$null,[Microsoft.Win32.RegistryValueOptions]::DoNotExpandEnvironmentNames)
+        $text = ''
+        if ($value -is [string]) { $text = [string]$value }
+        [ordered]@{Exists=$true; Kind=[string]$kind; KindValue=$kind; Value=$value; Text=$text}
+    } finally { $key.Dispose() }
+}
+function Start-Rc1Q3H2($State) {
+    # Spec v0.7 5.1 steps 1 to 4. Runs no program. Touched is set before the write, so collection restores.
+    $h2 = $State.H2
+    $old = Read-Rc1Q3H2Value
+    $h2.Old = $old
+    if (-not $old.Exists) { $h2.Before = 'absent' }
+    elseif (($old.Kind -ceq 'ExpandString' -or $old.Kind -ceq 'String') -and $old.Text.StartsWith('%USERPROFILE%\',[StringComparison]::OrdinalIgnoreCase)) { $h2.Before = 'user-profile-relative' }
+    else { $h2.Before = 'other' }
+    $temp = [System.IO.Path]::GetDirectoryName($State.Root)
+    if ([string]$temp -cnotmatch '^[A-Za-z]:\\[^:%]*\z') { throw 'RC1_Q3_H2' }
+    $folder = [System.IO.Path]::Combine($temp,('rc1-q3-inetcache-' + [guid]::NewGuid().ToString('N')))
+    if ([string]::Equals($folder,$State.Root,[StringComparison]::OrdinalIgnoreCase) -or $folder.StartsWith($State.Root + '\',[StringComparison]::OrdinalIgnoreCase)) { throw 'RC1_Q3_H2' }
+    $profileDir = [string][Environment]::GetFolderPath('UserProfile')
+    if ($profileDir -ceq '' -or $folder.StartsWith($profileDir.TrimEnd('\') + '\',[StringComparison]::OrdinalIgnoreCase)) { throw 'RC1_Q3_H2' }
+    if ([System.IO.Directory]::Exists($folder) -or [System.IO.File]::Exists($folder)) { throw 'RC1_Q3_H2' }
+    $null = [System.IO.Directory]::CreateDirectory($folder)
+    $h2.Folder = $folder
+    $h2.FolderCreated = $true
+    try {
+        Set-Rc1Q3AuditRule $folder
+        $h2.CacheRule = Test-Rc1Q3AuditRule $folder
+    } catch { $h2.CacheRule = $false }
+    if (-not $h2.CacheRule) { Add-Rc1Q3TrapCode $h2.Codes 'RC1Q3_H2_SACL' }
+    # Review D5: the key must already exist; H2 never creates it (spec v0.7 section 7: one value changed).
+    $key = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey((Get-Rc1Q3H2KeyPath),$true)
+    if ($null -eq $key) { throw 'RC1_Q3_H2' }
+    try {
+        $h2.Touched = $true
+        $key.SetValue('Cache',$folder,[Microsoft.Win32.RegistryValueKind]::ExpandString)
+    } finally { $key.Dispose() }
+    $now = Read-Rc1Q3H2Value
+    $h2.Armed = $now.Exists -and $now.Kind -ceq 'ExpandString' -and $now.Text -ceq $folder
+    if (-not $h2.Armed) { throw 'RC1_Q3_H2' }
+    # Expanded the way the frozen child would see it (USERPROFILE is the workspace home); nothing is started.
+    $childProfile = [System.IO.Path]::Combine($State.Root,'home')
+    $expanded = $now.Text.Replace('%USERPROFILE%',$childProfile,[StringComparison]::OrdinalIgnoreCase)
+    $inside = [string]::Equals($expanded,$State.Root,[StringComparison]::OrdinalIgnoreCase) -or $expanded.StartsWith($State.Root + '\',[StringComparison]::OrdinalIgnoreCase)
+    $h2.ResolvedOutside = ($expanded -cmatch '^[A-Za-z]:\\[^%]*\z') -and -not $inside
+}
+function Get-Rc1Q3H2Items($State) {
+    # Spec v0.7 5.1 step 5: at most 200 entries, depth at most 8, reparse points never entered, hidden and system
+    # entries included. At most 64 are kept, reparse points first; names relative to the folder; targets never read.
+    $h2 = $State.H2
+    $options = [System.IO.EnumerationOptions]::new()
+    $options.AttributesToSkip = [System.IO.FileAttributes]0
+    $options.IgnoreInaccessible = $false
+    $options.RecurseSubdirectories = $false
+    $options.ReturnSpecialDirectories = $false
+    $all = [System.Collections.Generic.List[object]]::new()
+    $queue = [System.Collections.Generic.Queue[object]]::new()
+    $queue.Enqueue(@([System.IO.DirectoryInfo]::new($h2.Folder),'',1))
+    $seen = 0L
+    while ($queue.Count -gt 0 -and -not $h2.ItemsTruncated) {
+        $entry = $queue.Dequeue()
+        # Review D6: an unreadable folder is a list code, never a silent skip; the entries already seen are kept.
+        try {
+            foreach ($info in $entry[0].EnumerateFileSystemInfos('*',$options)) {
+                if ($seen -ge 200) { $h2.ItemsTruncated = $true; break }
+                $seen++
+                $attributes = [long]$info.Attributes
+                $isDir = ($attributes -band 16) -ne 0
+                $isReparse = ($attributes -band 1024) -ne 0
+                $relText = $info.Name
+                if ($entry[1] -cne '') { $relText = $entry[1] + '/' + $info.Name }
+                $all.Add([ordered]@{p=(Get-Rc1Q3SafeRelative $relText 160); d=$isDir; r=$isReparse; n=$seen})
+                if ($isDir -and -not $isReparse -and $entry[2] -lt 8) { $queue.Enqueue(@($info,$relText,($entry[2] + 1))) }
+            }
+        } catch { Add-Rc1Q3TrapCode $h2.Codes 'RC1Q3_H2_LIST' }
+    }
+    $h2.ItemsTotal = $seen
+    foreach ($pass in @($true,$false)) {
+        foreach ($item in $all) {
+            if ($h2.Items.Count -ge 64) { break }
+            if ($item.r -eq $pass) { $h2.Items.Add([ordered]@{p=[string]$item.p; d=[bool]$item.d; r=[bool]$item.r}) }
+        }
+    }
+    if ($all.Count -gt $h2.Items.Count) { $h2.ItemsTruncated = $true }
+    $h2.Listed = $true
+}
+function Restore-Rc1Q3H2($State) {
+    # Spec v0.7 5.1 step 5: the old raw value back (same kind), or no value if there was none; then read back.
+    $h2 = $State.H2
+    $old = $h2.Old
+    $key = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey((Get-Rc1Q3H2KeyPath),$true)
+    if ($null -eq $key) { throw 'RC1_Q3_H2' }
+    try {
+        if ($null -ne $old -and $old.Exists) {
+            if ($null -eq $old.Value) { throw 'RC1_Q3_H2' }
+            $key.SetValue('Cache',$old.Value,$old.KindValue)
+        } else { $key.DeleteValue('Cache',$false) }
+    } finally { $key.Dispose() }
+    $now = Read-Rc1Q3H2Value
+    if ($null -ne $old -and $old.Exists) {
+        $same = $now.Exists -and $now.Kind -ceq $old.Kind
+        if ($same -and $old.Value -is [string]) { $same = $now.Text -ceq $old.Text }
+        elseif ($same) { $same = ((@($now.Value) -join "`n") -ceq (@($old.Value) -join "`n")) }
+        $h2.Restored = $same
+    } else { $h2.Restored = -not $now.Exists }
+}
+function Stop-Rc1Q3H2($State) {
+    # After the terminal record: list the folder first, then restore. Every failure is a code, never a throw.
+    $h2 = $State.H2
+    if ($h2.FolderCreated) {
+        try { Get-Rc1Q3H2Items $State } catch { Add-Rc1Q3TrapCode $h2.Codes 'RC1Q3_H2_LIST' }
+    }
+    if ($h2.Touched) {
+        try { Restore-Rc1Q3H2 $State } catch { $h2.Restored = $false }
+        if (-not $h2.Restored) {
+            # Review D3: one more attempt after half a second before the restore code is recorded.
+            try { Start-Sleep -Milliseconds 500 } catch { }
+            try { Restore-Rc1Q3H2 $State } catch { $h2.Restored = $false }
+        }
+        if (-not $h2.Restored) { Add-Rc1Q3TrapCode $h2.Codes 'RC1Q3_H2_RESTORE' }
+    }
+}
+function Start-Rc1Q3Trap([string]$Root,[System.Diagnostics.Stopwatch]$Clock) {
+    # Spec 5.1: once, after the workspace exists and before any command. A failed step never stops the sequence.
+    # v0.7: H2 is armed here, after the trap, so the relocated cache folder carries its own audit rule.
+    $State = New-Rc1Q3TrapState $Root $Clock
+    $script:Rc1Q3Trap = $State
+    $startMs = [long]$Clock.ElapsedMilliseconds
+    try { Start-Rc1Q3Audit $State } catch { Add-Rc1Q3TrapCode $State.TrapCodes 'RC1Q3_TRAP_POLICY' }
+    try { Register-Rc1Q3Proc $State } catch { Add-Rc1Q3TrapCode $State.ProcCodes 'RC1Q3_PROC_REGISTER' }
+    try { Start-Rc1Q3H2 $State } catch {
+        Add-Rc1Q3TrapCode $State.H2.Codes 'RC1Q3_H2_ARM'
+        # Review D2: a failed arming after the write runs the sequence v0.6-style, so the old value goes back now.
+        if ($State.H2.Touched) { try { Restore-Rc1Q3H2 $State } catch { $State.H2.Restored = $false } }
+    }
+    $State.AnchorMs = [long]$Clock.ElapsedMilliseconds
+    $State.AnchorUtc = [DateTime]::UtcNow
+    $State.ArmMs = $State.AnchorMs - $startMs
+}
+function Add-Rc1Q3ProcEvent($State,$Queued) {
+    # One PROCEV: start or stop, file name, ids and time; exit status only on stop events.
+    $instance = $Queued.SourceEventArgs.NewEvent
+    $kind = 'start'
+    if ([string]$Queued.SourceIdentifier -ceq 'Rc1Q3ProcStop') { $kind = 'stop' }
+    $utc = $Queued.TimeGenerated.ToUniversalTime()
+    $created = Get-Rc1Q3CimValue $instance 'TIME_CREATED'
+    if ($null -ne $created) { $utc = [DateTime]::FromFileTimeUtc([long]$created) }
+    if ($utc -lt $State.AnchorUtc) { $State.ProcEarly++; return }
+    if ($State.ProcEvents.Count -ge 400) { $State.ProcDropped++; return }
+    $name = [string](Get-Rc1Q3CimValue $instance 'ProcessName')
+    if ($name -cnotmatch '^[A-Za-z0-9_.() -]{1,64}\z') { $name = '[redacted]' }
+    $record = [ordered]@{e=$kind; name=$name; pid=[long](Get-Rc1Q3CimValue $instance 'ProcessID')
+        ppid=[long](Get-Rc1Q3CimValue $instance 'ParentProcessID'); ms=(Get-Rc1Q3TrapMs $State $utc)}
+    if ($kind -ceq 'stop') { $record.exit = [long](Get-Rc1Q3CimValue $instance 'ExitStatus') }
+    $State.ProcEvents.Add($record)
+}
+function Read-Rc1Q3Proc($State) {
+    # Spec 5.3 step 2: unregister first so the queue stops growing, then read and remove this trap's events only.
+    foreach ($sourceId in @($State.Registered)) {
+        try { Unregister-Event -SourceIdentifier $sourceId -ErrorAction Stop } catch { Add-Rc1Q3TrapCode $State.ProcCodes 'RC1Q3_PROC_UNREGISTER' }
+    }
+    $queued = [System.Collections.Generic.List[object]]::new()
+    foreach ($ev in @(Get-Event -ErrorAction Stop)) {
+        $source = [string]$ev.SourceIdentifier
+        if ($source -ceq 'Rc1Q3ProcStart' -or $source -ceq 'Rc1Q3ProcStop') { $queued.Add($ev) }
+    }
+    foreach ($ev in $queued) {
+        try { Add-Rc1Q3ProcEvent $State $ev } catch { $State.ProcDropped++ }
+    }
+    foreach ($ev in $queued) {
+        try { Remove-Event -EventIdentifier $ev.EventIdentifier -ErrorAction Stop } catch { $null = $_ }
+    }
+}
+function Get-Rc1Q3DiagRank($Diag) {
+    # Which unmatched records are kept first: the relocated cache, then home, the rest of the workspace, the probe.
+    if ($Diag.tail -ceq 'h2cache') { return 0 }
+    if ($Diag.tail -ceq 'home') { return 1 }
+    if ([string]$Diag.rel -cmatch '^ws(/|\z)') { return 2 }
+    if ($Diag.tail -ceq 'probe') { return 3 }
+    4
+}
+function Read-Rc1Q3Security($State) {
+    # Spec 5.3 steps 3 to 5. At most 5000 file and 15000 process-creation records (20000 in all), 20 s of parsing.
+    # v0.7: objects under the relocated cache folder count like home ones (h2cache/...), and up to 40 of the
+    # records that match neither are kept as diag records (spec v0.7 5.2).
+    $budget = [System.Diagnostics.Stopwatch]::StartNew()
+    $fileRecs = @(Get-Rc1Q3SecurityEvents @(4656,4663,4660) $State.ArmUtc 5001)
+    $chainRecs = @(Get-Rc1Q3SecurityEvents @(4688) $State.ArmUtc 15001)
+    if ($fileRecs.Length -gt 5000 -or $chainRecs.Length -gt 15000) { $State.TrapTruncated = $true }
+    $prefix = [string]$State.Prefix
+    if ($prefix -ceq '') { $prefix = $State.Root.Substring(0,2) }
+    $homeName = $prefix + $State.Root.Substring(2) + '\home'
+    $cacheName = ''
+    if ([string]$State.H2.Folder -cne '') { $cacheName = $prefix + $State.H2.Folder.Substring(2) }
+    $handles = @{}
+    $found = [System.Collections.Generic.List[object]]::new()
+    $diags = [System.Collections.Generic.List[object]]::new()
+    $limit = [Math]::Min($fileRecs.Length,5000)
+    for ($n=0; $n -lt $limit; $n++) {
+        if ($budget.ElapsedMilliseconds -ge 20000) { $State.TrapTruncated = $true; break }
+        $rec = $fileRecs[$n]
+        $State.Counts.file++
+        if ($null -eq $rec.TimeCreated) { continue }
+        $f = Get-Rc1Q3EventFields $rec @('ObjectName','AccessMask','ProcessId','ProcessName','HandleId')
+        $id = [long]$rec.Id
+        $procId = Convert-Rc1Q3Hex $f['ProcessId']
+        $key = [string]$procId + ':' + ([string]$f['HandleId']).ToLowerInvariant()
+        $obj = ''
+        $area = ''
+        if (Test-Rc1Q3Success $rec) {
+            if ($id -eq 4660) {
+                # Object deleted: no name in the record, so it counts only through the handle opened under home.
+                if ($handles.ContainsKey($key)) { $obj = [string]$handles[$key][0]; $area = [string]$handles[$key][1] }
+            } else {
+                $obj = Get-Rc1Q3TrapObject7 ([string]$f['ObjectName']) $homeName $cacheName
+                # Review D7: the area comes from the name, so a redacted object still counts under home or h2cache.
+                if ((Get-Rc1Q3TrapObject ([string]$f['ObjectName']) $homeName) -cne '') { $area = 'home' } else { $area = 'h2cache' }
+            }
+        }
+        if ($obj -ceq '') {
+            $State.FinalUnmatched++
+            if ($diags.Count -lt 2000) {
+                $d = Get-Rc1Q3Diag $State $rec $f 'final'
+                $diags.Add([ordered]@{d=$d; rank=(Get-Rc1Q3DiagRank $d); seq=[long]$n})
+            }
+            continue
+        }
+        $mask = 0L
+        if ($id -ne 4660) {
+            $mask = Convert-Rc1Q3Hex $f['AccessMask']
+            if ($id -eq 4656) { $handles[$key] = @($obj,$area) }
+        }
+        $utc = $rec.TimeCreated.ToUniversalTime()
+        $found.Add([ordered]@{id=$id; obj=$obj; area=$area; mask=$mask; pid=$procId; image=(Get-Rc1Q3TrapImage ([string]$f['ProcessName']))
+            ms=(Get-Rc1Q3TrapMs $State $utc); utc=$utc; seq=[long]$n})
+    }
+    $State.Counts.home = [long]@($found | Where-Object { $_.area -ceq 'home' }).Count
+    $State.Counts.h2cache = [long]@($found | Where-Object { $_.area -ceq 'h2cache' }).Count
+    # At most 100 file events: INetCache, the relocated cache and everything under them first, then the rest.
+    $chosen = [System.Collections.Generic.List[object]]::new()
+    foreach ($pass in @($true,$false)) {
+        foreach ($item in $found) {
+            if ($chosen.Count -ge 100) { break }
+            if ((($item.obj -match '(^|/)INetCache(/|\z)') -or ($item.area -ceq 'h2cache')) -eq $pass) { $chosen.Add($item) }
+        }
+    }
+    $State.TrapDropped = [long]($found.Count - $chosen.Count)
+    foreach ($item in @($chosen | Sort-Object -Property { $_.seq })) { $State.FileEvents.Add($item) }
+    $keep = @($diags | Sort-Object -Property @{Expression={ $_.rank }}, @{Expression={ $_.seq }} | Select-Object -First 40)
+    foreach ($item in @($keep | Sort-Object -Property { $_.seq })) { $State.FinalDiag.Add($item.d) }
+    # Chains: from each writer back towards the driver; a parent must have been created before its child.
+    $byPid = @{}
+    $limit = [Math]::Min($chainRecs.Length,15000)
+    for ($n=0; $n -lt $limit; $n++) {
+        if ($budget.ElapsedMilliseconds -ge 20000) { $State.TrapTruncated = $true; break }
+        $rec = $chainRecs[$n]
+        $State.Counts.chain++
+        if (-not (Test-Rc1Q3Success $rec) -or $null -eq $rec.TimeCreated) { continue }
+        $f = Get-Rc1Q3EventFields $rec @('NewProcessId','NewProcessName','ProcessId','ParentProcessName')
+        $utc = $rec.TimeCreated.ToUniversalTime()
+        $made = [ordered]@{pid=(Convert-Rc1Q3Hex $f['NewProcessId']); ppid=(Convert-Rc1Q3Hex $f['ProcessId'])
+            image=(Get-Rc1Q3TrapImage ([string]$f['NewProcessName'])); parentImage=(Get-Rc1Q3TrapImage ([string]$f['ParentProcessName']))
+            ms=(Get-Rc1Q3TrapMs $State $utc); utc=$utc; seq=[long]$n}
+        if (-not $byPid.ContainsKey($made.pid)) { $byPid[$made.pid] = [System.Collections.Generic.List[object]]::new() }
+        $byPid[$made.pid].Add($made)
+    }
+    $done = @{}
+    $used = @{}
+    foreach ($item in $State.FileEvents) {
+        if ($item.pid -lt 0 -or $item.pid -eq $State.DriverPid -or $done.ContainsKey($item.pid)) { continue }
+        $done[$item.pid] = $true
+        $child = $item.pid
+        $before = $item.utc
+        for ($links=0; $links -lt 16 -and $State.ChainEvents.Count -lt 64; $links++) {
+            $link = $null
+            if ($byPid.ContainsKey($child)) {
+                foreach ($c in $byPid[$child]) { if ($c.utc -le $before) { $link = $c } }
+            }
+            if ($null -eq $link) { break }
+            if (-not $used.ContainsKey($link.seq)) { $used[$link.seq] = $true; $State.ChainEvents.Add($link) }
+            if ($link.ppid -lt 0 -or $link.ppid -eq $State.DriverPid) { break }
+            $child = $link.ppid
+            $before = $link.utc.AddTicks(-1)
+        }
+    }
+}
+function Restore-Rc1Q3Policy($State) {
+    # Spec 5.3 step 6: success auditing goes off again only where it was off; the failure setting was never changed.
+    # v0.7: the same for Handle Manipulation when it was touched.
+    $subs = @(Get-Rc1Q3AuditSubcategories)
+    $all = [System.Collections.Generic.List[object]]::new()
+    foreach ($sub in $subs) { $all.Add(@($sub,[string]$State.Before[$sub.Key])) }
+    if ($State.Handle.Touched) { $all.Add(@($State.Handle.Sub,[string]$State.Handle.Before)) }
+    foreach ($pair in $all) {
+        if ($pair[1] -ceq 'none' -or $pair[1] -ceq 'failure') {
+            $run = Invoke-Rc1Q3Auditpol $State @('/set',('/subcategory:' + $pair[0].Guid),'/success:disable')
+            if ($run.ExitCode -ne 0) { Add-Rc1Q3TrapCode $State.TrapCodes 'RC1Q3_TRAP_RESTORE' }
+        }
+    }
+    $same = $true
+    foreach ($sub in $subs) {
+        $State.After[$sub.Key] = Get-Rc1Q3AuditSetting $State $sub
+        if ($State.After[$sub.Key] -cne $State.Before[$sub.Key]) { $same = $false }
+    }
+    if ($State.Handle.Touched) {
+        $State.Handle.After = Get-Rc1Q3AuditSetting $State $State.Handle.Sub
+        if ($State.Handle.After -cne $State.Handle.Before) { $same = $false }
+    }
+    $State.Restored = $same
+    if (-not $same) { Add-Rc1Q3TrapCode $State.TrapCodes 'RC1Q3_TRAP_RESTORE' }
+}
+function Stop-Rc1Q3Trap([string]$Root,[System.Diagnostics.Stopwatch]$Clock) {
+    # Spec 5.3: once, after the terminal record, also after a stop. Never throws; failures become status codes.
+    # The home rule stays: it is inert once the policy is off, and the frozen harness never deletes the workspace.
+    # v0.7: H2 is listed and restored first (spec v0.7 5.1 step 5), then the Security log is read.
+    $State = $script:Rc1Q3Trap
+    if ($null -eq $State -or $State.Collected) { return }
+    $State.Collected = $true
+    $grace = [System.Diagnostics.Stopwatch]::StartNew()
+    # Review D1: Collected is already set, so nothing here may throw before H2 is restored.
+    try { for ($i=0; $i -lt 15; $i++) { Start-Sleep -Milliseconds 100 } } catch { }
+    $State.GraceMs = [long]$grace.ElapsedMilliseconds
+    try { Read-Rc1Q3Proc $State } catch { Add-Rc1Q3TrapCode $State.ProcCodes 'RC1Q3_PROC_READ' }
+    try { Stop-Rc1Q3H2 $State } catch { $State.H2.Restored = $false; Add-Rc1Q3TrapCode $State.H2.Codes 'RC1Q3_H2_RESTORE' }
+    if ($State.Armed) {
+        try { Read-Rc1Q3Security $State } catch { $State.TrapTruncated = $true; Add-Rc1Q3TrapCode $State.TrapCodes 'RC1Q3_TRAP_READ' }
+    }
+    if ($State.Touched) {
+        try { Restore-Rc1Q3Policy $State } catch { $State.Restored = $false; Add-Rc1Q3TrapCode $State.TrapCodes 'RC1Q3_TRAP_RESTORE' }
+    }
+    $State.EndMs = [long]$Clock.ElapsedMilliseconds
+}
+function Get-Rc1Q3TrapLine([string]$Prefix,$Record,[int]$Max) {
+    $raw = [System.Text.Encoding]::UTF8.GetBytes(($Record | ConvertTo-Json -Compress -Depth 5))
+    if ($raw.Length -le 0 -or $raw.Length -gt $Max) { throw 'RC1_Q3_TRAP' }
+    $Prefix + (Get-Rc1Q3Sha256 $raw) + ' ' + [Convert]::ToBase64String($raw)
+}
+function Get-Rc1Q3TrapLines {
+    # Spec 5.5 and v0.7 5.3: PROC, up to 400 PROCEV, TRAP, then up to 100 file, 64 chain, 20 wait-diag and 40
+    # final-diag TRAPEV, then H2; all built before any is written.
+    $State = $script:Rc1Q3Trap
+    $lines = [System.Collections.Generic.List[string]]::new()
+    $procLines = [System.Collections.Generic.List[string]]::new()
+    $trapLines = [System.Collections.Generic.List[string]]::new()
+    $proc = [ordered]@{type='proc'; status='not-started'; driverPid=0L; anchorMs=0L; endMs=0L; graceMs=0L; events=0L
+        dropped=0L; early=0L; truncated=$false; error=@()}
+    $trap = [ordered]@{type='trap'; status='not-started'; crashOnAuditFail='unknown'; policyTouched=$false
+        policyBefore=[ordered]@{fileSystem='unknown'; processCreation='unknown'}
+        policyAfter=[ordered]@{fileSystem='unknown'; processCreation='unknown'}; restored=$false
+        handlePolicy=[ordered]@{guid='none'; touched=$false; before='unknown'; after='unknown'}
+        auditpolSha256='none'; auditpolBytes=0L; decoy=[ordered]@{caught=$false; pidMatch=$false; objectForm='none'; cleaned=$false}
+        controls='none'; homeRule=$false; armMs=0L; endMs=0L
+        counts=[ordered]@{file=0L; chain=0L; home=0L; h2cache=0L; fileOut=0L; chainOut=0L; diagOut=0L}
+        unmatched=[ordered]@{wait=0L; final=0L}; dropped=0L; truncated=$false; error=@()}
+    $h2 = [ordered]@{type='h2'; status='not-started'; before='unknown'; touched=$false; armed=$false; resolvedOutside=$false
+        folderCreated=$false; cacheRule=$false; items=@(); itemsTotal=0L; itemsTruncated=$false; restored=$false; error=@()}
+    if ($null -ne $State) {
+        foreach ($item in $State.ProcEvents) { $procLines.Add((Get-Rc1Q3TrapLine 'RC1Q3 PROCEV ' $item 1024)) }
+        $procStatus = 'unavailable'
+        if ($State.Registered.Count -gt 0) { $procStatus = 'partial' }
+        if ($State.Registered.Count -eq 2 -and $State.Collected -and $State.ProcCodes.Count -eq 0 -and $State.ProcDropped -eq 0) { $procStatus = 'complete' }
+        $proc.status = $procStatus
+        $proc.driverPid = [long]$State.DriverPid
+        $proc.anchorMs = [long]$State.AnchorMs
+        $proc.endMs = [long]$State.EndMs
+        $proc.graceMs = [long]$State.GraceMs
+        $proc.events = [long]$State.ProcEvents.Count
+        $proc.dropped = [long]$State.ProcDropped
+        $proc.early = [long]$State.ProcEarly
+        $proc.truncated = ($State.ProcDropped -gt 0)
+        $proc.error = $State.ProcCodes.ToArray()
+        foreach ($item in $State.FileEvents) {
+            $trapLines.Add((Get-Rc1Q3TrapLine 'RC1Q3 TRAPEV ' ([ordered]@{id=[long]$item.id; obj=[string]$item.obj; mask=[long]$item.mask
+                pid=[long]$item.pid; image=[string]$item.image; ms=[long]$item.ms}) 1024))
+        }
+        foreach ($item in $State.ChainEvents) {
+            $trapLines.Add((Get-Rc1Q3TrapLine 'RC1Q3 TRAPEV ' ([ordered]@{id=4688L; pid=[long]$item.pid; ppid=[long]$item.ppid
+                image=[string]$item.image; parentImage=[string]$item.parentImage; ms=[long]$item.ms}) 1024))
+        }
+        foreach ($item in @($State.WaitDiag) + @($State.FinalDiag)) { $trapLines.Add((Get-Rc1Q3TrapLine 'RC1Q3 TRAPEV ' $item 1024)) }
+        $trapStatus = 'unavailable'
+        if ($State.Armed) {
+            $trapStatus = 'partial'
+            $decoyOk = $State.Decoy.caught -and $State.Decoy.pidMatch -and $State.Decoy.cleaned
+            $hardCodes = @($State.TrapCodes | Where-Object { $_ -cne 'RC1Q3_TRAP_HANDLE' })
+            if ($decoyOk -and $State.Collected -and $hardCodes.Count -eq 0 -and $State.Restored -and $State.HomeRule -and -not $State.TrapTruncated) { $trapStatus = 'complete' }
+        }
+        $junction = $State.Decoy.caught -and $State.Decoy.pidMatch
+        $controls = 'none'
+        if ($junction -and $State.FileControl) { $controls = 'both' }
+        elseif ($junction) { $controls = 'junction' }
+        elseif ($State.FileControl) { $controls = 'file' }
+        $handleGuid = 'none'
+        if ($null -ne $State.Handle.Sub) { $handleGuid = [string]$State.Handle.Sub.Guid }
+        $trap.status = $trapStatus
+        $trap.crashOnAuditFail = [string]$State.CrashOnAuditFail
+        $trap.policyTouched = [bool]$State.Touched
+        $trap.policyBefore = [ordered]@{fileSystem=[string]$State.Before.fileSystem; processCreation=[string]$State.Before.processCreation}
+        $trap.policyAfter = [ordered]@{fileSystem=[string]$State.After.fileSystem; processCreation=[string]$State.After.processCreation}
+        $trap.restored = [bool]$State.Restored
+        $trap.handlePolicy = [ordered]@{guid=$handleGuid; touched=[bool]$State.Handle.Touched; before=[string]$State.Handle.Before; after=[string]$State.Handle.After}
+        $trap.auditpolSha256 = [string]$State.AuditpolSha256
+        $trap.auditpolBytes = [long]$State.AuditpolBytes
+        $trap.decoy = [ordered]@{caught=[bool]$State.Decoy.caught; pidMatch=[bool]$State.Decoy.pidMatch
+            objectForm=[string]$State.Decoy.objectForm; cleaned=[bool]$State.Decoy.cleaned}
+        $trap.controls = $controls
+        $trap.homeRule = [bool]$State.HomeRule
+        $trap.armMs = [long]$State.ArmMs
+        $trap.endMs = [long]$State.EndMs
+        $trap.counts = [ordered]@{file=[long]$State.Counts.file; chain=[long]$State.Counts.chain; home=[long]$State.Counts.home
+            h2cache=[long]$State.Counts.h2cache; fileOut=[long]$State.FileEvents.Count; chainOut=[long]$State.ChainEvents.Count
+            diagOut=[long]($State.WaitDiag.Count + $State.FinalDiag.Count)}
+        $trap.unmatched = [ordered]@{wait=[long]$State.WaitUnmatched; final=[long]$State.FinalUnmatched}
+        $trap.dropped = [long]$State.TrapDropped
+        $trap.truncated = [bool]$State.TrapTruncated
+        $trap.error = $State.TrapCodes.ToArray()
+        $s2 = $State.H2
+        $h2Status = 'unavailable'
+        if ($s2.Touched) {
+            $h2Status = 'partial'
+            if ($s2.Armed -and $s2.Restored -and $s2.Listed -and $s2.Codes.Count -eq 0) { $h2Status = 'complete' }
+        }
+        $h2.status = $h2Status
+        $h2.before = [string]$s2.Before
+        $h2.touched = [bool]$s2.Touched
+        $h2.armed = [bool]$s2.Armed
+        $h2.resolvedOutside = [bool]$s2.ResolvedOutside
+        $h2.folderCreated = [bool]$s2.FolderCreated
+        $h2.cacheRule = [bool]$s2.CacheRule
+        $h2.items = @($s2.Items | ForEach-Object { [ordered]@{p=[string]$_.p; d=[bool]$_.d; r=[bool]$_.r} })
+        $h2.itemsTotal = [long]$s2.ItemsTotal
+        $h2.itemsTruncated = [bool]$s2.ItemsTruncated
+        $h2.restored = [bool]$s2.Restored
+        $h2.error = $s2.Codes.ToArray()
+    }
+    $lines.Add((Get-Rc1Q3TrapLine 'RC1Q3 PROC ' $proc 2048))
+    foreach ($line in $procLines) { $lines.Add($line) }
+    $lines.Add((Get-Rc1Q3TrapLine 'RC1Q3 TRAP ' $trap 2048))
+    foreach ($line in $trapLines) { $lines.Add($line) }
+    $lines.Add((Get-Rc1Q3TrapLine 'RC1Q3 H2 ' $h2 16384))
+    $lines.ToArray()
+}
+function Test-Rc1Q3TrapLines($Lines) {
+    # Shape check before anything is written: PROC, PROCEV x0..400, TRAP, TRAPEV x0..224, H2, all strings.
+    if ($Lines.Count -lt 3 -or $Lines.Count -gt 627) { return $false }
+    foreach ($line in $Lines) { if ($line -isnot [string]) { return $false } }
+    $i = 0
+    if (-not $Lines[$i].StartsWith('RC1Q3 PROC ')) { return $false }
+    $i++
+    $n = 0
+    while ($i -lt $Lines.Count -and $Lines[$i].StartsWith('RC1Q3 PROCEV ')) { $i++; $n++ }
+    if ($n -gt 400 -or $i -ge $Lines.Count -or -not $Lines[$i].StartsWith('RC1Q3 TRAP ')) { return $false }
+    $i++
+    $n = 0
+    while ($i -lt $Lines.Count -and $Lines[$i].StartsWith('RC1Q3 TRAPEV ')) { $i++; $n++ }
+    if ($n -gt 224 -or $i -ge $Lines.Count -or -not $Lines[$i].StartsWith('RC1Q3 H2 ')) { return $false }
+    ($i + 1 -eq $Lines.Count)
+}
+function Write-Rc1Q3Trap {
+    # Spec 5.4: collect if that has not happened yet, build every line, check the shape, then write. On any error,
+    # fixed minimal PROC, TRAP and H2 headers with status error, the way POST already falls back. Never throws, so
+    # the ledger lines that follow are always printed.
+    $lines = $null
+    try {
+        $State = $script:Rc1Q3Trap
+        if ($null -ne $State -and -not $State.Collected) { $null = Stop-Rc1Q3Trap ([string]$State.Root) $State.Clock }
+        $lines = @(Get-Rc1Q3TrapLines)
+        if (-not (Test-Rc1Q3TrapLines $lines)) { $lines = $null }
+    } catch { $lines = $null }
+    if ($null -eq $lines) {
+        $lines = @('RC1Q3 PROC f0a415e38b83d5cb46667036353dbef599fbf4d70c5c39dc7c0fd1b4ad97a2b9 eyJ0eXBlIjoicHJvYyIsInN0YXR1cyI6ImVycm9yIiwiZHJpdmVyUGlkIjowLCJhbmNob3JNcyI6MCwiZW5kTXMiOjAsImdyYWNlTXMiOjAsImV2ZW50cyI6MCwiZHJvcHBlZCI6MCwiZWFybHkiOjAsInRydW5jYXRlZCI6dHJ1ZSwiZXJyb3IiOltdfQ==',
+            'RC1Q3 TRAP 0d3cd69a3f3a5a6eaf57d244714ea668330934a9f94f31999b6a26cd808711d7 eyJ0eXBlIjoidHJhcCIsInN0YXR1cyI6ImVycm9yIiwiY3Jhc2hPbkF1ZGl0RmFpbCI6InVua25vd24iLCJwb2xpY3lUb3VjaGVkIjpmYWxzZSwicG9saWN5QmVmb3JlIjp7ImZpbGVTeXN0ZW0iOiJ1bmtub3duIiwicHJvY2Vzc0NyZWF0aW9uIjoidW5rbm93biJ9LCJwb2xpY3lBZnRlciI6eyJmaWxlU3lzdGVtIjoidW5rbm93biIsInByb2Nlc3NDcmVhdGlvbiI6InVua25vd24ifSwicmVzdG9yZWQiOmZhbHNlLCJoYW5kbGVQb2xpY3kiOnsiZ3VpZCI6Im5vbmUiLCJ0b3VjaGVkIjpmYWxzZSwiYmVmb3JlIjoidW5rbm93biIsImFmdGVyIjoidW5rbm93biJ9LCJhdWRpdHBvbFNoYTI1NiI6Im5vbmUiLCJhdWRpdHBvbEJ5dGVzIjowLCJkZWNveSI6eyJjYXVnaHQiOmZhbHNlLCJwaWRNYXRjaCI6ZmFsc2UsIm9iamVjdEZvcm0iOiJub25lIiwiY2xlYW5lZCI6ZmFsc2V9LCJjb250cm9scyI6Im5vbmUiLCJob21lUnVsZSI6ZmFsc2UsImFybU1zIjowLCJlbmRNcyI6MCwiY291bnRzIjp7ImZpbGUiOjAsImNoYWluIjowLCJob21lIjowLCJoMmNhY2hlIjowLCJmaWxlT3V0IjowLCJjaGFpbk91dCI6MCwiZGlhZ091dCI6MH0sInVubWF0Y2hlZCI6eyJ3YWl0IjowLCJmaW5hbCI6MH0sImRyb3BwZWQiOjAsInRydW5jYXRlZCI6dHJ1ZSwiZXJyb3IiOltdfQ==',
+            'RC1Q3 H2 0d1f52fe01788fe45ed08ac85b0016f196a84a1ff54fb9db6c0de73477d775d6 eyJ0eXBlIjoiaDIiLCJzdGF0dXMiOiJlcnJvciIsImJlZm9yZSI6InVua25vd24iLCJ0b3VjaGVkIjpmYWxzZSwiYXJtZWQiOmZhbHNlLCJyZXNvbHZlZE91dHNpZGUiOmZhbHNlLCJmb2xkZXJDcmVhdGVkIjpmYWxzZSwiY2FjaGVSdWxlIjpmYWxzZSwiaXRlbXMiOltdLCJpdGVtc1RvdGFsIjowLCJpdGVtc1RydW5jYXRlZCI6dHJ1ZSwicmVzdG9yZWQiOmZhbHNlLCJlcnJvciI6W119')
+    }
+    foreach ($line in $lines) { Write-Output $line }
+}
+# v0.7 trap end
+function Invoke-Rc1Q3All([string]$RunnerTemp,[string[]]$ExpectedNames) {
+    $rows = @(Test-Rc1Q3Binding)
+    foreach ($row in $rows) {
+        Write-Output ('RC1Q3 BIND ' + $row.Kind + ' ' + $row.Verdict + ' ' + $row.Sha256 + ' ' + $row.Bytes)
+    }
+    Write-Rc1Q3Inv ([ordered]@{type='runner'; image=[string]$env:ImageVersion; imageOS=[string]$env:ImageOS
+        os=[string]$env:RUNNER_OS; arch=[string]$env:RUNNER_ARCH; gitSystemConfig=(Get-Rc1Q3GitSystemConfig)})
+    foreach ($row in $rows) {
+        Write-Rc1Q3Inv ([ordered]@{type='file'; kind=$row.Kind; path=$row.Path; bytes=$row.Bytes
+            sha256=$row.Sha256; fileVersion=$row.FileVersion; verdict=$row.Verdict})
+    }
+    Write-Rc1Q3Inv (Get-Rc1Q3GitLayout)
+    Write-Output ('RC1Q3 INVENTORY_END ' + (2 + $rows.Count))
+    $ledger = $null
+    $root = ''
+    $reason = 'RC1_UNCLASSIFIED_ERROR'
+    $script:Rc1Q3Trap = $null # v0.7 trap
+    try {
+        $result = Invoke-Rc1Q3Sequence $RunnerTemp $ExpectedNames
+        $ledger = $result.Ledger
+        $root = [string]$result.Root
+        $reason = $result.Reason
+    } catch {
+        $reason = Get-Rc1Reason $_
+    }
+    # Observation only: even a failure inside it must never hide the ledger that follows.
+    try { Write-Rc1Q3Post $root $RunnerTemp $ledger $reason } catch {
+        # Preserve original ledger. Missing or duplicate POST is invalid to the reader.
+        try { Write-Rc1Q3Post '' '' $null '' } catch { $null = $_ }
+    }
+    Write-Rc1Q3Trap # v0.7 trap
+    Write-Rc1Q3Evidence $ledger $reason
+    if ($reason -cne 'sequence-ended-review-required') { exit 1 }
+}
+# No automatic invocation. The workflow calls Invoke-Rc1Q3All only after every embedded script parsed with zero errors.

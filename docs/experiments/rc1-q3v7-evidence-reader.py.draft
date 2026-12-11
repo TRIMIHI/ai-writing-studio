@@ -1,0 +1,1024 @@
+# INERT DRAFT. Independent Q3 v0.7 evidence reader; development only.
+# Development-only Python 3.13+ standard library; no app dependency.
+# Input: complete decoded GitHub job log bytes; the expected AST table [(name, sha256, bytes)]
+# computed from the reviewed workflow bytes; the frozen blob map {path: git blob id};
+# the 54 expected test names. It rebuilds the ledger from RC1Q3 REC lines and re-checks it
+# independently (blob SHA-1, test names, version text). Git must equal one of the two accepted
+# profiles, and its version text must follow the matched hash. v0.4 adds one POST observation line
+# (reparse items left in the workspace after the sequence): its shape is checked strictly, its
+# content is reported, never gated. No PASS verdict: run metadata, Billing and the owner's decision
+# are separate. Fix pass 2026-12-10: the nine pins (SV01), POST cleanup only when no command record can
+# be missing (SV02), the checks of Assert-Rc1Metadata (SV03), attribute names, dir and number types (SV04).
+# v0.6 (design r2, owner-approved 2026-12-10 18:54 UTC): the error-trap records PROC, PROCEV, TRAP and TRAPEV
+# between POST and the first REC are checked strictly (position, digest, base64, schema, bounds, counts, paths)
+# and judged per design section 5.6 with the handling rows of section 6. They never change the Q3 status.
+# v0.7 (design v0.7, owner-approved 2026-12-11 07:14 UTC): the TRAP header gains handlePolicy, controls and
+# unmatched; TRAPEV gains diag records (at most 20 from the decoy wait, then at most 40 from the final read) and
+# file records under the relocated cache (h2cache/...); a new H2 record follows the last TRAPEV. The H2 verdict
+# of design v0.7 section 5.4 is printed beside the v0.6 trap verdicts and never changes the Q3 status either.
+import base64
+import hashlib
+import json
+import re
+from datetime import datetime
+
+MAX_LOG = 8 * 1024 * 1024
+RC1 = "bf0c72767d2214b17482062977a0b8f9007c79ba"
+KINDS = ["Pwsh", "Cargo", "Rustc", "RustStd", "Linker", "LibcmtLib", "Kernel32Lib", "UcrtLib", "WindowsHeader", "Git"]
+FILE_ORDER = ["Cargo.toml", "Cargo.lock", "src/lib.rs", "src/scope.rs", "src/text.rs",
+              "src/writing.rs", "src/rights.rs", "src/proposal.rs"]
+LABELS = (["rustc-version", "cargo-version", "git-version"] + ["git-source"] * 12
+          + ["metadata", "check", "debug", "release"])
+BINDING_REASONS = {"RC1_TOOL_HASH", "RC1_TOOL_BINDING", "RC1_RUNNER_BINDING"}
+# Design v0.3 section 4.1: the two owner-accepted Git profiles, sha256 -> (name, bytes, version text).
+GIT_PROFILES = {
+    "177bc8a9af84fa3a400c694c975fda731d048279c074e1a93947ce8b067ebb48": ("G1", 44872, "git version 2.56.1.windows.1"),
+    "eb67dcd0f977339831558d5cbd0e8896c3b3b78eef50f707df403830e2c6e696": ("G2", 43864, "git version 2.56.1.windows.2"),
+}
+GIT_ROOT = "C:\\Program Files\\Git"
+GIT_PATH = "C:\\Program Files\\Git\\cmd\\git.exe"
+# SV01: the driver's nine fixed pins (Get-Rc1Q3Pins): kind -> (path, bytes, sha256). check_q3v5.py --parity keeps them equal.
+PINS = {
+    "Pwsh": ("C:\\Program Files\\PowerShell\\7\\pwsh.exe", 301384, "e94166ed9f376559c1359bafb08bc49e463a494c330f67644ec1d9f1ffeb5ee5"),
+    "Cargo": ("C:\\Users\\runneradmin\\.rustup\\toolchains\\stable-x86_64-pc-windows-msvc\\bin\\cargo.exe", 27369472, "2f6ad610878d6bfcb3440ec9164f4260a009527446dde776917dd5d15ce01786"),
+    "Rustc": ("C:\\Users\\runneradmin\\.rustup\\toolchains\\stable-x86_64-pc-windows-msvc\\bin\\rustc.exe", 111104, "f541bdcfb8aa8d620aaefd9d61ef2766261e8aac163f63e210935093d72f92d2"),
+    "RustStd": ("C:\\Users\\runneradmin\\.rustup\\toolchains\\stable-x86_64-pc-windows-msvc\\lib\\rustlib\\x86_64-pc-windows-msvc\\lib\\libstd-1f187c4060916d30.rlib", 6049828, "508ce284672c8c3836f5376f0c6957abefe0c3fe454503dde1c7daae2d2253e5"),
+    "Linker": ("C:\\Program Files\\Microsoft Visual Studio\\18\\Enterprise\\VC\\Tools\\MSVC\\14.52.37025\\bin\\Hostx64\\x64\\link.exe", 3592544, "6089fbb8ca5d7beb5a69e625bf614ef23ebe07100a987c8a32b121f906e3fb51"),
+    "LibcmtLib": ("C:\\Program Files\\Microsoft Visual Studio\\18\\Enterprise\\VC\\Tools\\MSVC\\14.52.37025\\lib\\x64\\libcmt.lib", 6516864, "3e31fc7708c00abdc5f3af055e09b56c846f703754ca85666a4d3493ed2434e8"),
+    "Kernel32Lib": ("C:\\Program Files (x86)\\Windows Kits\\10\\Lib\\10.0.26100.0\\um\\x64\\kernel32.lib", 311908, "842f5ce7ad8cf5aab7491b791e7968d2be510ae93f4019d3311797289399d221"),
+    "UcrtLib": ("C:\\Program Files (x86)\\Windows Kits\\10\\Lib\\10.0.26100.0\\ucrt\\x64\\ucrt.lib", 285588, "7ef4eac926bf597d2f243f16cdfed7e0db22cb3ca34a1d7e088a84c994a03d66"),
+    "WindowsHeader": ("C:\\Program Files (x86)\\Windows Kits\\10\\Include\\10.0.26100.0\\um\\Windows.h", 7511, "b337d661d03a4abefb7b86a2742ce1ad5d19b57cd8b858bd13e7bbcc1dbeeaaa"),
+}
+MAX_TOOL_BYTES = 256 * 1024 * 1024
+LAYOUT_ENTRY = re.compile(r"[ -~]{1,60}(?: \(link\))?", re.ASCII)
+SUCCESS = "sequence-ended-review-required"
+# Design v0.4 section 3.1: the POST record. Strings are printable ASCII without '"' and '\' (paths use '/').
+POST_KEYS = {"type", "kind", "status", "cleanup", "driveFormat", "visited", "truncated", "items", "home", "tmp"}
+ITEM_KEYS = {"path", "dir", "attributes", "bytes", "created", "linkTarget"}
+SAFE = r"[ !#-\[\]-~]"
+POST_PATH = re.compile(SAFE + r"{1,160}", re.ASCII)
+# SV04: the driver prints only these attribute names, each at most once, in this order (Get-Rc1Q3AttributeText).
+ATTRIBUTE_ORDER = ["ReadOnly", "Hidden", "System", "Directory", "ReparsePoint", "NotContentIndexed", "Other"]
+# SV02: reasons the frozen save path can raise before the record of the command that just ran is written.
+NO_OBSERVE = re.compile(r"RC1_(EVIDENCE_[A-Za-z0-9_]+|INVALID_COUNTER|PATH|REPARSE_POINT|UNCLASSIFIED_ERROR)", re.ASCII)
+# SV03: run root <RUNNER_TEMP>\rc1-<32 hex>, matched on the lower-cased path (the runner compares ignoring case).
+RUN_ROOT = re.compile(r"[a-z]:\\(?:[a-z0-9_.-]+\\)*rc1-[0-9a-f]{32}", re.ASCII)
+POST_TARGET = re.compile(SAFE + r"{0,120}", re.ASCII)
+POST_DRIVE = re.compile(SAFE + r"{0,16}", re.ASCII)
+POST_NAME = re.compile(SAFE + r"{1,40}(?: \(link\))?", re.ASCII)
+POST_CREATED = re.compile(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z", re.ASCII)
+STAMP = re.compile(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,9})?Z (.*)", re.ASCII)
+REASON = re.compile(r"RC1_[A-Za-z0-9_]{1,80}", re.ASCII)
+HEX64 = re.compile(r"[0-9a-f]{64}", re.ASCII)
+B64 = re.compile(r"[A-Za-z0-9+/]+={0,2}", re.ASCII)
+SUMMARY = re.compile(r"test result: ok\. 54 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in [0-9.]+s")
+HEADER_KEYS = {"type", "seq", "label", "exit", "failed", "reason", "cleanup", "stdoutEof", "stderrEof",
+               "elapsedMs", "peakRam", "peakDisk", "stdoutBytes", "stderrBytes", "stdoutSha256", "stderrSha256"}
+
+def require(condition, reason):
+    if not condition:
+        raise ValueError(reason)
+
+def unique_object(pairs):
+    result = {}
+    for key, value in pairs:
+        require(key not in result, "duplicate JSON key")
+        result[key] = value
+    return result
+
+def bad_constant(_):
+    raise ValueError("nonfinite JSON constant")
+
+def strict_json(raw):
+    return json.loads(raw.decode("utf-8", errors="strict"), object_pairs_hook=unique_object, parse_constant=bad_constant)
+
+def markers(raw):
+    require(len(raw) <= MAX_LOG, "log limit")
+    text = raw.decode("utf-8-sig", errors="strict").replace("\r\n", "\n")
+    require("\r" not in text and "\x00" not in text, "log controls")
+    require(text.endswith("\n"), "missing final newline; review transport")
+    group = None
+    result = []
+    for line in text[:-1].split("\n"):
+        match = STAMP.fullmatch(line)
+        require(match is not None, "timestamp format")
+        datetime.fromisoformat(line[:19])
+        payload = match.group(1)
+        if payload.startswith("##[group]"):
+            require(group is None, "nested log group")
+            group = payload[len("##[group]"):]
+            require(bool(group.strip()) and all(32 <= ord(c) <= 126 for c in group), "group label")
+        elif payload.startswith("##[endgroup]"):
+            require(payload == "##[endgroup]", "malformed endgroup")
+            require(group is not None, "unmatched endgroup")
+            group = None
+        elif "RC1Q3" in payload:
+            if group is not None and group.startswith("Run "):
+                continue  # shell echo of the script, never evidence
+            require(group is None, "marker in unexpected group")
+            require(payload.startswith("RC1Q3 ") and payload.isascii()
+                    and all(32 <= ord(c) <= 126 for c in payload), "marker format")
+            result.append(payload)
+    require(group is None, "unclosed log group")
+    return result
+
+def decode_envelope(line, prefix, cap):
+    match = re.fullmatch(re.escape(prefix) + r" ([0-9a-f]{64}) ([A-Za-z0-9+/]+={0,2})", line)
+    require(match is not None, prefix + " envelope")
+    digest, encoded = match.groups()
+    raw = base64.b64decode(encoded, validate=True)
+    require(0 < len(raw) <= cap, prefix + " size")
+    require(base64.b64encode(raw).decode("ascii") == encoded, prefix + " noncanonical base64")
+    require(hashlib.sha256(raw).hexdigest() == digest, prefix + " digest")
+    return raw
+
+def git_blob(data):
+    return hashlib.sha1(b"blob %d\x00" % len(data) + data).hexdigest()
+
+def parse_bind(line, kind):
+    parts = line.split(" ")
+    require(len(parts) == 6 and parts[:3] == ["RC1Q3", "BIND", kind], "bind order")
+    verdict, digest, size = parts[3:]
+    require(verdict in {"MATCH", "DRIFT", "MISSING"}, "bind verdict")
+    require(digest == "none" if verdict == "MISSING" else HEX64.fullmatch(digest) is not None, "bind digest")
+    require(re.fullmatch(r"0|[1-9][0-9]{0,11}", size) is not None, "bind size")
+    return {"kind": kind, "verdict": verdict, "sha256": digest, "bytes": int(size)}
+
+def check_bind_values(bind):
+    """SV01: MATCH carries the pin (Git: an accepted profile), DRIFT differs from it, MISSING is none with size 0."""
+    verdict, digest, size = bind["verdict"], bind["sha256"], bind["bytes"]
+    if verdict == "MISSING":
+        require(digest == "none" and size == 0, "missing row")
+        return
+    require(0 < size <= MAX_TOOL_BYTES, "observed size")
+    if bind["kind"] == "Git":
+        profile = GIT_PROFILES.get(digest)
+        require((verdict == "MATCH") == (profile is not None and profile[1] == size), "git profile")
+    else:
+        require((verdict == "MATCH") == ((digest, size) == (PINS[bind["kind"]][2], PINS[bind["kind"]][1])), "pin " + bind["kind"])
+
+def rebuild_ledger(records):
+    """Group REC JSON objects into command records and the terminal record."""
+    commands, i = [], 0
+    while i < len(records) and records[i].get("type") == "command":
+        head = records[i]
+        require(set(head) == HEADER_KEYS, "command header keys")
+        seq = len(commands) + 1
+        require(head["seq"] == seq and type(head["seq"]) is int, "command sequence")
+        require(type(head["label"]) is str and re.fullmatch(r"[a-z0-9-]{1,32}", head["label"]) is not None, "label")
+        require(head["exit"] is None or type(head["exit"]) is int, "exit type")
+        for key in ("failed", "stdoutEof", "stderrEof"):
+            require(type(head[key]) is bool, key + " type")
+        for key in ("elapsedMs", "peakRam", "peakDisk", "stdoutBytes", "stderrBytes"):
+            require(type(head[key]) is int and head[key] >= 0, key + " type")
+        require(head["reason"] == "none" or REASON.fullmatch(str(head["reason"])) is not None, "command reason")
+        require(head["cleanup"] in ("observed-empty", "uncertain", "not-started"), "command cleanup")
+        i += 1
+        streams = {"Out": "", "Err": ""}
+        for name in ("Out", "Err"):
+            while i < len(records) and records[i].get("type") == "chunk" and records[i].get("stream") == name:
+                chunk = records[i]
+                require(set(chunk) == {"type", "seq", "stream", "offset", "data"}, "chunk keys")
+                require(type(chunk["seq"]) is int and type(chunk["offset"]) is int
+                        and chunk["seq"] == seq and chunk["offset"] == len(streams[name]), "chunk offset")
+                require(type(chunk["data"]) is str and 0 < len(chunk["data"]) <= 3000
+                        and B64.fullmatch(chunk["data"]) is not None, "chunk data")
+                if len(streams[name]) > 0:
+                    require(len(streams[name]) % 3000 == 0, "short chunk before last")
+                streams[name] += chunk["data"]
+                i += 1
+        end = records[i] if i < len(records) else None
+        require(type(end) is dict and set(end) == {"type", "seq"} and end["type"] == "command-end"
+                and type(end["seq"]) is int and end["seq"] == seq, "command end")
+        i += 1
+        out = base64.b64decode(streams["Out"], validate=True)
+        err = base64.b64decode(streams["Err"], validate=True)
+        require(len(out) == head["stdoutBytes"] and hashlib.sha256(out).hexdigest() == head["stdoutSha256"], "stdout bytes")
+        require(len(err) == head["stderrBytes"] and hashlib.sha256(err).hexdigest() == head["stderrSha256"], "stderr bytes")
+        commands.append({"head": head, "out": out, "err": err})
+    require(i == len(records) - 1, "records after commands must be exactly one terminal")
+    terminal = records[i]
+    require(set(terminal) == {"type", "reason", "commands", "priorBytes"} and terminal["type"] == "terminal", "terminal keys")
+    require(terminal["reason"] == SUCCESS or REASON.fullmatch(str(terminal["reason"])) is not None, "terminal reason")
+    require(type(terminal["commands"]) is int and terminal["commands"] == len(commands), "terminal command count")
+    return commands, terminal
+
+def is_int(value):
+    return type(value) is int
+
+def safe_relative(value, maximum):
+    if type(value) is not str or not 1 <= len(value) <= maximum:
+        return False
+    if value == "[redacted]":
+        return True
+    return (re.fullmatch(r"[A-Za-z0-9_.() /-]+", value, re.ASCII) is not None
+            and all(part not in ("", ".", "..") and not part.endswith((".", " "))
+                    for part in value.split("/")))
+
+def attribute_text_ok(text, is_dir):
+    """SV04: known names only, each once, in driver order; ReparsePoint always; Directory exactly when dir is true."""
+    if type(text) is not str:
+        return False
+    tokens = text.split(", ")
+    if any(token not in ATTRIBUTE_ORDER for token in tokens):
+        return False
+    order = [ATTRIBUTE_ORDER.index(token) for token in tokens]
+    return order == sorted(set(order)) and "ReparsePoint" in tokens and ("Directory" in tokens) == is_dir
+
+def check_post(line):
+    """Bounded redacted observation, never authorization or success evidence."""
+    post = strict_json(decode_envelope(line, "RC1Q3 POST", 8192))
+    require(type(post) is dict and set(post) == POST_KEYS and post["type"] == "post"
+            and post["kind"] == "WorkspaceReparse", "post record")
+    require(post["status"] in ("complete", "partial", "error", "unavailable"), "post status")
+    require(post["cleanup"] in ("observed-empty", "unverified"), "post cleanup")
+    require(type(post["driveFormat"]) is str and re.fullmatch(r"[A-Za-z0-9-]{0,16}", post["driveFormat"], re.ASCII) is not None, "post drive")
+    require(is_int(post["visited"]) and 0 <= post["visited"] <= 20000, "post visited")
+    require(type(post["truncated"]) is bool, "post truncated")
+    require(not (post["status"] == "complete" and post["truncated"]), "complete cannot be truncated")
+    require(post["status"] != "partial" or post["truncated"], "partial must be truncated")
+    require(post["visited"] != 20000 or post["truncated"], "entry cap")
+    items = post["items"]
+    require(type(items) is list and len(items) <= 10 and len(items) <= post["visited"], "post items")
+    for item in items:
+        require(type(item) is dict and set(item) == ITEM_KEYS, "post item keys")
+        require(safe_relative(item["path"], 160), "post relative path")
+        require(type(item["dir"]) is bool, "post item dir")
+        require(attribute_text_ok(item["attributes"], item["dir"]), "post item attributes")
+        require(is_int(item["bytes"]) and item["bytes"] == (0 if item["dir"] else -1), "post item size uninspected")
+        require(item["created"] == "", "post item time uninspected")
+        require(item["linkTarget"] == "[redacted]", "post target uninspected")
+    for key in ("home", "tmp"):
+        names = post[key]
+        require(type(names) is list and len(names) <= 15 and all(type(n) is str for n in names), "post names")
+        require(names == sorted(names), "post names order")
+        for name in names:
+            base = name[:-7] if name.endswith(" (link)") else name
+            require(safe_relative(base, 40) and "/" not in base, "post name")
+    require(len(post["home"]) + len(post["tmp"]) <= post["visited"], "post names count")
+    if post["status"] == "unavailable" or post["cleanup"] == "unverified":
+        require(post["status"] in ("unavailable", "error") and post["cleanup"] == "unverified"
+                and post["driveFormat"] == "" and post["visited"] == 0 and not post["truncated"]
+                and not items and not post["home"] and not post["tmp"], "unavailable must be empty")
+    return post
+
+def ok_command(head):
+    return (head["exit"] == 0 and head["failed"] is False and head["reason"] == "none"
+            and head["cleanup"] == "observed-empty" and head["stdoutEof"] and head["stderrEof"])
+
+def check_version(text, tool):
+    lines = text.splitlines()
+    require(len(lines) > 0 and re.fullmatch(tool + r" 1\.100\.1(?: .*)?", lines[0]) is not None, tool + " version")
+    require(lines.count("release: 1.100.1") == 1 and lines.count("host: x86_64-pc-windows-msvc") == 1, tool + " release/host")
+
+def check_tests(out, names):
+    seen, summaries = set(), 0
+    for line in out.decode("utf-8", errors="strict").splitlines():
+        match = re.fullmatch(r"test (.+) \.\.\. ok", line)
+        if match:
+            require(match.group(1) in names and match.group(1) not in seen, "test name")
+            seen.add(match.group(1))
+        elif line.startswith("test "):
+            require(SUMMARY.fullmatch(line) is not None, "test summary")
+            summaries += 1
+    require(len(seen) == 54 and summaries == 1, "incomplete test log")
+    return len(seen)
+
+def check_metadata(meta):
+    """SV03: the checks of the frozen Assert-Rc1Metadata, repeated; paths by layout, because the root differs per run."""
+    require(type(meta) is dict and type(meta.get("version")) is int and meta["version"] == 1, "metadata version")
+    packages, members, resolve = meta.get("packages"), meta.get("workspace_members"), meta.get("resolve")
+    require(type(packages) is list and len(packages) == 1 and type(packages[0]) is dict
+            and type(members) is list and len(members) == 1
+            and type(resolve) is dict and type(resolve.get("nodes")) is list and len(resolve["nodes"]) == 1
+            and type(resolve["nodes"][0]) is dict, "metadata graph")
+    p, n = packages[0], resolve["nodes"][0]
+    require(p.get("name") == "ai-writing-studio" and p.get("version") == "0.0.0" and p.get("edition") == "2024"
+            and p.get("rust_version") == "1.95" and p.get("source") is None, "metadata identity")
+    require(type(p.get("id")) is str and p["id"] != "" and p["id"] == members[0] == resolve.get("root") == n.get("id"),
+            "metadata id")
+    require(p.get("dependencies") == [] and n.get("dependencies") == [] and n.get("deps") == []
+            and type(p.get("targets")) is list and len(p["targets"]) == 1 and type(p["targets"][0]) is dict,
+            "metadata graph")
+    t = p["targets"][0]
+    require(t.get("kind") == ["lib"] and t.get("name") == "ai_writing_studio", "metadata target")
+    paths = [meta.get("workspace_root"), meta.get("target_directory"), p.get("manifest_path"), t.get("src_path")]
+    require(all(type(x) is str and x.isascii() for x in paths), "metadata path")
+    source, target, manifest, lib = (x.lower() for x in paths)
+    require(source.endswith("\\source") and RUN_ROOT.fullmatch(source[:-7]) is not None, "metadata path")
+    require(target == source[:-7] + "\\target" and manifest == source + "\\cargo.toml"
+            and lib == source + "\\src\\lib.rs", "metadata path")
+
+def check_success(commands, frozen, names, git_version):
+    require([c["head"]["label"] for c in commands] == LABELS, "label order")
+    require(all(ok_command(c["head"]) for c in commands), "command status")
+    check_version(commands[0]["out"].decode("utf-8"), "rustc")
+    check_version(commands[1]["out"].decode("utf-8"), "cargo")
+    require(commands[2]["out"].decode("utf-8").strip() == git_version, "git version")
+    require(commands[5]["out"].decode("ascii").strip() == RC1, "fetched commit")
+    tree = {}
+    for line in commands[6]["out"].decode("utf-8").splitlines():
+        match = re.fullmatch(r"100644 blob ([0-9a-f]{40})\t([A-Za-z0-9_./-]+)", line)
+        require(match is not None, "tree entry")
+        tree[match.group(2)] = match.group(1)
+    require(all(tree.get(path) == frozen[path] for path in FILE_ORDER), "tree blobs")
+    for offset, path in enumerate(FILE_ORDER):
+        require(git_blob(commands[7 + offset]["out"]) == frozen[path], "source blob " + path)
+    check_metadata(strict_json(commands[15]["out"]))
+    return {"debug": check_tests(commands[17]["out"], names), "release": check_tests(commands[18]["out"], names)}
+
+# ---------------------------------------------------------------------------------------------------------------
+# v0.6 error trap (design r2 sections 5.5 and 5.6) with the v0.7 changes (design v0.7 sections 5.2 to 5.4). After
+# POST and before the first REC: PROC, up to 400 PROCEV, TRAP, then up to 100 file, 64 chain, 20 wait-diag and 40
+# final-diag TRAPEV, then H2. They say who wrote under the workspace home or the relocated cache and never change the
+# Q3 status logic. Bounds equal the driver's (check_q3v7.py --parity).
+TRAP_STATUS = ("complete", "partial", "unavailable", "not-started", "error")
+TRAP_CODES = ("RC1Q3_TRAP_POLICY", "RC1Q3_TRAP_PROBE", "RC1Q3_TRAP_SACL", "RC1Q3_TRAP_READ", "RC1Q3_TRAP_RESTORE",
+              "RC1Q3_TRAP_HANDLE")
+PROC_CODES = ("RC1Q3_PROC_REGISTER", "RC1Q3_PROC_READ", "RC1Q3_PROC_UNREGISTER")
+H2_CODES = ("RC1Q3_H2_ARM", "RC1Q3_H2_SACL", "RC1Q3_H2_LIST", "RC1Q3_H2_RESTORE")
+PROCEV_MAX = 400
+FILE_MAX = 100
+CHAIN_MAX = 64
+WAIT_DIAG_MAX = 20
+FINAL_DIAG_MAX = 40
+DIAG_POOL = 2000
+CHAIN_PER_CULPRIT = 16
+TRAP_LINES_MAX = 627
+HEADER_MAX = 2048
+H2_MAX = 16384
+EVENT_MAX = 1024
+FILE_READ_MAX = 5000
+CHAIN_READ_MAX = 15000
+H2_ITEMS_MAX = 64
+H2_SEEN_MAX = 200
+WRITE_MASK = 0x10116
+ADD_SUBFOLDER = 0x4
+GRACE_MS = 1500
+# Windows may end each 100 ms wait up to one clock tick early (Sleep documentation): 90 percent of the grace is the floor.
+GRACE_FLOOR = GRACE_MS * 9 // 10
+# The stopwatch and the Windows clock are tied at one anchor; 1 s covers rounding and drift between the two.
+SLACK_MS = 1000
+MS_MAX = 600000
+ID_MAX = 0xFFFFFFFF
+NAME_RE = re.compile(r"[A-Za-z0-9_.() -]{1,64}")
+IMAGE_RE = re.compile(r"[A-Za-z]:\\[A-Za-z0-9_.() \\-]{1,255}")
+GUID_RE = re.compile(r"\{[0-9A-F]{8}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{12}\}")
+SETTINGS = ("none", "success", "failure", "both")
+# Design section 6 "a Windows service": these hosts act for other programs (reader's list, reviewed with the record).
+SERVICES = ("svchost.exe", "services.exe", "dllhost.exe", "wmiprvse.exe", "msmpeng.exe")
+PROC_KEYS = {"type", "status", "driverPid", "anchorMs", "endMs", "graceMs", "events", "dropped", "early", "truncated",
+             "error"}
+TRAP_KEYS = {"type", "status", "crashOnAuditFail", "policyTouched", "policyBefore", "policyAfter", "restored",
+             "handlePolicy", "auditpolSha256", "auditpolBytes", "decoy", "controls", "homeRule", "armMs", "endMs",
+             "counts", "unmatched", "dropped", "truncated", "error"}
+FILE_KEYS = {"id", "obj", "mask", "pid", "image", "ms"}
+CHAIN_KEYS = {"id", "pid", "ppid", "image", "parentImage", "ms"}
+DIAG_KEYS = {"diag", "id", "ok", "mask", "image", "form", "tail", "rel", "ms"}
+H2_KEYS = {"type", "status", "before", "touched", "armed", "resolvedOutside", "folderCreated", "cacheRule", "items",
+           "itemsTotal", "itemsTruncated", "restored", "error"}
+UNKNOWN_POLICY = {"fileSystem": "unknown", "processCreation": "unknown"}
+EMPTY_HANDLE = {"guid": "none", "touched": False, "before": "unknown", "after": "unknown"}
+EMPTY_DECOY = {"caught": False, "pidMatch": False, "objectForm": "none", "cleaned": False}
+EMPTY_COUNTS = {"file": 0, "chain": 0, "home": 0, "h2cache": 0, "fileOut": 0, "chainOut": 0, "diagOut": 0}
+EMPTY_UNMATCHED = {"wait": 0, "final": 0}
+# The trap never started (no state): the driver's default headers.
+PROC_EMPTY = {"type": "proc", "status": "not-started", "driverPid": 0, "anchorMs": 0, "endMs": 0, "graceMs": 0,
+              "events": 0, "dropped": 0, "early": 0, "truncated": False, "error": []}
+TRAP_EMPTY = {"type": "trap", "status": "not-started", "crashOnAuditFail": "unknown", "policyTouched": False,
+              "policyBefore": UNKNOWN_POLICY, "policyAfter": UNKNOWN_POLICY, "restored": False,
+              "handlePolicy": EMPTY_HANDLE, "auditpolSha256": "none", "auditpolBytes": 0, "decoy": EMPTY_DECOY,
+              "controls": "none", "homeRule": False, "armMs": 0, "endMs": 0, "counts": EMPTY_COUNTS,
+              "unmatched": EMPTY_UNMATCHED, "dropped": 0, "truncated": False, "error": []}
+H2_EMPTY = {"type": "h2", "status": "not-started", "before": "unknown", "touched": False, "armed": False,
+            "resolvedOutside": False, "folderCreated": False, "cacheRule": False, "items": [], "itemsTotal": 0,
+            "itemsTruncated": False, "restored": False, "error": []}
+# Spec 5.4: on any error the driver writes exactly these three lines instead (status error).
+PROC_FALLBACK = "RC1Q3 PROC f0a415e38b83d5cb46667036353dbef599fbf4d70c5c39dc7c0fd1b4ad97a2b9 eyJ0eXBlIjoicHJvYyIsInN0YXR1cyI6ImVycm9yIiwiZHJpdmVyUGlkIjowLCJhbmNob3JNcyI6MCwiZW5kTXMiOjAsImdyYWNlTXMiOjAsImV2ZW50cyI6MCwiZHJvcHBlZCI6MCwiZWFybHkiOjAsInRydW5jYXRlZCI6dHJ1ZSwiZXJyb3IiOltdfQ=="
+TRAP_FALLBACK = "RC1Q3 TRAP 0d3cd69a3f3a5a6eaf57d244714ea668330934a9f94f31999b6a26cd808711d7 eyJ0eXBlIjoidHJhcCIsInN0YXR1cyI6ImVycm9yIiwiY3Jhc2hPbkF1ZGl0RmFpbCI6InVua25vd24iLCJwb2xpY3lUb3VjaGVkIjpmYWxzZSwicG9saWN5QmVmb3JlIjp7ImZpbGVTeXN0ZW0iOiJ1bmtub3duIiwicHJvY2Vzc0NyZWF0aW9uIjoidW5rbm93biJ9LCJwb2xpY3lBZnRlciI6eyJmaWxlU3lzdGVtIjoidW5rbm93biIsInByb2Nlc3NDcmVhdGlvbiI6InVua25vd24ifSwicmVzdG9yZWQiOmZhbHNlLCJoYW5kbGVQb2xpY3kiOnsiZ3VpZCI6Im5vbmUiLCJ0b3VjaGVkIjpmYWxzZSwiYmVmb3JlIjoidW5rbm93biIsImFmdGVyIjoidW5rbm93biJ9LCJhdWRpdHBvbFNoYTI1NiI6Im5vbmUiLCJhdWRpdHBvbEJ5dGVzIjowLCJkZWNveSI6eyJjYXVnaHQiOmZhbHNlLCJwaWRNYXRjaCI6ZmFsc2UsIm9iamVjdEZvcm0iOiJub25lIiwiY2xlYW5lZCI6ZmFsc2V9LCJjb250cm9scyI6Im5vbmUiLCJob21lUnVsZSI6ZmFsc2UsImFybU1zIjowLCJlbmRNcyI6MCwiY291bnRzIjp7ImZpbGUiOjAsImNoYWluIjowLCJob21lIjowLCJoMmNhY2hlIjowLCJmaWxlT3V0IjowLCJjaGFpbk91dCI6MCwiZGlhZ091dCI6MH0sInVubWF0Y2hlZCI6eyJ3YWl0IjowLCJmaW5hbCI6MH0sImRyb3BwZWQiOjAsInRydW5jYXRlZCI6dHJ1ZSwiZXJyb3IiOltdfQ=="
+H2_FALLBACK = "RC1Q3 H2 0d1f52fe01788fe45ed08ac85b0016f196a84a1ff54fb9db6c0de73477d775d6 eyJ0eXBlIjoiaDIiLCJzdGF0dXMiOiJlcnJvciIsImJlZm9yZSI6InVua25vd24iLCJ0b3VjaGVkIjpmYWxzZSwiYXJtZWQiOmZhbHNlLCJyZXNvbHZlZE91dHNpZGUiOmZhbHNlLCJmb2xkZXJDcmVhdGVkIjpmYWxzZSwiY2FjaGVSdWxlIjpmYWxzZSwiaXRlbXMiOltdLCJpdGVtc1RvdGFsIjowLCJpdGVtc1RydW5jYXRlZCI6dHJ1ZSwicmVzdG9yZWQiOmZhbHNlLCJlcnJvciI6W119"
+# Folder access rights, as Windows names them for directories (the INetCache items are folders).
+ACCESS = ((0x1, "list folder or read data"), (0x2, "add file or write data"), (0x4, "add subfolder or append data"),
+          (0x8, "read extended attributes"), (0x10, "write extended attributes"), (0x20, "traverse or execute"),
+          (0x40, "delete child"), (0x80, "read attributes"), (0x100, "write attributes"), (0x10000, "delete"),
+          (0x20000, "read permissions"), (0x40000, "change permissions"), (0x80000, "take ownership"),
+          (0x100000, "synchronize"), (0x1000000, "access audit"))
+# Design section 6, pre-registered handling. Each row is a proposal for the next design and needs its own owner
+# approval; the last resort for every row, changing the frozen rule, is the owner's call alone.
+HANDLING = {
+    "H1": "H1: switch off Visual Studio usage data with Microsoft's documented policy "
+          "(HKLM\\Software\\Policies\\Microsoft\\VisualStudio\\SQM, OptIn = 0) before the sequence. Uncertain: one public "
+          "report says it did not stop vctip. If vctip still does it: H2.",
+    "H2": "H2: move the runner user's Internet cache location outside the checked folder; the toolchain is untouched.",
+    "H3": "H3: unexpected (the Rust toolchain touches the Internet cache); study the call path first, no fix yet.",
+    "H2-SERVICE": "H2, using the chain and the timing to name the program that asked the service.",
+    "OTHER": "Not predicted: read the evidence, then write a new design.",
+    "FIX-TRAP": "Fix the trap, not the build (no attribution).",
+    "NONE": "No junction under home: nothing to handle.",
+}
+
+def is_count(value):
+    return is_int(value) and value >= 0
+
+def is_image(value):
+    return type(value) is str and (value == "[redacted]" or IMAGE_RE.fullmatch(value) is not None
+                                   or NAME_RE.fullmatch(value) is not None)
+
+def check_codes(codes, allowed, what):
+    require(type(codes) is list and all(type(c) is str and c in allowed for c in codes)
+            and len(set(codes)) == len(codes), what + " codes")
+
+def check_proc(proc, events):
+    """PROC header; the status rules follow how the driver sets it (Start-Rc1Q3Trap, Read-Rc1Q3Proc)."""
+    require(type(proc) is dict and set(proc) == PROC_KEYS and proc["type"] == "proc"
+            and proc["status"] in TRAP_STATUS, "proc record")
+    require(all(is_count(proc[key]) for key in ("driverPid", "anchorMs", "endMs", "graceMs", "events", "dropped", "early"))
+            and type(proc["truncated"]) is bool, "proc numbers")
+    check_codes(proc["error"], PROC_CODES, "proc")
+    require(proc["events"] == events <= PROCEV_MAX, "proc event count")
+    status, errors = proc["status"], proc["error"]
+    if status == "not-started":
+        require(proc == PROC_EMPTY, "proc not-started must be empty")
+        return
+    require(1 <= proc["driverPid"] <= ID_MAX and proc["anchorMs"] <= proc["endMs"] <= MS_MAX, "proc driver and times")
+    require(proc["graceMs"] >= GRACE_FLOOR and proc["endMs"] - proc["anchorMs"] >= proc["graceMs"], "proc grace")
+    require(proc["truncated"] == (proc["dropped"] > 0), "proc truncated")
+    if status == "complete":
+        require(not errors and proc["dropped"] == 0, "proc complete")
+    elif status == "partial":
+        require(bool(errors) or proc["dropped"] > 0, "proc partial")
+    else:
+        # Nothing was registered, so no event can have been queued.
+        require(status == "unavailable" and "RC1Q3_PROC_REGISTER" in errors and "RC1Q3_PROC_UNREGISTER" not in errors
+                and proc["events"] == proc["dropped"] == proc["early"] == 0, "proc unavailable")
+
+def check_trap(trap, files, chains, diags, proc):
+    """TRAP header; the status rules follow Start-Rc1Q3Audit, Stop-Rc1Q3Trap and Get-Rc1Q3TrapLines (v0.7)."""
+    require(type(trap) is dict and set(trap) == TRAP_KEYS and trap["type"] == "trap"
+            and trap["status"] in TRAP_STATUS, "trap record")
+    require(trap["crashOnAuditFail"] in ("off", "on", "unknown"), "trap crash option")
+    for key in ("policyBefore", "policyAfter"):
+        require(type(trap[key]) is dict and set(trap[key]) == set(UNKNOWN_POLICY)
+                and all(value in SETTINGS + ("unknown",) for value in trap[key].values()), "trap policy")
+    require(all(type(trap[key]) is bool for key in ("policyTouched", "restored", "homeRule", "truncated")), "trap flags")
+    handle = trap["handlePolicy"]
+    require(type(handle) is dict and set(handle) == set(EMPTY_HANDLE) and type(handle["touched"]) is bool
+            and (handle["guid"] == "none" or (type(handle["guid"]) is str and GUID_RE.fullmatch(handle["guid"]) is not None))
+            and handle["before"] in SETTINGS + ("unknown",) and handle["after"] in SETTINGS + ("unknown",), "trap handle policy")
+    sha = trap["auditpolSha256"]
+    require(sha == "none" or (type(sha) is str and HEX64.fullmatch(sha) is not None), "trap auditpol hash")
+    require(is_int(trap["auditpolBytes"])
+            and (trap["auditpolBytes"] == 0 if sha == "none" else 0 < trap["auditpolBytes"] <= MAX_TOOL_BYTES), "trap auditpol size")
+    decoy, counts, unmatched = trap["decoy"], trap["counts"], trap["unmatched"]
+    require(type(decoy) is dict and set(decoy) == set(EMPTY_DECOY)
+            and all(type(decoy[key]) is bool for key in ("caught", "pidMatch", "cleaned"))
+            and decoy["objectForm"] in ("drive", "device", "none")
+            and (decoy["objectForm"] != "none") == decoy["caught"] and (decoy["caught"] or not decoy["pidMatch"]), "trap decoy")
+    junction = decoy["caught"] and decoy["pidMatch"]
+    require(trap["controls"] in ("both", "junction", "file", "none")
+            and (trap["controls"] in ("both", "junction")) == junction, "trap controls")
+    require(type(counts) is dict and set(counts) == set(EMPTY_COUNTS) and all(is_count(v) for v in counts.values())
+            and type(unmatched) is dict and set(unmatched) == set(EMPTY_UNMATCHED)
+            and all(is_count(v) for v in unmatched.values())
+            and all(is_count(trap[key]) for key in ("armMs", "endMs", "dropped")), "trap numbers")
+    check_codes(trap["error"], TRAP_CODES, "trap")
+    status, errors = trap["status"], set(trap["error"])
+    waits = [ev for ev in diags if ev["diag"] == "wait"]
+    finals = [ev for ev in diags if ev["diag"] == "final"]
+    require(counts["fileOut"] == len(files) <= FILE_MAX and counts["chainOut"] == len(chains) <= CHAIN_MAX
+            and counts["diagOut"] == len(diags) and len(waits) <= WAIT_DIAG_MAX and len(finals) <= FINAL_DIAG_MAX,
+            "trap event count")
+    require(counts["home"] + counts["h2cache"] == counts["fileOut"] + trap["dropped"]
+            and counts["home"] + counts["h2cache"] + unmatched["final"] <= counts["file"] <= FILE_READ_MAX
+            and counts["chainOut"] <= counts["chain"] <= CHAIN_READ_MAX, "trap counts")
+    require(sum(1 for ev in files if ev["obj"] == "h2cache" or ev["obj"].startswith("h2cache/")) <= counts["h2cache"]
+            and sum(1 for ev in files if ev["obj"] == "home" or ev["obj"].startswith("home/")) <= counts["home"],
+            "trap counts by area")
+    require(trap["dropped"] == 0 or counts["fileOut"] == FILE_MAX, "trap dropped")
+    # A read error can leave the final sample short even below the sampling limits.
+    require(len(waits) <= unmatched["wait"] and (len(waits) == WAIT_DIAG_MAX or len(waits) == unmatched["wait"]), "trap wait diag")
+    require(len(finals) <= unmatched["final"]
+            and ("RC1Q3_TRAP_READ" in errors or len(finals) == FINAL_DIAG_MAX
+                 or len(finals) == min(unmatched["final"], DIAG_POOL)), "trap final diag")
+    if status == "not-started":
+        require(trap == TRAP_EMPTY, "trap not-started must be empty")
+        return
+    require(trap["endMs"] == proc["endMs"] and trap["armMs"] <= proc["anchorMs"], "trap times")
+    before, after = trap["policyBefore"], trap["policyAfter"]
+    handle_same = not handle["touched"] or handle["after"] == handle["before"]
+    if trap["policyTouched"]:
+        require(trap["crashOnAuditFail"] == "off" and sha != "none"
+                and all(value in SETTINGS for value in before.values()), "trap policy touched")
+        require(trap["restored"] == (after == before and handle_same)
+                and (trap["restored"] or "RC1Q3_TRAP_RESTORE" in errors), "trap restore")
+    else:
+        require(not trap["restored"] and after == UNKNOWN_POLICY and "RC1Q3_TRAP_RESTORE" not in errors, "trap untouched")
+    require(trap["crashOnAuditFail"] == "unknown" or sha != "none", "trap crash option")
+    if handle["touched"]:
+        require(trap["policyTouched"] and handle["guid"] != "none" and handle["before"] in SETTINGS, "trap handle touched")
+    else:
+        require(handle["after"] == "unknown" and (handle["before"] == "unknown" or handle["guid"] != "none"), "trap handle untouched")
+    if status == "unavailable":
+        # Not armed: the policy step failed, so no handle policy, no decoy, no home rule and no Security log read.
+        require("RC1Q3_TRAP_POLICY" in errors
+                and not errors & {"RC1Q3_TRAP_PROBE", "RC1Q3_TRAP_SACL", "RC1Q3_TRAP_READ", "RC1Q3_TRAP_HANDLE"}
+                and handle == EMPTY_HANDLE and decoy == EMPTY_DECOY and trap["controls"] == "none"
+                and not trap["homeRule"] and not trap["truncated"] and trap["dropped"] == 0
+                and counts == EMPTY_COUNTS and unmatched == EMPTY_UNMATCHED, "trap unavailable must be empty")
+        return
+    require(status in ("complete", "partial") and trap["policyTouched"] and "RC1Q3_TRAP_POLICY" not in errors, "trap armed")
+    decoy_ok = decoy["caught"] and decoy["pidMatch"] and decoy["cleaned"]
+    require(decoy_ok == ("RC1Q3_TRAP_PROBE" not in errors) and trap["homeRule"] == ("RC1Q3_TRAP_SACL" not in errors)
+            and ("RC1Q3_TRAP_READ" not in errors or trap["truncated"])
+            and (handle["touched"] or "RC1Q3_TRAP_HANDLE" in errors), "trap codes")
+    # Handle Manipulation is optional (design v0.7 5.2): its code alone never makes the trap partial.
+    require((status == "complete") == (not errors - {"RC1Q3_TRAP_HANDLE"} and not trap["truncated"]), "trap status")
+
+def check_diag_event(ev, low, high):
+    """One diag record (design v0.7 5.2): reduced fields only; the name is relative to a known folder or [outside]."""
+    require(type(ev) is dict and set(ev) == DIAG_KEYS and ev["diag"] in ("wait", "final") and is_int(ev["id"])
+            and ev["id"] in ((4656, 4663) if ev["diag"] == "wait" else (4656, 4663, 4660)) and type(ev["ok"]) is bool,
+            "trapev diag keys")
+    require(is_int(ev["mask"]) and -1 <= ev["mask"] <= ID_MAX, "trapev diag mask")
+    require(ev["image"] == "[redacted]" or (type(ev["image"]) is str and NAME_RE.fullmatch(ev["image"]) is not None),
+            "trapev diag image")
+    require(ev["form"] in ("drive", "device", "other") and ev["tail"] in ("probe", "home", "h2cache", "none"), "trapev diag form")
+    rel, tail = ev["rel"], ev["tail"]
+    require(type(rel) is str and (rel in ("[outside]", "[redacted]") or safe_relative(rel, 160)), "trapev diag name")
+    if ev["form"] == "other":
+        require(tail == "none" and rel == "[outside]", "trapev diag other form")
+    area = {"probe": ("probe",), "h2cache": ("h2cache",), "home": ("ws/home",)}
+    if tail in area:
+        root = area[tail][0]
+        require(rel == "[redacted]" or rel == root or rel.startswith(root + "/"), "trapev diag tail")
+    else:
+        require(rel in ("[outside]", "[redacted]") or ((rel == "ws" or rel.startswith("ws/"))
+                and not (rel == "ws/home" or rel.startswith("ws/home/"))), "trapev diag tail")
+    require(is_int(ev["ms"]) and (ev["ms"] == -1 or low <= ev["ms"] <= high), "trapev diag time")
+
+def check_h2(h2, trap_started):
+    """H2 record (design v0.7 5.1 and 5.3); the rules follow Start-Rc1Q3H2, Stop-Rc1Q3H2 and Get-Rc1Q3TrapLines."""
+    require(type(h2) is dict and set(h2) == H2_KEYS and h2["type"] == "h2" and h2["status"] in TRAP_STATUS, "h2 record")
+    require(h2["before"] in ("absent", "user-profile-relative", "other", "unknown"), "h2 before")
+    require(all(type(h2[key]) is bool for key in ("touched", "armed", "resolvedOutside", "folderCreated", "cacheRule",
+                                                  "itemsTruncated", "restored")), "h2 flags")
+    require(h2["before"] != "unknown" or not h2["folderCreated"], "h2 folder with unknown before")
+    check_codes(h2["error"], H2_CODES, "h2")
+    items = h2["items"]
+    total = h2["itemsTotal"]
+    require(type(items) is list and is_count(total) and total <= H2_SEEN_MAX, "h2 items count")
+    require(len(items) == min(total, H2_ITEMS_MAX)
+            and h2["itemsTruncated"] == (total > H2_ITEMS_MAX), "h2 items truncated")
+    for item in items:
+        require(type(item) is dict and set(item) == {"p", "d", "r"} and type(item["d"]) is bool and type(item["r"]) is bool
+                and safe_relative(item["p"], 160) and len(item["p"].split("/")) <= 8, "h2 item")
+    flags = [item["r"] for item in items]
+    require(flags == sorted(flags, reverse=True), "h2 items: reparse points first")
+    errors, status = set(h2["error"]), h2["status"]
+    require((status == "not-started") == (not trap_started), "h2 state pairing")
+    if status == "not-started":
+        require(h2 == H2_EMPTY, "h2 not-started must be empty")
+        return
+    if not h2["folderCreated"]:
+        require(not h2["touched"] and not h2["cacheRule"] and not items and h2["itemsTotal"] == 0
+                and not h2["itemsTruncated"] and not errors & {"RC1Q3_H2_LIST", "RC1Q3_H2_SACL"}, "h2 no folder")
+    else:
+        require(h2["cacheRule"] == ("RC1Q3_H2_SACL" not in errors), "h2 cache rule")
+    if not h2["touched"]:
+        require(status == "unavailable" and "RC1Q3_H2_ARM" in errors and not h2["armed"] and not h2["resolvedOutside"]
+                and not h2["restored"] and "RC1Q3_H2_RESTORE" not in errors, "h2 unavailable")
+        return
+    require(h2["before"] != "unknown" and h2["folderCreated"], "h2 touched")
+    require(h2["armed"] == ("RC1Q3_H2_ARM" not in errors) and (h2["armed"] or not h2["resolvedOutside"])
+            and h2["restored"] == ("RC1Q3_H2_RESTORE" not in errors), "h2 codes")
+    require(status in ("complete", "partial") and (status == "complete") == (not errors), "h2 status")
+
+def check_proc_event(ev, proc):
+    require(type(ev) is dict and ev.get("e") in ("start", "stop")
+            and set(ev) == ({"e", "name", "pid", "ppid", "ms"} | ({"exit"} if ev["e"] == "stop" else set())), "procev keys")
+    require(ev["name"] == "[redacted]" or (type(ev["name"]) is str and NAME_RE.fullmatch(ev["name"]) is not None),
+            "procev name")
+    require(is_int(ev["pid"]) and 0 <= ev["pid"] <= ID_MAX and is_int(ev["ppid"]) and 0 <= ev["ppid"] <= ID_MAX, "procev ids")
+    require(is_int(ev["ms"]) and proc["anchorMs"] <= ev["ms"] <= proc["endMs"] + SLACK_MS, "procev time")
+    require(ev["e"] == "start" or (is_int(ev["exit"]) and 0 <= ev["exit"] <= ID_MAX), "procev exit")
+
+def check_file_event(ev, low, high):
+    require(type(ev) is dict and set(ev) == FILE_KEYS and is_int(ev["id"]) and ev["id"] in (4656, 4663, 4660),
+            "trapev file keys")
+    require(ev["obj"] in ("home", "h2cache", "[redacted]") or (type(ev["obj"]) is str
+            and ev["obj"].startswith(("home/", "h2cache/")) and safe_relative(ev["obj"], 160)), "trapev path")
+    require(is_int(ev["mask"]) and (ev["mask"] == 0 if ev["id"] == 4660 else -1 <= ev["mask"] <= ID_MAX), "trapev mask")
+    require(is_int(ev["pid"]) and -1 <= ev["pid"] <= ID_MAX and is_image(ev["image"]), "trapev process")
+    require(is_int(ev["ms"]) and low <= ev["ms"] <= high, "trapev time")
+
+def check_chain_event(ev, low, high):
+    require(type(ev) is dict and set(ev) == CHAIN_KEYS and is_int(ev["id"]) and ev["id"] == 4688, "trapev chain keys")
+    require(is_int(ev["pid"]) and 0 <= ev["pid"] <= ID_MAX and is_int(ev["ppid"]) and -1 <= ev["ppid"] <= ID_MAX,
+            "trapev chain ids")
+    require(is_image(ev["image"]) and is_image(ev["parentImage"]), "trapev chain images")
+    require(is_int(ev["ms"]) and low <= ev["ms"] <= high, "trapev time")
+
+def read_trap(lines, start):
+    """The trap and H2 records from lines[start]: (records, index of the first line after them)."""
+    i = start
+    require(i < len(lines) and lines[i].startswith("RC1Q3 PROC "), "proc record missing")
+    proc_line = lines[i]
+    proc = strict_json(decode_envelope(proc_line, "RC1Q3 PROC", HEADER_MAX))
+    i += 1
+    procs = []
+    while i < len(lines) and lines[i].startswith("RC1Q3 PROCEV "):
+        procs.append(strict_json(decode_envelope(lines[i], "RC1Q3 PROCEV", EVENT_MAX)))
+        i += 1
+    require(i < len(lines) and lines[i].startswith("RC1Q3 TRAP "), "trap record missing")
+    trap_line = lines[i]
+    trap = strict_json(decode_envelope(trap_line, "RC1Q3 TRAP", HEADER_MAX))
+    i += 1
+    events = []
+    while i < len(lines) and lines[i].startswith("RC1Q3 TRAPEV "):
+        events.append(strict_json(decode_envelope(lines[i], "RC1Q3 TRAPEV", EVENT_MAX)))
+        i += 1
+    require(i < len(lines) and lines[i].startswith("RC1Q3 H2 "), "h2 record missing")
+    h2_line = lines[i]
+    h2 = strict_json(decode_envelope(h2_line, "RC1Q3 H2", H2_MAX))
+    i += 1
+    require(i - start <= TRAP_LINES_MAX and len(procs) <= PROCEV_MAX
+            and len(events) <= FILE_MAX + CHAIN_MAX + WAIT_DIAG_MAX + FINAL_DIAG_MAX, "trap line count")
+    if any(type(rec) is dict and rec.get("status") == "error" for rec in (proc, trap, h2)):
+        require(proc_line == PROC_FALLBACK and trap_line == TRAP_FALLBACK and h2_line == H2_FALLBACK
+                and not procs and not events, "trap fallback")
+        return {"proc": proc, "procEvents": [], "trap": trap, "files": [], "chains": [], "diags": [], "h2": h2}, i
+    # Order as written: file events, then chain events, then wait diags, then final diags.
+    k = 0
+    while (k < len(events) and type(events[k]) is dict and "diag" not in events[k] and is_int(events[k].get("id"))
+           and events[k]["id"] in (4656, 4663, 4660)):
+        k += 1
+    m = k
+    while m < len(events) and type(events[m]) is dict and "diag" not in events[m]:
+        m += 1
+    files, chains, diags = events[:k], events[k:m], events[m:]
+    require(all(type(ev) is dict and "diag" in ev for ev in diags), "trapev order")
+    kinds = [ev["diag"] for ev in diags]
+    require(kinds == sorted(kinds, key=lambda x: x != "wait"), "trapev diag order")
+    check_proc(proc, len(procs))
+    require(type(trap) is dict and (proc["status"] == "not-started") == (trap.get("status") == "not-started"),
+            "trap state pairing")
+    for ev in diags:
+        require(type(ev) is dict and set(ev) == DIAG_KEYS, "trapev diag keys")
+    for ev in files:
+        require(type(ev) is dict and set(ev) == FILE_KEYS and type(ev["obj"]) is str, "trapev file keys")
+    check_trap(trap, files, chains, diags, proc)
+    check_h2(h2, proc["status"] != "not-started")
+    require(h2["folderCreated"] or (trap["counts"]["h2cache"] == 0
+            and not any(ev["obj"] == "h2cache" or ev["obj"].startswith("h2cache/") for ev in files)),
+            "trap cache evidence without h2 folder")
+    for ev in procs:
+        check_proc_event(ev, proc)
+    # Security records are read from the arming start, so a TRAPEV may be up to armMs before the anchor.
+    low, high = proc["anchorMs"] - trap["armMs"] - SLACK_MS, proc["endMs"] + SLACK_MS
+    for ev in files:
+        check_file_event(ev, low, high)
+    for ev in chains:
+        check_chain_event(ev, low, high)
+    for ev in diags:
+        check_diag_event(ev, low, high)
+    return {"proc": proc, "procEvents": procs, "trap": trap, "files": files, "chains": chains, "diags": diags, "h2": h2}, i
+
+def walk_chains(files, chains, driver):
+    """Spec 5.3 step 5 as the driver walks it: from each writer towards the driver, at most 16 links per writer and
+    64 in all. A link is the latest creation of that pid at or before the child's time, so a reused pid never joins a
+    later process. The driver writes only links it walked, so every chain event must be reached."""
+    used, paths = set(), {}
+    for ev in files:
+        start = ev["pid"]
+        if start < 0 or start == driver or start in paths:
+            continue
+        path, child, before, current = [], start, ev["ms"], None
+        while len(path) < CHAIN_PER_CULPRIT and len(used) < CHAIN_MAX:
+            found = [k for k, c in enumerate(chains) if c["pid"] == child and c["ms"] <= before and k != current]
+            if not found:
+                break
+            current = max(found, key=lambda k: (chains[k]["ms"], k))
+            used.add(current)
+            link = chains[current]
+            path.append(link)
+            if link["ppid"] < 0 or link["ppid"] == driver:
+                break
+            child, before = link["ppid"], link["ms"]
+        paths[start] = path
+    require(len(used) == len(chains), "trap chain event not linked")
+    return paths
+
+def leaf(image):
+    return image.rsplit("\\", 1)[-1].lower()
+
+def access_text(mask):
+    if mask < 0:
+        return "unknown access"
+    names = [name for bit, name in ACCESS if mask & bit]
+    rest = mask & ~sum(bit for bit, _ in ACCESS)
+    if rest:
+        names.append("other 0x%x" % rest)
+    return ", ".join(names) or "no access"
+
+def describe(ev):
+    if ev["id"] == 4660:
+        return "deleted %s at %d ms" % (ev["obj"], ev["ms"])
+    verb = "asked for" if ev["id"] == 4656 else "used"
+    return "%s %s on %s at %d ms" % (verb, access_text(ev["mask"]), ev["obj"], ev["ms"])
+
+def count_witnesses(procs, ev):
+    """2 when PROC saw this pid start with the same program name before the write and not stop before it."""
+    if ev["pid"] < 0:
+        return 1
+    starts = [p for p in procs if p["e"] == "start" and p["pid"] == ev["pid"] and p["ms"] <= ev["ms"]]
+    if not starts:
+        return 1
+    start = max(starts, key=lambda p: p["ms"])
+    if any(p["e"] == "stop" and p["pid"] == ev["pid"] and start["ms"] <= p["ms"] < ev["ms"] for p in procs):
+        return 1
+    return 2 if start["name"] != "[redacted]" and start["name"].lower() == leaf(ev["image"]) else 1
+
+def handling_row(culprit):
+    """Design section 6: the row follows the program that wrote; the driver itself is not predicted."""
+    name = leaf(culprit["image"])
+    if culprit["who"] == "driver":
+        return "OTHER"
+    if name == "vctip.exe":
+        return "H1"
+    if name == "link.exe":
+        return "H2"
+    if name in ("rustc.exe", "cargo.exe"):
+        return "H3"
+    if name in SERVICES:
+        return "H2-SERVICE"
+    return "OTHER"
+
+def trap_failed(trap):
+    """Spec 5.6 TRAP-FAILED: the decoy was missed, or the policy or the home rule failed."""
+    if trap["status"] not in ("complete", "partial"):
+        return ["trap " + trap["status"]]
+    why = []
+    if not trap["decoy"]["caught"]:
+        why.append("decoy missed")
+    elif not trap["decoy"]["pidMatch"]:
+        why.append("decoy not by the driver")
+    if not trap["homeRule"]:
+        why.append("home rule")
+    return why
+
+def verdict(item, kind, stop_ms, row, culprit=None, witnesses=0, chain=(), operations=(), ms=None, why=(), others=()):
+    return {"item": item, "verdict": kind, "culprit": culprit, "witnesses": witnesses, "chain": list(chain),
+            "operations": list(operations), "ms": ms, "stopMs": stop_ms, "handling": row, "why": list(why),
+            "others": list(others)}
+
+def judge_trap(post, commands, reason, rec):
+    """Spec 5.6: one verdict per reparse item that POST names under home; NO-JUNCTION when there is none."""
+    proc, trap, files, procs = rec["proc"], rec["trap"], rec["files"], rec["procEvents"]
+    driver = proc["driverPid"]
+    paths = walk_chains(files, rec["chains"], driver)
+    stop_ms = commands[-1]["head"]["elapsedMs"] if commands and reason != SUCCESS else None
+    prev_ms = commands[-2]["head"]["elapsedMs"] if len(commands) > 1 else 0
+    why = trap_failed(trap)
+    cut = trap["truncated"] or trap["dropped"] > 0 or "RC1Q3_TRAP_READ" in trap["error"]
+    who = lambda ev: "driver" if ev["pid"] == driver else "program"
+    verdicts = []
+    for path in [item["path"] for item in post["items"] if item["path"].startswith("home/")]:
+        if why:
+            verdicts.append(verdict(path, "TRAP-FAILED", stop_ms, "FIX-TRAP", why=why))
+            continue
+        kind, parent = "CAUGHT", path.rsplit("/", 1)[0]
+        writes = [ev for ev in files if ev["id"] in (4656, 4663) and ev["obj"] == path and ev["mask"] > 0
+                  and ev["mask"] & WRITE_MASK]
+        if not writes:
+            # Weaker: P only added a folder to the item's parent while the stopped command ran.
+            kind = "CAUGHT-PARENT-ONLY"
+            writes = [ev for ev in files if ev["id"] in (4656, 4663) and ev["obj"] == parent and ev["mask"] > 0
+                      and ev["mask"] & ADD_SUBFOLDER
+                      and (stop_ms is None or prev_ms - SLACK_MS <= ev["ms"] <= stop_ms + SLACK_MS)]
+        if not writes:
+            if cut:
+                verdicts.append(verdict(path, "TRAP-FAILED", stop_ms, "FIX-TRAP", why=["events cut"]))
+            else:
+                verdicts.append(verdict(path, "MISSED", stop_ms, "FIX-TRAP"))
+            continue
+        writes = sorted(writes, key=lambda ev: (ev["pid"] == driver, ev["ms"]))
+        first = writes[0]
+        culprit = {"pid": first["pid"], "image": first["image"], "who": who(first)}
+        others = []
+        for ev in writes[1:]:
+            other = {"pid": ev["pid"], "image": ev["image"], "who": who(ev)}
+            if other != culprit and other not in others:
+                others.append(other)
+        operations = [describe(ev) for ev in files if ev["pid"] == first["pid"] and ev["image"] == first["image"]]
+        verdicts.append(verdict(path, kind, stop_ms, handling_row(culprit), culprit=culprit,
+                                witnesses=count_witnesses(procs, first), chain=paths.get(first["pid"], []),
+                                operations=operations, ms=first["ms"], others=others))
+    if not verdicts:
+        verdicts.append(verdict(None, "NO-JUNCTION", stop_ms, "NONE"))
+    return {"proc": proc, "trap": trap, "procEvents": procs, "trapFiles": files, "trapChains": rec["chains"],
+            "chains": paths, "verdicts": verdicts, "homeWrites": [dict(ev, who=who(ev)) for ev in files]}
+
+# Design v0.7 sections 5.4 and 6, pre-registered: one H2 verdict per run, printed beside the v0.6 trap verdicts.
+# H2-NOT-REACHED is the reader's addition for a run that stopped before the debug stage (no conclusion either way).
+H2_HANDLING = {
+    "H2-CONFIRMED": "Cause confirmed by intervention. The run's test evidence is judged under the unchanged Q3 rules; "
+                    "a full pass still needs the owner's acceptance.",
+    "H2-FIXED-UNEXPLAINED": "The stop is gone but the cause is not shown; test evidence still judged as usual, attribution open.",
+    "H2-NO-EFFECT": "The value is ignored by the creator. Next design: SHSetKnownFolderPath fallback (v0.8).",
+    "H2-NOT-ARMED": "No conclusion about H2; read the run as a v0.6-style run and fix what the codes show.",
+    "NEW-ITEM": "A new reparse item under home: read the trap and WMI records, then design again.",
+    "H2-POST-UNREADABLE": "POST observation incomplete or redacted: no conclusion about H2.",
+    "H2-NOT-REACHED": "The run stopped before the debug stage: no conclusion about H2.",
+}
+
+def vctip_by_link(procs, commands):
+    """PROC shows vctip.exe started by a link.exe while the debug stage ran (the debug command's time window)."""
+    labels = [c["head"]["label"] for c in commands]
+    if "debug" not in labels:
+        return False
+    k = labels.index("debug")
+    low = commands[k - 1]["head"]["elapsedMs"] if k > 0 else 0
+    high = commands[k]["head"]["elapsedMs"]
+    links, stops = {}, {}
+    for event in procs:
+        if event["e"] == "stop":
+            stops.setdefault(event["pid"], []).append(event["ms"])
+        elif event["name"].lower() == "link.exe":
+            links.setdefault(event["pid"], []).append(event["ms"])
+    for event in procs:
+        child_ms, parent = event["ms"], event["ppid"]
+        if event["e"] == "start" and event["name"].lower() == "vctip.exe" and low - SLACK_MS <= child_ms <= high + SLACK_MS:
+            if any(start_ms <= child_ms and not any(start_ms <= stop_ms < child_ms for stop_ms in stops.get(parent, ()))
+                   for start_ms in links.get(parent, ())):
+                return True
+    return False
+
+def judge_h2(post, commands, rec):
+    """Design v0.7 section 5.4."""
+    h2, procs, files = rec["h2"], rec["procEvents"], rec["files"]
+    home_items = [item["path"] for item in post["items"] if item["path"].lower().startswith("home/")]
+    ie5_home = any(p.lower() == "home/appdata/local/microsoft/windows/inetcache/content.ie5" for p in home_items)
+    ie5_cache = any(item["r"] and item["p"].rsplit("/", 1)[-1].lower() == "content.ie5" for item in h2["items"])
+    writers, requesters = {}, {}
+    for ev in files:
+        if ev["id"] in (4656, 4663) and ev["mask"] > 0 and ev["mask"] & WRITE_MASK and ev["obj"].startswith("h2cache/") \
+                and ev["obj"].rsplit("/", 1)[-1] == "Content.IE5":
+            images = writers if ev["id"] == 4663 else requesters
+            images[ev["image"]] = None
+    reached = any(c["head"]["label"] == "debug" for c in commands)
+    vctip = vctip_by_link(procs, commands)
+    why = []
+    armed = h2["status"] in ("complete", "partial") and h2["armed"] and h2["resolvedOutside"]
+    if not armed:
+        kind = "H2-NOT-ARMED"
+        why = ["status " + h2["status"]] + (["not armed"] if not h2["armed"] else []) \
+            + (["resolves inside the workspace"] if h2["armed"] and not h2["resolvedOutside"] else [])
+    elif ie5_home:
+        kind = "H2-NO-EFFECT"
+    elif home_items:
+        kind = "NEW-ITEM"
+    elif post["status"] != "complete" or any(item["path"] == "[redacted]" for item in post["items"]):
+        kind = "H2-POST-UNREADABLE"
+    elif not reached:
+        kind = "H2-NOT-REACHED"
+    elif vctip and ie5_cache and h2["restored"]:
+        kind = "H2-CONFIRMED"
+    else:
+        kind = "H2-FIXED-UNEXPLAINED"
+        why = ([] if vctip else ["vctip.exe not seen started by link.exe in the debug stage"]) \
+            + ([] if ie5_cache else ["no Content.IE5 reparse item in the relocated cache"]) \
+            + ([] if h2["restored"] else ["setting not restored"])
+    return {"verdict": kind, "why": why, "restored": h2["restored"], "touched": h2["touched"], "before": h2["before"],
+            "homeItems": home_items, "cacheIe5": ie5_cache, "vctipByLink": vctip, "cacheWriters": list(writers),
+            "cacheRequesters": [image for image in requesters if image not in writers],
+            "handling": H2_HANDLING[kind]}
+
+def report(result):
+    """Plain-text lines for the record: each verdict, its evidence and the matching row of design section 6."""
+    lines = ["PROC %s, %d process events; TRAP %s, %d file and %d chain events"
+             % (result["proc"]["status"], len(result["procEvents"]), result["trap"]["status"],
+                len(result["trapFiles"]), len(result["trapChains"]))]
+    for v in result["verdicts"]:
+        head = v["verdict"] if v["item"] is None else "%s %s" % (v["verdict"], v["item"])
+        culprit = v["culprit"]
+        if culprit is not None:
+            head += ": %s pid %d (%s), %d witness%s" % (culprit["image"], culprit["pid"], culprit["who"],
+                                                       v["witnesses"], "" if v["witnesses"] == 1 else "es")
+        lines.append(head)
+        if v["why"]:
+            lines.append("  why: " + ", ".join(v["why"]))
+        if v["chain"]:
+            lines.append("  chain: " + " <- ".join("%s (%d)" % (link["image"], link["pid"]) for link in v["chain"]))
+        lines += ["  " + op for op in v["operations"]]
+        if v["ms"] is not None and v["stopMs"] is not None:
+            lines.append("  %d ms before the monitor stopped at %d ms" % (v["stopMs"] - v["ms"], v["stopMs"]))
+        for other in v["others"]:
+            lines.append("  also wrote: %s pid %d (%s)" % (other["image"], other["pid"], other["who"]))
+        lines.append("  handling: " + HANDLING[v["handling"]])
+    h2 = result.get("h2")
+    if h2 is not None:
+        lines.append("H2 %s (setting before: %s; restored: %s)" % (h2["verdict"], h2["before"],
+                                                                 "yes" if h2["restored"] else "NO" if h2["touched"] else "not touched"))
+        if h2["why"]:
+            lines.append("  why: " + ", ".join(h2["why"]))
+        lines.append("  vctip.exe by link.exe in debug: %s; Content.IE5 in the relocated cache: %s"
+                     % ("yes" if h2["vctipByLink"] else "no", "yes" if h2["cacheIe5"] else "no"))
+        if h2["cacheWriters"]:
+            lines.append("  wrote the relocated Content.IE5: " + ", ".join(h2["cacheWriters"]))
+        if h2["cacheRequesters"]:
+            lines.append("  requested access to the relocated Content.IE5: " + ", ".join(h2["cacheRequesters"]))
+        lines.append("  handling: " + h2["handling"])
+    lines.append("Each row is a proposal for the next design and needs its own owner approval.")
+    return lines
+
+def review(raw, ast, frozen, names):
+    require(type(ast) is list and len(ast) == 4, "expected AST table")
+    require([row[0] for row in ast] == ["rc1-monitor", "rc1-integration", "rc1-hardening", "rc1-q3v7-verification"], "AST source identity")
+    require(type(frozen) is dict and list(frozen) == FILE_ORDER, "expected frozen blob map")
+    require(type(names) is list and len(names) == 54 and len(set(names)) == 54, "expected names")
+    lines = markers(raw)
+    require(len(lines) >= 4 + 1 + 10 + 12 + 1 + 1 + 2 + 1 + 3, "missing markers")
+    for i, (name, digest, size) in enumerate(ast):
+        require(lines[i] == "RC1Q3 AST %s %s %d 0" % (name, digest, size), "AST marker")
+    oracle = hashlib.sha256(("\n".join(names) + "\n").encode("utf-8")).hexdigest()
+    require(lines[4] == "RC1Q3 ORACLE %s 54" % oracle, "oracle marker")
+    binds = [parse_bind(lines[5 + k], kind) for k, kind in enumerate(KINDS)]
+    for bind in binds:
+        check_bind_values(bind)
+    git = binds[-1]
+    profile = GIT_PROFILES.get(git["sha256"])
+    known = profile is not None and profile[1] == git["bytes"]
+    runner = strict_json(decode_envelope(lines[15], "RC1Q3 INV", 4096))
+    require(type(runner) is dict and runner.get("type") == "runner"
+            and set(runner) == {"type", "image", "imageOS", "os", "arch", "gitSystemConfig"}, "runner record first")
+    gsc = runner["gitSystemConfig"]
+    require(type(gsc) is dict and set(gsc) == {"bytes", "sha256", "ssl"} and type(gsc["bytes"]) is int
+            and type(gsc["ssl"]) is list and len(gsc["ssl"]) <= 12 and all(type(x) is str for x in gsc["ssl"]),
+            "git system config observation")
+    files = []
+    for k, bind in enumerate(binds):
+        rec = strict_json(decode_envelope(lines[16 + k], "RC1Q3 INV", 4096))
+        require(type(rec) is dict and set(rec) == {"type", "kind", "path", "bytes", "sha256", "fileVersion", "verdict"}
+                and rec["type"] == "file", "file record")
+        require(rec["kind"] == bind["kind"] and rec["verdict"] == bind["verdict"] and rec["sha256"] == bind["sha256"]
+                and type(rec["bytes"]) is int and rec["bytes"] == bind["bytes"], "file record matches bind")
+        require(rec["path"] == (GIT_PATH if bind["kind"] == "Git" else PINS[bind["kind"]][0]), "file record path")
+        files.append(rec)
+    observe = strict_json(decode_envelope(lines[26], "RC1Q3 INV", 4096))
+    require(type(observe) is dict and set(observe) == {"type", "kind", "path", "entries"} and observe["type"] == "observe"
+            and observe["kind"] == "GitLayout" and observe["path"] == GIT_ROOT, "git layout observation")
+    entries = observe["entries"]
+    require(type(entries) is list and len(entries) <= 40 and entries == sorted(entries)
+            and all(type(e) is str and LAYOUT_ENTRY.fullmatch(e) is not None for e in entries), "git layout entries")
+    require(lines[27] == "RC1Q3 INVENTORY_END 12", "inventory end")
+    post = check_post(lines[28])
+    require(lines[-1] == "RC1Q3 END REVIEW_REQUIRED", "missing END marker")
+    term_line = lines[-2]
+    require(term_line.startswith("RC1Q3 TERMINAL "), "terminal marker")
+    end = re.fullmatch(r"RC1Q3 LEDGER_END (0|[1-9][0-9]{0,6}) (0|[1-9][0-9]{0,8})", lines[-3])
+    require(end is not None, "ledger end")
+    trap_rec, first_rec = read_trap(lines, 29)
+    recs = lines[first_rec:-3]
+    require(len(recs) == int(end.group(1)), "ledger record count")
+    records, sizes = [], []
+    for line in recs:
+        raw_rec = decode_envelope(line, "RC1Q3 REC", 8192)
+        sizes.append(len(raw_rec) + 1)
+        records.append(strict_json(raw_rec))
+    require(sum(sizes) == int(end.group(2)), "ledger byte count")
+    commands, terminal = rebuild_ledger(records)
+    if post["cleanup"] == "observed-empty":
+        require(bool(commands) and commands[-1]["head"]["cleanup"] == "observed-empty", "post cleanup not supported by ledger")
+        # SV02: a stop raised while a record was being saved leaves an earlier record last; trust it only when the
+        # run ended, when that record itself carries the stop, or when the stop cannot come from the save path.
+        last, why = commands[-1]["head"], terminal["reason"]
+        require(why == SUCCESS or (last["failed"] is True and last["reason"] == why) or NO_OBSERVE.fullmatch(why) is None,
+                "post cleanup after a stop that may hide the last record")
+    require(type(terminal["priorBytes"]) is int and terminal["priorBytes"] == sum(sizes[:-1]), "terminal prior bytes")
+    require(term_line == "RC1Q3 TERMINAL " + terminal["reason"], "terminal marker matches ledger")
+    if trap_rec["proc"]["status"] not in ("not-started", "error") and commands:
+        # The anchor is set before the first command and collection ends after the terminal record.
+        require(trap_rec["proc"]["anchorMs"] <= commands[0]["head"]["elapsedMs"]
+                and trap_rec["proc"]["endMs"] >= commands[-1]["head"]["elapsedMs"], "trap times against the ledger")
+    reason = terminal["reason"]
+    drift = [b["kind"] for b in binds if b["verdict"] != "MATCH"]
+    result = {"bind": binds, "inventory": {"runner": runner, "files": files, "observe": observe}, "commands": len(commands),
+              "reason": reason, "drift": drift, "stage": None, "tests": None, "git": profile[0] if known else None,
+              "post": post}
+    result.update(judge_trap(post, commands, reason, trap_rec))
+    result["h2"] = judge_h2(post, commands, trap_rec)
+    if drift:
+        require(len(commands) == 0 and reason in BINDING_REASONS, "drift must stop before any command")
+        result["status"] = "Q3_STOPPED_BINDING"
+        return result
+    if reason == SUCCESS:
+        result["tests"] = check_success(commands, frozen, names, profile[2])
+        result["stage"] = "release"
+        result["status"] = "Q3_COMPLETE_REVIEW_REQUIRED"
+        return result
+    labels = [c["head"]["label"] for c in commands]
+    require(labels == LABELS[:len(labels)], "label order")
+    require(all(ok_command(c["head"]) for c in commands[:-1]), "only the last command may fail")
+    result["stage"] = labels[-1] if labels else "preflight"
+    result["status"] = "Q3_STOPPED"
+    return result
