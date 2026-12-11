@@ -13,7 +13,7 @@ Cập nhật: 2026-12-11, nhánh `dev/core-c01`. Nhánh `main` chưa sắp xếp
 ## Cấu trúc thư mục
 | Đường dẫn | Chứa gì |
 |---|---|
-| `docs/` (gốc) | Mục lục này và ba file bàn giao (HANDOFF). |
+| `docs/` (gốc) | Mục lục này và ba file bàn giao (HANDOFF). Bản cũ đã lưu trữ nằm trong `docs/archive/`. |
 | [`product/`](product/) | Sản phẩm là gì: đặc tả, kiến trúc, khả thi, mục lục bản thiết kế B3. |
 | [`process/`](process/) | Cách làm việc: quy trình phát triển, chính sách 0 đồng, chia việc Claude và ChatGPT. |
 | [`validation/`](validation/) | Kế hoạch, quy trình và tiêu chuẩn kiểm chứng kỹ thuật F01–F14. |
@@ -31,6 +31,7 @@ Các bản thiết kế W1–W7 và gói thiết kế khác do chủ dự án gi
 | [`HANDOFF.md`](HANDOFF.md) | Bàn giao trạng thái dự án (tiếng Việt), cập nhật sau mỗi bước. |
 | [`HANDOFF_HISTORY.md`](HANDOFF_HISTORY.md) | Chi tiết từng bước đã chuyển nguyên văn ra khỏi HANDOFF ngày 10/12; chi tiết bước mới thêm ở cuối. |
 | [`HANDOFF_CHATGPT_2026-12-10.md`](HANDOFF_CHATGPT_2026-12-10.md) | Bàn giao của ChatGPT ngày 10/12, giữ nguyên văn tiếng Anh. |
+| [`archive/`](archive/) | Bản lưu trữ nguyên văn: [`archive/HANDOFF_2026-12-11_full.md`](archive/HANDOFF_2026-12-11_full.md) là HANDOFF đầy đủ trước khi rút gọn ngày 12/12. |
 | [`product/SPECIFICATION.md`](product/SPECIFICATION.md) | Đặc tả sản phẩm v0.2, đã duyệt 09/12. |
 | [`product/ARCHITECTURE.md`](product/ARCHITECTURE.md) | Kiến trúc kỹ thuật v0.1, đã duyệt 09/12. |
 | [`product/FEASIBILITY.md`](product/FEASIBILITY.md) | Nghiên cứu khả thi vòng 2; đề xuất, chưa chọn thư viện. |
@@ -43,6 +44,7 @@ Các bản thiết kế W1–W7 và gói thiết kế khác do chủ dự án gi
 | [`validation/TECHNICAL_TEST_STANDARDS.md`](validation/TECHNICAL_TEST_STANDARDS.md) | Tiêu chuẩn kiểm thử F01–F14 (tình huống đúng, sai, chấp nhận). |
 | [`validation/DEPENDENCY_AUDIT_PLAN.md`](validation/DEPENDENCY_AUDIT_PLAN.md) | Kế hoạch rà soát thư viện. |
 | [`validation/CLOUD_FIRST_TESTING_PLAN.md`](validation/CLOUD_FIRST_TESTING_PLAN.md) | Kế hoạch thử trên máy ảo đám mây miễn phí. |
+| [`validation/REQUIREMENT_TRACE.md`](validation/REQUIREMENT_TRACE.md) | Bảng nối yêu cầu lõi C01–C07 với 54 test, và cách chạy `tools/req_trace.py`. |
 
 ## Hồ sơ các cổng (`gates/`)
 | Thư mục | Cổng | Số file | Trạng thái (10/12) |

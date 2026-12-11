@@ -1,0 +1,286 @@
+# Requirement trace for Core RC1 (C01 to C07).
+# Requirement IDs C0n-Rmm come from docs/superpowers/plans/2026-12-09-core-c0n.md.
+# Every unit test maps to one or more requirement IDs. Core RC1 source is frozen,
+# so tests are tagged here instead of in src/. Check with: python3 tools/req_trace.py
+# Draft mapping by Gemini, reviewed and corrected by Claude, 2026-12-12.
+
+[[requirement]]
+id = "C01-R01"
+plan = "docs/superpowers/plans/2026-12-09-core-c01.md"
+text = "Reject empty titles when creating chapters."
+
+[[requirement]]
+id = "C01-R02"
+plan = "docs/superpowers/plans/2026-12-09-core-c01.md"
+text = "Assign distinct IDs to chapters created with duplicate titles."
+
+[[requirement]]
+id = "C01-R03"
+plan = "docs/superpowers/plans/2026-12-09-core-c01.md"
+text = "Preserve exact Unicode text without alteration."
+
+[[requirement]]
+id = "C01-R04"
+plan = "docs/superpowers/plans/2026-12-09-core-c01.md"
+text = "Reject operations on unknown chapter IDs."
+
+[[requirement]]
+id = "C01-R05"
+plan = "docs/superpowers/plans/2026-12-09-core-c01.md"
+text = "Reject stale revision numbers without changing state."
+
+[[requirement]]
+id = "C01-R06"
+plan = "docs/superpowers/plans/2026-12-09-core-c01.md"
+text = "Reject revision or ID overflow without changing state."
+
+[[requirement]]
+id = "C01-R07"
+plan = "docs/superpowers/plans/2026-12-09-core-c01.md"
+text = "Revision starts at zero, increments on change, stays unchanged on a no-op replacement."
+
+[[requirement]]
+id = "C02-R01"
+plan = "docs/superpowers/plans/2026-12-09-core-c02.md"
+text = "Reject invalid byte-range edits before any mutation."
+
+[[requirement]]
+id = "C02-R02"
+plan = "docs/superpowers/plans/2026-12-09-core-c02.md"
+text = "Preserve exact bytes outside edits: no normalization, line endings kept."
+
+[[requirement]]
+id = "C02-R03"
+plan = "docs/superpowers/plans/2026-12-09-core-c02.md"
+text = "Treat Unicode scalar boundaries as distinct from grapheme boundaries."
+
+[[requirement]]
+id = "C02-R04"
+plan = "docs/superpowers/plans/2026-12-09-core-c02.md"
+text = "Support insert, delete and no-op range replacement."
+
+[[requirement]]
+id = "C02-R05"
+plan = "docs/superpowers/plans/2026-12-09-core-c02.md"
+text = "Support edits on multilingual byte ranges."
+
+[[requirement]]
+id = "C03-R01"
+plan = "docs/superpowers/plans/2026-12-09-core-c03.md"
+text = "Limit combined undo/redo history to 64 entries and an 8 MiB byte budget."
+
+[[requirement]]
+id = "C03-R02"
+plan = "docs/superpowers/plans/2026-12-09-core-c03.md"
+text = "Evict the farthest snapshots when the history limit or budget is exceeded."
+
+[[requirement]]
+id = "C03-R03"
+plan = "docs/superpowers/plans/2026-12-09-core-c03.md"
+text = "Clear both histories when an adjacent snapshot is oversized."
+
+[[requirement]]
+id = "C03-R04"
+plan = "docs/superpowers/plans/2026-12-09-core-c03.md"
+text = "A successful edit clears redo; rejected and no-op edits keep history."
+
+[[requirement]]
+id = "C03-R05"
+plan = "docs/superpowers/plans/2026-12-09-core-c03.md"
+text = "Revision increases monotonically across undo and redo."
+
+[[requirement]]
+id = "C03-R06"
+plan = "docs/superpowers/plans/2026-12-09-core-c03.md"
+text = "Keep undo/redo history separate per chapter."
+
+[[requirement]]
+id = "C04-R01"
+plan = "docs/superpowers/plans/2026-12-09-core-c04.md"
+text = "Exact case-sensitive non-overlapping UTF-8 search in chapter order, up to the caller's limit."
+
+[[requirement]]
+id = "C04-R02"
+plan = "docs/superpowers/plans/2026-12-09-core-c04.md"
+text = "Replacing one search hit checks revision, range and matched text."
+
+[[requirement]]
+id = "C04-R03"
+plan = "docs/superpowers/plans/2026-12-09-core-c04.md"
+text = "Bulk preview per chapter; the caller commits with the original revision."
+
+[[requirement]]
+id = "C04-R04"
+plan = "docs/superpowers/plans/2026-12-09-core-c04.md"
+text = "Rename and move keep text, revision, history and IDs; move uses a zero-based final index."
+
+[[requirement]]
+id = "C04-R05"
+plan = "docs/superpowers/plans/2026-12-09-core-c04.md"
+text = "An invalid reorganization leaves state unchanged."
+
+[[requirement]]
+id = "C05-R01"
+plan = "docs/superpowers/plans/2026-12-09-core-c05.md"
+text = "All source categories and actions are denied by default."
+
+[[requirement]]
+id = "C05-R02"
+plan = "docs/superpowers/plans/2026-12-09-core-c05.md"
+text = "Deny when grant evidence is missing or the source is unknown."
+
+[[requirement]]
+id = "C05-R03"
+plan = "docs/superpowers/plans/2026-12-09-core-c05.md"
+text = "Reject invalid lineage: missing parents, cycles and duplicate IDs."
+
+[[requirement]]
+id = "C05-R04"
+plan = "docs/superpowers/plans/2026-12-09-core-c05.md"
+text = "Same-action permission is the intersection across all ancestors; no implicit grant."
+
+[[requirement]]
+id = "C05-R05"
+plan = "docs/superpowers/plans/2026-12-09-core-c05.md"
+text = "Withdrawing a source blocks all future use through its lineage."
+
+[[requirement]]
+id = "C05-R06"
+plan = "docs/superpowers/plans/2026-12-09-core-c05.md"
+text = "Revoke removes one action only; affected() returns all descendants."
+
+[[requirement]]
+id = "C06-R01"
+plan = "docs/superpowers/plans/2026-12-09-core-c06.md"
+text = "Reject chapters or hits from another project scope."
+
+[[requirement]]
+id = "C06-R02"
+plan = "docs/superpowers/plans/2026-12-09-core-c06.md"
+text = "Cap bulk preview output and proposal before/after text at 8 MiB."
+
+[[requirement]]
+id = "C06-R03"
+plan = "docs/superpowers/plans/2026-12-09-core-c06.md"
+text = "Accepted and rejected proposals are terminal."
+
+[[requirement]]
+id = "C06-R04"
+plan = "docs/superpowers/plans/2026-12-09-core-c06.md"
+text = "Preview and accept recheck registry, chapter scope, revision and Read+Analyze+Extract rights."
+
+[[requirement]]
+id = "C06-R05"
+plan = "docs/superpowers/plans/2026-12-09-core-c06.md"
+text = "A revoked or withdrawn lineage source blocks preview and accept."
+
+[[requirement]]
+id = "C06-R06"
+plan = "docs/superpowers/plans/2026-12-09-core-c06.md"
+text = "Reject proposals with invalid Unicode ranges."
+
+[[requirement]]
+id = "C06-R07"
+plan = "docs/superpowers/plans/2026-12-09-core-c06.md"
+text = "An accepted proposal can be undone and redone once."
+
+[[requirement]]
+id = "C06-R08"
+plan = "docs/superpowers/plans/2026-12-09-core-c06.md"
+text = "A proposal becomes stale after later edits, even after undo."
+
+[[requirement]]
+id = "C07-R01"
+plan = "docs/superpowers/plans/2026-12-09-core-c07.md"
+text = "Search results are hard-capped at 10,000; a zero limit returns nothing."
+
+[[requirement]]
+id = "C07-R02"
+plan = "docs/superpowers/plans/2026-12-09-core-c07.md"
+text = "A failed UTF-8 range edit keeps redo history and revision."
+
+[[requirement]]
+id = "C07-R03"
+plan = "docs/superpowers/plans/2026-12-09-core-c07.md"
+text = "Rights revision changes only on real mutations; saturation denies all later checks."
+
+[[requirement]]
+id = "C07-R04"
+plan = "docs/superpowers/plans/2026-12-09-core-c07.md"
+text = "Any rights mutation makes source-using proposals StaleRights; regrant does not reactivate them."
+
+[[requirement]]
+id = "C07-R05"
+plan = "docs/superpowers/plans/2026-12-09-core-c07.md"
+text = "Manuscript-only proposals are exempt from rights-revision invalidation."
+
+[[requirement]]
+id = "C07-R06"
+plan = "docs/superpowers/plans/2026-12-09-core-c07.md"
+text = "Proposal size cap checks retained String capacity."
+
+[[requirement]]
+id = "C07-R07"
+plan = "docs/superpowers/plans/2026-12-09-core-c07.md"
+text = "Terminal proposals release their payloads."
+
+[[requirement]]
+id = "C07-R08"
+plan = "docs/superpowers/plans/2026-12-09-core-c07.md"
+text = "Debug output redacts Project, Chapter, Source, Registry and Proposal contents."
+
+[tests]
+"proposal::tests::foreign_project_and_registry" = ["C06-R01", "C06-R04"]
+"proposal::tests::invalid_unicode_and_size" = ["C06-R02", "C06-R06"]
+"proposal::tests::noop_accept_is_still_terminal" = ["C06-R03"]
+"proposal::tests::oversized_retained_capacity_rejected" = ["C07-R06"]
+"proposal::tests::preview_accept_undo_redo_once" = ["C06-R07"]
+"proposal::tests::proposal_debug_omits_sensitive_fields" = ["C07-R08"]
+"proposal::tests::regrant_does_not_reactivate_old_proposal" = ["C07-R04"]
+"proposal::tests::reject_is_terminal" = ["C06-R03"]
+"proposal::tests::revoked_source_blocks_preview_and_accept" = ["C06-R04", "C06-R05"]
+"proposal::tests::stale_even_after_undo" = ["C06-R08"]
+"proposal::tests::terminal_proposals_release_payloads" = ["C07-R07"]
+"proposal::tests::transitive_withdrawal_blocks_proposal" = ["C05-R05", "C06-R05"]
+"proposal::tests::unrelated_grant_invalidates_only_source_using_proposals" = ["C07-R04", "C07-R05"]
+"rights::tests::all_categories_default_deny" = ["C05-R01"]
+"rights::tests::debug_omits_source_metadata_and_grant_evidence" = ["C07-R08"]
+"rights::tests::independent_actions_and_revocation" = ["C05-R06"]
+"rights::tests::invalid_lineage_and_duplicate_ids" = ["C05-R03"]
+"rights::tests::lineage_requires_all_parents_and_no_implicit_grant" = ["C05-R04"]
+"rights::tests::missing_evidence_and_unknown_denied" = ["C05-R02"]
+"rights::tests::rights_revision_changes_only_for_mutations" = ["C07-R03"]
+"rights::tests::saturated_revision_fails_closed" = ["C07-R03"]
+"rights::tests::shared_ancestor_revocation_and_unrelated_source" = ["C05-R06"]
+"rights::tests::withdrawal_traces_model_and_blocks_future_use" = ["C05-R05"]
+"text::tests::all_byte_pairs_match_scalar_boundary_oracle" = ["C02-R03"]
+"text::tests::insert_delete_and_noop" = ["C02-R04"]
+"text::tests::invalid_ranges_preserve_bytes" = ["C02-R01"]
+"text::tests::multilingual_ranges" = ["C02-R05"]
+"text::tests::preserve_normalization_and_line_endings" = ["C02-R02"]
+"text::tests::scalar_boundary_is_not_grapheme_boundary" = ["C02-R03"]
+"writing::tests::bulk_preview_bounded" = ["C04-R03", "C06-R02"]
+"writing::tests::byte_budget_and_oversized_snapshot" = ["C03-R01", "C03-R02"]
+"writing::tests::debug_omits_titles_text_and_history" = ["C07-R08"]
+"writing::tests::duplicate_titles_distinct_ids" = ["C01-R02"]
+"writing::tests::empty_titles_rejected" = ["C01-R01"]
+"writing::tests::empty_unknown_and_overflow_restore" = ["C01-R04", "C01-R06"]
+"writing::tests::exact_normalization_and_nonoverlap" = ["C04-R01"]
+"writing::tests::failed_range_preserves_redo_and_revision" = ["C07-R02"]
+"writing::tests::foreign_chapter_and_hit_rejected" = ["C06-R01"]
+"writing::tests::history_entry_limit_and_chapter_isolation" = ["C03-R01", "C03-R06"]
+"writing::tests::id_overflow_preserves_state" = ["C01-R06"]
+"writing::tests::invalid_organization_preserves_state" = ["C04-R05"]
+"writing::tests::oversized_current_on_undo_clears_disconnected_history" = ["C03-R03"]
+"writing::tests::preview_bulk_then_guarded_commit" = ["C04-R03"]
+"writing::tests::range_edit_revision_and_rejection" = ["C01-R05", "C02-R01"]
+"writing::tests::redo_survives_rejected_and_noop_edits_only" = ["C03-R04"]
+"writing::tests::rename_move_preserve_history_and_ids" = ["C04-R04"]
+"writing::tests::replace_hit_checks_revision_and_content" = ["C04-R02"]
+"writing::tests::revision_overflow_preserves_state" = ["C01-R06"]
+"writing::tests::search_hard_cap_and_zero_limit" = ["C07-R01"]
+"writing::tests::search_unicode_order_and_limit" = ["C04-R01"]
+"writing::tests::stale_revision_preserves_text" = ["C01-R05"]
+"writing::tests::undo_redo_exact_unicode_and_monotonic_revision" = ["C03-R05"]
+"writing::tests::unicode_exact_and_noop" = ["C01-R03", "C01-R07"]
+"writing::tests::unknown_chapter_rejected" = ["C01-R04"]
