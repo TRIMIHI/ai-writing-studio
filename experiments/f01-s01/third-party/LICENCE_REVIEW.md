@@ -35,7 +35,12 @@ Full texts: `THIRD_PARTY_LICENSES.txt`. Component list: `sbom.cdx.json` (Cyclone
 - MIT, Apache-2.0, BSD-2/3-Clause, ISC, 0BSD, Zlib, BSL-1.0, Unlicense, Unicode-3.0: permissive, compatible with GPLv3 when their notices are kept.
 - `self_cell` 1.3.0 is `Apache-2.0 OR GPL-2.0-only`: Apache-2.0 is elected, because GPL-2.0-only cannot be combined with GPL-3.0.
 - Dual MIT/Apache crates: either licence may be used; both texts are kept where the crate ships them.
-- `epaint_default_fonts` 0.38.0 embeds fonts under OFL-1.1 and the Ubuntu Font Licence 1.0 (texts included). OFL-1.1 allows bundling fonts with software. The Ubuntu Font Licence needs a human check before a public release that embeds these fonts; the fonts can also be left out (feature `default_fonts`).
+- `epaint_default_fonts` 0.38.0 (font review 2026-12-11, not legal advice). With candidate A's features (`default_fonts` on, `monochrome_emoji_fonts` off, checked with `cargo tree -e features`) the binary embeds three fonts:
+  - `Ubuntu-Light.ttf` under the Ubuntu Font Licence 1.0. It allows the font to be bundled and embedded in software and redistributed, on conditions: keep the copyright notice and licence text with each copy, keep the font name unmodified, and do not relicense the font itself. The program around it can stay GPL-3.0-or-later; the font stays under its own licence. The FSF licence list could not be read from here, so there is no FSF statement on this licence in this review.
+  - `Hack-Regular.ttf` under the MIT licence (Source Foundry), with the Bitstream Vera licence for the original Vera glyphs (keep the notice, do not sell the font on its own, renamed if modified). Text added to THIRD_PARTY_LICENSES.txt on 2026-12-11; it was missing before.
+  - `egui-icons.ttf`, a five-glyph subset of emoji-icon-font under the MIT licence (text already included; subset notice added).
+  - `NotoEmoji-Regular.ttf` and the full `emoji-icon-font.ttf` (OFL-1.1) are not compiled into this build.
+  - Conclusion: shipping is possible if all three texts travel with every release, which THIRD_PARTY_LICENSES.txt now does. The simplest way to avoid the question entirely is to turn off `default_fonts` and use only Windows system fonts through `system_fonts`; that needs one more window probe to confirm Vietnamese text still renders. A person should still read this before the first public release.
 
 ## Crates that ship no licence file
 
