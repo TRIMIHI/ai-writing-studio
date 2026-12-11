@@ -256,3 +256,10 @@ Chủ dự án dừng Codex và giao lại toàn bộ dự án cho Claude (12:41
 - Kiểm: bộ kiểm chữ 4/4 PASS; parse pwsh 7.6.10 0 lỗi; AST lint 0, kiểu 0; unit 45/45; ca giả 161/161; đột biến 179/179 (lần đầu 143/165); actionlint v1.7.12: bản khoá chỉ if-cond dòng 16, mẫu 2099 không lỗi.
 - Lần đầu có mô hình thứ hai rà: Codex chỉ đọc, 15 phát hiện (0 nghiêm trọng). Claude sửa driver D1–D3, D5–D7 (giữ lại D4 có lý do); Codex sửa bộ đọc R1–R6, R8, R9 theo đề bài Claude viết, Claude đọc diff và chạy lại. Gemini thử qua Composio: khoá API không hợp lệ.
 - Bước tiếp (mỗi bước duyệt riêng): duyệt A, chủ dự án bấm chạy một lần, đọc chỉ-đọc, khoá lại.
+
+### 2026-12-11: Sắp xếp kho, đợt 1: gom 11 tài liệu nền vào 3 thư mục (Claude)
+- Yêu cầu: chủ dự án "cho gemini vào đây đảm nhiệm luồng này, sắp xếp lại kho github" (09:03 UTC). Gemini (gemini-3.5-flash-lite, miễn phí, qua Composio) soạn nháp; Claude đối chiếu với kho và sửa (đề xuất v0.2, tài liệu dự án `repo-tidy/`, ngoài kho).
+- Duyệt: thẻ "Làm đợt 1 ngay, đợt 2 sau Q3" 09:09 UTC.
+- Làm: `git mv` 11 file từ gốc `docs/` vào `docs/product/` (SPECIFICATION, ARCHITECTURE, FEASIBILITY, B3_DESIGN_BASELINE_INDEX), `docs/process/` (DEVELOPMENT, ZERO_COST_DEVELOPMENT_POLICY), `docs/validation/` (TECHNICAL_VALIDATION_PLAN, TECHNICAL_VALIDATION_PROTOCOL, TECHNICAL_TEST_STANDARDS, DEPENDENCY_AUDIT_PLAN, CLOUD_FIRST_TESTING_PLAN). Sửa link: `docs/README.md` (bảng thư mục, bảng tài liệu nền, thêm bảng cũ → mới 11 dòng), `README.md` (dòng tài liệu chính, bảng bố cục), `docs/ui/README.md` (4 đường dẫn, không đổi chữ khác), `docs/HANDOFF.md` phần 3 và 7. `ROADMAP.md`, hồ sơ cổng, nhật ký giữ nguyên văn.
+- Kiểm: 11/11 mã blob trước và sau giống nhau; 0 link tương đối gãy (trước đó cũng 0); không đổi gì trong `src/`, `Cargo.*`, `.github/`, `ROADMAP.md`, `docs/gates/`, `docs/experiments/`, `docs/superpowers/`; gốc kho không đổi; tổng 177 file; `main` không đụng.
+- Bước tiếp: đợt 2 (cất bản thiết kế Q3 cũ vào thư mục lưu trữ, chia hồ sơ C07 theo Q1/Q2/Q3) chỉ hỏi lại chủ dự án sau khi Q3 đóng.

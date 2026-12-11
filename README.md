@@ -14,14 +14,17 @@ Phase 0: specification, architecture and UI design are approved; there is no run
 |---|---|
 | [`docs/README.md`](docs/README.md) | Index of all documents, folder map, old-to-new path table |
 | [`docs/HANDOFF.md`](docs/HANDOFF.md) | Current status, working rules, next steps, step log |
-| [`docs/SPECIFICATION.md`](docs/SPECIFICATION.md), [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) | What the product is and how it is built |
+| [`docs/product/SPECIFICATION.md`](docs/product/SPECIFICATION.md), [`docs/product/ARCHITECTURE.md`](docs/product/ARCHITECTURE.md) | What the product is and how it is built |
 | [`ROADMAP.md`](ROADMAP.md) | Approved roadmap (first 12 lines), then the core status log |
 
 ## Repository layout
 | Path | Contents |
 |---|---|
 | `src/`, `Cargo.toml`, `Cargo.lock` | Core library, frozen as RC1; changes need separate approval |
-| `docs/` | Specification, architecture, policies, test plans, handoff |
+| `docs/` | Index and handoff files |
+| `docs/product/` | Specification, architecture, feasibility, design baseline index |
+| `docs/process/` | Development process, zero-cost policy |
+| `docs/validation/` | Technical validation plans and test standards |
 | `docs/ui/` | UI01–UI12 design |
 | `docs/superpowers/` | Work plans and design specs |
 | `docs/gates/` | Approval gate records (G0, G1, S00, F01, C07/Q1) |
