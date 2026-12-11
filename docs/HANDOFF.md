@@ -1,6 +1,6 @@
 # HANDOFF: bàn giao trạng thái dự án
 
-Cập nhật lần cuối: 2026-12-11 (giờ Việt Nam), nhánh `dev/core-c01`.
+Cập nhật lần cuối: 2026-12-12 (giờ Việt Nam), nhánh `dev/core-c01`.
 File này là điểm bắt đầu cho mọi phiên làm việc mới (người hoặc AI). Đọc file này trước, rồi mới đọc các tài liệu chi tiết trong `docs/` (mục lục và bảng đường dẫn: [`docs/README.md`](README.md)).
 Mỗi bước nhỏ đã được chủ dự án duyệt phải: cập nhật file này, commit, push và ghi vào Cognee (dataset `ai-writing-studio-development`).
 
@@ -13,6 +13,7 @@ Mỗi bước nhỏ đã được chủ dự án duyệt phải: cập nhật fi
 - Đầu mỗi phiên: đọc file này và dataset Cognee `ai-writing-studio-development`, tóm tắt cho chủ dự án trước khi làm.
 - Xem code bằng Graphify; tra Context7 trước khi viết code dùng thư viện (xem mục 6 về giới hạn hiện tại).
 - Thứ tự nguồn sự thật: phê duyệt của chủ dự án > tài liệu trên GitHub > bằng chứng kiểm thử > Graphify > Cognee > đề xuất của trợ lý AI.
+- **Chia việc Claude và ChatGPT/Codex, mẫu bàn giao, khi nào đổi bên vì hạn mức:** [`process/CLAUDE_CHATGPT_WORK_SPLIT.md`](process/CLAUDE_CHATGPT_WORK_SPLIT.md) (chủ dự án duyệt 2026-12-12). Mỗi lần đổi bên, ghi bàn giao theo mẫu trong file đó vào file này và vào Cognee dataset `ai-writing-studio-development`.
 
 ## 2. Dự án là gì
 AI Writing Studio: ứng dụng máy tính mã nguồn mở để đọc, học, huấn luyện mô hình, viết truyện (Story Bible, tính liên tục), kiểm tra chất lượng và xuất bản. Viết hoàn toàn bằng Rust, ưu tiên Windows, chạy cục bộ (local-first), hỗ trợ tiếng Việt và tiếng Anh.
@@ -193,3 +194,4 @@ Mục này chỉ ghi **trạng thái hiện tại**, sửa tại chỗ và giữ
 | 2026-12-11 | Claude (chủ dự án: "cho gemini vào đây đảm nhiệm luồng này, sắp xếp lại kho github", 09:03 UTC) | Gemini (gemini-3.5-flash-lite, miễn phí, qua Composio) soạn nháp sắp xếp thư mục; Claude đối chiếu với kho và sửa. Đề xuất v0.2 nằm ngoài kho, trong tài liệu dự án `repo-tidy/`: đợt 1 gom 11 file ở gốc `docs/` vào `docs/product/`, `docs/process/`, `docs/validation/`; đợt 2 (sau Q3) cất bản Q3 cũ. **Chưa dời file nào**, chờ chủ dự án duyệt. | `60c40e3` |
 | 2026-12-11 | Claude (chủ dự án chọn "Làm đợt 1 ngay, đợt 2 sau Q3", 09:09 UTC) | Sắp xếp kho đợt 1: chuyển 11 tài liệu nền từ gốc `docs/` vào `docs/product/`, `docs/process/`, `docs/validation/` bằng `git mv` (11/11 blob giữ nguyên), sửa link ở `docs/README.md` (thêm bảng cũ → mới), `README.md`, `docs/ui/README.md`, HANDOFF phần 3 và 7. 0 link gãy; `src`, Cargo, `.github`, `ROADMAP.md`, gates, experiments, superpowers, `main` không đổi. Chi tiết: HANDOFF_HISTORY phần C. | `5b1a00d` |
 | 2026-12-11 | Claude + Codex (chủ dự án chọn "Duyệt thiết kế v0.9", 08:59 UTC) | File nháp khoá Q3 v0.9 (`rc1-q3v9-*`): khoá IFEO chặn vctip. Kiểm đủ, không ghi `main`, không chạy. | commit chứa dòng này |
+| 2026-12-12 | Claude (chủ dự án duyệt bản nháp, rồi bảo Claude chọn nơi ghi) | Thêm `docs/process/CLAUDE_CHATGPT_WORK_SPLIT.md` (chia việc Claude và ChatGPT/Codex, mẫu bàn giao, khi nào đổi bên vì hạn mức); thêm một dòng ở mục 1 và ở `docs/README.md`. Không đổi code, workflow, `main`. | commit chứa dòng này |

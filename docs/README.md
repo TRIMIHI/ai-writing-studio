@@ -15,7 +15,7 @@ Cập nhật: 2026-12-11, nhánh `dev/core-c01`. Nhánh `main` chưa sắp xếp
 |---|---|
 | `docs/` (gốc) | Mục lục này và ba file bàn giao (HANDOFF). |
 | [`product/`](product/) | Sản phẩm là gì: đặc tả, kiến trúc, khả thi, mục lục bản thiết kế B3. |
-| [`process/`](process/) | Cách làm việc: quy trình phát triển, chính sách 0 đồng. |
+| [`process/`](process/) | Cách làm việc: quy trình phát triển, chính sách 0 đồng, chia việc Claude và ChatGPT. |
 | [`validation/`](validation/) | Kế hoạch, quy trình và tiêu chuẩn kiểm chứng kỹ thuật F01–F14. |
 | [`ui/`](ui/) | 12 bản thiết kế giao diện UI01–UI12 và mục lục riêng. |
 | [`superpowers/plans/`](superpowers/plans/) | Kế hoạch từng phần việc: lõi C01–C07, Q2. |
@@ -37,6 +37,7 @@ Các bản thiết kế W1–W7 và gói thiết kế khác do chủ dự án gi
 | [`product/B3_DESIGN_BASELINE_INDEX.md`](product/B3_DESIGN_BASELINE_INDEX.md) | Mục lục bản thiết kế theo mã băm, 20 phát hiện của B2, quyết định của chủ dự án. |
 | [`process/DEVELOPMENT.md`](process/DEVELOPMENT.md) | Quy trình phát triển v0.1. |
 | [`process/ZERO_COST_DEVELOPMENT_POLICY.md`](process/ZERO_COST_DEVELOPMENT_POLICY.md) | Chính sách 0 đồng, đã duyệt. |
+| [`process/CLAUDE_CHATGPT_WORK_SPLIT.md`](process/CLAUDE_CHATGPT_WORK_SPLIT.md) | Quy tắc chia việc Claude và ChatGPT/Codex, mẫu bàn giao, khi nào đổi bên vì hạn mức; đã duyệt 12/12. |
 | [`validation/TECHNICAL_VALIDATION_PLAN.md`](validation/TECHNICAL_VALIDATION_PLAN.md) | Kế hoạch kiểm chứng kỹ thuật F01–F14. |
 | [`validation/TECHNICAL_VALIDATION_PROTOCOL.md`](validation/TECHNICAL_VALIDATION_PROTOCOL.md) | Quy trình kiểm chứng. |
 | [`validation/TECHNICAL_TEST_STANDARDS.md`](validation/TECHNICAL_TEST_STANDARDS.md) | Tiêu chuẩn kiểm thử F01–F14 (tình huống đúng, sai, chấp nhận). |
