@@ -1,0 +1,26 @@
+[package]
+name = "f01-s01-probe"
+version = "0.0.0"
+edition = "2024"
+rust-version = "1.95"
+publish = false
+license = "GPL-3.0-or-later"
+
+# Standalone experiment, not part of the Core crate at the repository root.
+[workspace]
+resolver = "3"
+
+# Candidate A from docs/gates/f01-ui-dependency/G1_F01_R02_RESOLUTION_PREFLIGHT.md,
+# unchanged (same manifest as docs/experiments/r02a-resolution.yml.draft).
+[dependencies.eframe]
+version = "=0.38.0"
+default-features = false
+features = ["accesskit", "clipboard", "default_fonts", "system_fonts", "wgpu_no_default_features"]
+
+[dependencies.wgpu]
+version = "=30.0.0"
+default-features = false
+features = ["dx12", "std", "wgsl"]
+
+[profile.release]
+debug = false
