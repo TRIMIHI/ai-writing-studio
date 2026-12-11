@@ -11,6 +11,8 @@
 //! proportional and monospace families, then reports for each family how many
 //! letters have a glyph and which font serves them. Output lines start with
 //! `F04S01`. Exit 0 when every letter has a glyph in both families, 4 if not.
+//! In `segoe` mode the system font fallback is off, so only the two loaded
+//! fonts count. Combining tone marks are reported but not judged.
 
 use std::process::ExitCode;
 use std::sync::atomic::{AtomicU64, AtomicU8, Ordering};
@@ -82,6 +84,10 @@ impl eframe::App for Probe {
                 if !missing.is_empty() {
                     ok = false;
                 }
+                // Combining tone marks (text typed as base letter + mark). Recorded, not judged.
+                let marks = ['\u{0300}', '\u{0301}', '\u{0303}', '\u{0309}', '\u{0323}', '\u{0302}', '\u{0306}', '\u{031B}'];
+                let missing_marks = ctx.fonts_mut(|f| marks.iter().filter(|c| !f.has_glyph(&font_id, **c)).count());
+                println!("F04S01 COMBINING family={:?} marks={} missing={}", family, marks.len(), missing_marks);
             }
             println!("F04S01 VERDICT all_letters={} ms={}", ok, self.started.elapsed().as_millis());
             self.verdict.store(if ok { 1 } else { 2 }, Ordering::SeqCst);
@@ -116,6 +122,8 @@ fn main() -> ExitCode {
             .with_title("F04 S01 probe")
             .with_inner_size([900.0, 300.0]),
         renderer: eframe::Renderer::Wgpu,
+        // In segoe mode only the two loaded fonts may serve the letters.
+        system_font_fallback: mode != "segoe",
         ..Default::default()
     };
     let verdict = Arc::new(AtomicU8::new(0));
