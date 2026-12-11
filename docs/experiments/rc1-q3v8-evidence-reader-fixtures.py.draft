@@ -1,0 +1,2023 @@
+# INERT DRAFT. Synthetic tests for rc1-q3v8-evidence-reader.py.draft; local only.
+# Usage (local only, never CI): python3 -I -B <this file> <reader path>
+# Synthetic logs only. Fix pass 2026-12-10 (SV01-SV05): run locally in Claude's container after owner approval.
+# v0.6 (design r2, owner-approved 2026-12-10 18:54 UTC): the 81 v0.5 tests, adapted so that every log carries the
+# PROC and TRAP records after POST, plus the error-trap tests at the end (design sections 5.5, 5.6 and 8).
+# v0.7 (design v0.7, owner-approved 2026-12-11 07:14 UTC): every log also carries the H2 record after the last
+# TRAPEV; the v0.6 tests are kept with the v0.7 record shapes, and the v0.7 tests follow them (design v0.7 8).
+# v0.8 adds fixtures for H2 extra values, ERR and stop reporting, and Security 4688 evidence for H2.
+import base64, hashlib, importlib.util, json, sys
+from importlib.machinery import SourceFileLoader
+
+AST = [("rc1-monitor", "a" * 64, 7923), ("rc1-integration", "b" * 64, 19979),
+       ("rc1-hardening", "c" * 64, 6826), ("rc1-q3v8-verification", "d" * 64, 92502)]
+RC1 = "bf0c72767d2214b17482062977a0b8f9007c79ba"
+FILES = ["Cargo.toml", "Cargo.lock", "src/lib.rs", "src/scope.rs", "src/text.rs",
+         "src/writing.rs", "src/rights.rs", "src/proposal.rs"]
+CONTENT = {name: ("// synthetic %s\n" % name).encode() * (40 if name == "src/writing.rs" else 1) for name in FILES}
+
+def blob(data):
+    return hashlib.sha1(b"blob %d\x00" % len(data) + data).hexdigest()
+
+FROZEN = {name: blob(CONTENT[name]) for name in FILES}
+NAMES = ["mod%02d::tests::case_%02d" % (i // 6, i) for i in range(54)]
+KINDS = ["Pwsh", "Cargo", "Rustc", "RustStd", "Linker", "LibcmtLib", "Kernel32Lib", "UcrtLib", "WindowsHeader"]
+LABELS = ["rustc-version", "cargo-version", "git-version"] + ["git-source"] * 12 + ["metadata", "check", "debug", "release"]
+# The two owner-accepted Git profiles (design v0.3 section 4.1): sha256, bytes, version text.
+G1 = ("177bc8a9af84fa3a400c694c975fda731d048279c074e1a93947ce8b067ebb48", 44872, "git version 2.56.1.windows.1")
+G2 = ("eb67dcd0f977339831558d5cbd0e8896c3b3b78eef50f707df403830e2c6e696", 43864, "git version 2.56.1.windows.2")
+# SV01: the nine driver pins (Get-Rc1Q3Pins, owner-accepted Q1 inventory): kind -> (path, bytes, sha256).
+PINS = {
+    "Pwsh": ("C:\\Program Files\\PowerShell\\7\\pwsh.exe", 301384, "e94166ed9f376559c1359bafb08bc49e463a494c330f67644ec1d9f1ffeb5ee5"),
+    "Cargo": ("C:\\Users\\runneradmin\\.rustup\\toolchains\\stable-x86_64-pc-windows-msvc\\bin\\cargo.exe", 27369472, "2f6ad610878d6bfcb3440ec9164f4260a009527446dde776917dd5d15ce01786"),
+    "Rustc": ("C:\\Users\\runneradmin\\.rustup\\toolchains\\stable-x86_64-pc-windows-msvc\\bin\\rustc.exe", 111104, "f541bdcfb8aa8d620aaefd9d61ef2766261e8aac163f63e210935093d72f92d2"),
+    "RustStd": ("C:\\Users\\runneradmin\\.rustup\\toolchains\\stable-x86_64-pc-windows-msvc\\lib\\rustlib\\x86_64-pc-windows-msvc\\lib\\libstd-1f187c4060916d30.rlib", 6049828, "508ce284672c8c3836f5376f0c6957abefe0c3fe454503dde1c7daae2d2253e5"),
+    "Linker": ("C:\\Program Files\\Microsoft Visual Studio\\18\\Enterprise\\VC\\Tools\\MSVC\\14.52.37025\\bin\\Hostx64\\x64\\link.exe", 3592544, "6089fbb8ca5d7beb5a69e625bf614ef23ebe07100a987c8a32b121f906e3fb51"),
+    "LibcmtLib": ("C:\\Program Files\\Microsoft Visual Studio\\18\\Enterprise\\VC\\Tools\\MSVC\\14.52.37025\\lib\\x64\\libcmt.lib", 6516864, "3e31fc7708c00abdc5f3af055e09b56c846f703754ca85666a4d3493ed2434e8"),
+    "Kernel32Lib": ("C:\\Program Files (x86)\\Windows Kits\\10\\Lib\\10.0.26100.0\\um\\x64\\kernel32.lib", 311908, "842f5ce7ad8cf5aab7491b791e7968d2be510ae93f4019d3311797289399d221"),
+    "UcrtLib": ("C:\\Program Files (x86)\\Windows Kits\\10\\Lib\\10.0.26100.0\\ucrt\\x64\\ucrt.lib", 285588, "7ef4eac926bf597d2f243f16cdfed7e0db22cb3ca34a1d7e088a84c994a03d66"),
+    "WindowsHeader": ("C:\\Program Files (x86)\\Windows Kits\\10\\Include\\10.0.26100.0\\um\\Windows.h", 7511, "b337d661d03a4abefb7b86a2742ce1ad5d19b57cd8b858bd13e7bbcc1dbeeaaa"),
+}
+GIT_PATH = "C:\\Program Files\\Git\\cmd\\git.exe"
+ROOT = "D:\\a\\_temp\\rc1-0123456789abcdef0123456789abcdef"
+LAYOUT = {"type": "observe", "kind": "GitLayout", "path": "C:\\Program Files\\Git",
+          "entries": ["LICENSE.txt", "ReleaseNotes.html", "bin", "cmd", "dev", "etc", "git-bash.exe", "git-cmd.exe",
+                      "mingw64", "tmp", "unins000.dat", "unins000.exe", "unins000.msg", "usr"]}
+# Design v0.4: one read-only observation of the workspace after the sequence ended (never gated).
+POST = {"type": "post", "kind": "WorkspaceReparse", "status": "complete", "cleanup": "observed-empty", "driveFormat": "NTFS", "visited": 312,
+        "truncated": False, "items": [], "home": [], "tmp": []}
+UNAVAILABLE = dict(POST, status="unavailable", cleanup="unverified", driveFormat="", visited=0)
+ITEM = {"path": "home/AppData/Local/Application Data", "dir": True, "attributes": "Hidden, System, Directory, ReparsePoint",
+        "bytes": 0, "created": "", "linkTarget": "[redacted]"}
+
+def b64(raw):
+    return base64.b64encode(raw).decode()
+
+def sha(raw):
+    return hashlib.sha256(raw).hexdigest()
+
+def cargo_test_stdout(names=NAMES, summary=True):
+    lines = ["", "running %d tests" % len(names)] + ["test %s ... ok" % n for n in names]
+    if summary:
+        lines += ["", "test result: ok. 54 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s", ""]
+    return ("\n".join(lines) + "\n").encode()
+
+def metadata(root=ROOT):
+    """SV03: same shape as the real `cargo metadata` output of the v0.4 run (seq 16), with a synthetic run root."""
+    src = root + "\\source"
+    pid = "path+file:///" + src.replace("\\", "/") + "#ai-writing-studio@0.0.0"
+    package = {"name": "ai-writing-studio", "version": "0.0.0", "id": pid, "license": None, "license_file": None,
+               "description": None, "source": None, "dependencies": [],
+               "targets": [{"kind": ["lib"], "crate_types": ["lib"], "name": "ai_writing_studio",
+                            "src_path": src + "\\src\\lib.rs", "edition": "2024", "doc": True, "doctest": True, "test": True}],
+               "features": {}, "manifest_path": src + "\\Cargo.toml", "metadata": None, "publish": [], "authors": [],
+               "categories": [], "keywords": [], "readme": None, "repository": None, "homepage": None,
+               "documentation": None, "edition": "2024", "links": None, "default_run": None, "rust_version": "1.95"}
+    return {"packages": [package], "workspace_members": [pid], "workspace_default_members": [pid],
+            "resolve": {"nodes": [{"id": pid, "dependencies": [], "deps": [], "features": []}], "root": pid},
+            "target_directory": root + "\\target", "build_directory": root + "\\target", "version": 1,
+            "workspace_root": src, "metadata": None}
+
+def outputs(meta=None):
+    tree = "".join("100644 blob %s\t%s\n" % (FROZEN[n], n) for n in sorted(FILES)) + "100644 blob %s\tREADME.md\n" % ("e" * 40)
+    meta = metadata() if meta is None else meta
+    out = [b"rustc 1.100.1 (20ddd0171 2026-11-25)\nbinary: rustc\nrelease: 1.100.1\nhost: x86_64-pc-windows-msvc\n",
+           b"cargo 1.100.1 (abc 2026-11-20)\nrelease: 1.100.1\nhost: x86_64-pc-windows-msvc\n",
+           b"git version 2.56.1.windows.1\n",
+           b"", b"", (RC1 + "\n").encode(), tree.encode()]
+    out += [CONTENT[n] for n in FILES]
+    out += [(json.dumps(meta, separators=(",", ":")) + "\n").encode(), b"", cargo_test_stdout(), cargo_test_stdout()]
+    return out
+
+def command_lines(seq, label, out, err=b"", exit_code=0, failed=False, reason="none", cleanup="observed-empty"):
+    header = {"type": "command", "seq": seq, "label": label, "exit": exit_code, "failed": failed, "reason": reason,
+              "cleanup": cleanup, "stdoutEof": True, "stderrEof": True, "elapsedMs": 1000 * seq,
+              "peakRam": 1048576, "peakDisk": 65536, "stdoutBytes": len(out), "stderrBytes": len(err),
+              "stdoutSha256": sha(out), "stderrSha256": sha(err)}
+    lines = [json.dumps(header, separators=(",", ":"))]
+    for name, data in (("Out", out), ("Err", err)):
+        enc = b64(data)
+        for off in range(0, len(enc), 3000):
+            lines.append(json.dumps({"seq": seq, "offset": off, "stream": name, "type": "chunk",
+                                     "data": enc[off:off + 3000]}, separators=(",", ":")))
+    lines.append(json.dumps({"seq": seq, "type": "command-end"}, separators=(",", ":")))
+    return lines
+
+def ledger(n=len(LABELS), reason="sequence-ended-review-required", outs=None, labels=LABELS, last=None):
+    outs = outs or outputs()
+    recs, total = [], 0
+    for i in range(n):
+        kw = last if (last and i == n - 1) else {}
+        lines = command_lines(i + 1, labels[i], outs[i], **kw)
+        recs += lines
+        total += sum(len(l) + 1 for l in lines)
+    term = json.dumps({"reason": reason, "type": "terminal", "commands": n, "priorBytes": total}, separators=(",", ":"))
+    recs.append(term)
+    return recs
+
+def inv(record):
+    raw = json.dumps(record, separators=(",", ":")).encode()
+    return "RC1Q3 INV %s %s" % (sha(raw), b64(raw))
+
+def post_line(record, **dump):
+    raw = json.dumps(record, **(dump or {"separators": (",", ":")})).encode()
+    return "RC1Q3 POST %s %s" % (sha(raw), b64(raw))
+
+# v0.6 error trap (design r2 sections 5.5 and 5.6): PROC, up to 400 PROCEV, TRAP, then file and chain TRAPEV,
+# always after POST and before the first REC. Times are on the ledger clock (command records end at 1000 * seq).
+DRIVER = 5120
+PWSH = PINS["Pwsh"][0]
+CARGO, RUSTC, LINK = PINS["Cargo"][0], PINS["Rustc"][0], PINS["Linker"][0]
+VCTIP = LINK[:-len("link.exe")] + "vctip.exe"
+SVCHOST = "C:\\Windows\\System32\\svchost.exe"
+INETCACHE = "home/AppData/Local/Microsoft/Windows/INetCache"
+JUNCTION = INETCACHE + "/Content.IE5"
+JITEM = dict(ITEM, path=JUNCTION)
+HANDLE_GUID = "{0CCE9223-69AE-11D9-BED3-505054503030}"
+PROC = {"type": "proc", "status": "complete", "driverPid": DRIVER, "anchorMs": 650, "endMs": 21000, "graceMs": 1510,
+        "events": 0, "dropped": 0, "early": 2, "truncated": False, "error": []}
+TRAP = {"type": "trap", "status": "complete", "crashOnAuditFail": "off", "policyTouched": True,
+        "policyBefore": {"fileSystem": "none", "processCreation": "none"},
+        "policyAfter": {"fileSystem": "none", "processCreation": "none"}, "restored": True,
+        "handlePolicy": {"guid": HANDLE_GUID, "touched": True, "before": "none", "after": "none"},
+        "auditpolSha256": "5" * 64, "auditpolBytes": 66048,
+        "decoy": {"caught": True, "pidMatch": True, "objectForm": "drive", "cleaned": True}, "controls": "both",
+        "homeRule": True, "armMs": 640, "endMs": 21000,
+        "counts": {"file": 12, "chain": 40, "home": 0, "h2cache": 0, "fileOut": 0, "chainOut": 0, "diagOut": 0},
+        "unmatched": {"wait": 0, "final": 0}, "dropped": 0, "truncated": False, "error": []}
+# The trap never started (no state): the driver's default headers, in the driver's key order.
+NOT_STARTED_PROC = {"type": "proc", "status": "not-started", "driverPid": 0, "anchorMs": 0, "endMs": 0, "graceMs": 0,
+                    "events": 0, "dropped": 0, "early": 0, "truncated": False, "error": []}
+NOT_STARTED_TRAP = {"type": "trap", "status": "not-started", "crashOnAuditFail": "unknown", "policyTouched": False,
+                    "policyBefore": {"fileSystem": "unknown", "processCreation": "unknown"},
+                    "policyAfter": {"fileSystem": "unknown", "processCreation": "unknown"}, "restored": False,
+                    "handlePolicy": {"guid": "none", "touched": False, "before": "unknown", "after": "unknown"},
+                    "auditpolSha256": "none", "auditpolBytes": 0,
+                    "decoy": {"caught": False, "pidMatch": False, "objectForm": "none", "cleaned": False},
+                    "controls": "none", "homeRule": False, "armMs": 0, "endMs": 0,
+                    "counts": {"file": 0, "chain": 0, "home": 0, "h2cache": 0, "fileOut": 0, "chainOut": 0, "diagOut": 0},
+                    "unmatched": {"wait": 0, "final": 0}, "dropped": 0, "truncated": False, "error": []}
+NOT_STARTED_H2 = {"type": "h2", "status": "not-started", "before": "unknown", "touched": False, "armed": False,
+                  "resolvedOutside": False, "folderCreated": False, "cacheRule": False, "items": [], "itemsTotal": 0,
+                  "itemsTruncated": False, "restored": False, "error": [], "extra": []}
+def extra_value(name):
+    return {"name": name, "status": "complete", "before": "absent", "touched": True, "armed": True,
+            "resolvedOutside": True, "folderCreated": True, "rule": True, "items": [], "itemsTotal": 0,
+            "itemsTruncated": False, "restored": True, "error": []}
+
+
+EXTRA = [extra_value("Cookies"), extra_value("History")]
+NOT_STARTED_ERR = {"type": "err", "status": "not-started", "total": 0, "kept": 0, "truncated": False,
+                   "entries": [], "error": []}
+COMPLETE_ERR = dict(NOT_STARTED_ERR, status="complete")
+FALLBACK_ERR = dict(NOT_STARTED_ERR, status="error", truncated=True)
+
+# H2 cache fixture: armed and restored, with Content.IE5 in the relocated cache.
+IE5 = {"p": "Content.IE5", "d": True, "r": True}
+H2 = {"type": "h2", "status": "complete", "before": "user-profile-relative", "touched": True, "armed": True,
+      "resolvedOutside": True, "folderCreated": True, "cacheRule": True, "items": [IE5, {"p": "Low", "d": True, "r": False}],
+      "itemsTotal": 2, "itemsTruncated": False, "restored": True, "error": [], "extra": EXTRA}
+# Spec 5.4: on any error the driver writes four fixed lines instead (status error); these give the same bytes.
+FALLBACK_PROC = dict(NOT_STARTED_PROC, status="error", truncated=True)
+FALLBACK_TRAP = dict(NOT_STARTED_TRAP, status="error", truncated=True)
+FALLBACK_H2 = dict(NOT_STARTED_H2, status="error", itemsTruncated=True)
+
+def deep(value):
+    return json.loads(json.dumps(value))
+
+def rec_line(prefix, record, **dump):
+    raw = json.dumps(record, **(dump or {"separators": (",", ":")})).encode()
+    return "%s %s %s" % (prefix, sha(raw), b64(raw))
+
+def fev(obj, mask, pid, image, ms, id=4656):
+    return {"id": id, "obj": obj, "mask": mask, "pid": pid, "image": image, "ms": ms}
+
+def cev(pid, ppid, image, parent, ms):
+    return {"id": 4688, "pid": pid, "ppid": ppid, "image": image, "parentImage": parent, "ms": ms}
+
+def pev(e, name, pid, ppid, ms, code=0):
+    ev = {"e": e, "name": name, "pid": pid, "ppid": ppid, "ms": ms}
+    if e == "stop":
+        ev["exit"] = code
+    return ev
+
+def dev(at, tail="none", rel="[outside]", ms=1000, id=4656, ok=True, mask=0x2, image="x.exe", form="drive"):
+    return {"diag": at, "id": id, "ok": ok, "mask": mask, "image": image, "form": form, "tail": tail, "rel": rel, "ms": ms}
+
+def trap_part(proc=None, procev=(), trap=None, files=(), chains=(), diags=(), h2=None, auto=True, err=None):
+    """PROC, its PROCEV lines, TRAP, the file, chain and diag TRAPEV lines, then H2 and ERR. auto fills the counts the
+    reader checks."""
+    proc, trap = deep(PROC if proc is None else proc), deep(TRAP if trap is None else trap)
+    if h2 is None:
+        h2 = NOT_STARTED_H2 if proc["status"] == "not-started" else H2
+    if err is None:
+        err = NOT_STARTED_ERR if proc["status"] == "not-started" else COMPLETE_ERR
+    if auto:
+        proc["events"] = len(procev)
+        counts = trap["counts"]
+        nh2 = sum(1 for e in files if str(e.get("obj")).startswith("h2cache"))
+        counts.update(fileOut=len(files), chainOut=len(chains), home=len(files) - nh2 + trap["dropped"], h2cache=nh2,
+                      diagOut=len(diags))
+        waits = sum(1 for e in diags if e.get("diag") == "wait")
+        finals = len(diags) - waits
+        un = trap["unmatched"]
+        un.update(wait=max(un["wait"], 20) if waits == 20 else waits, final=max(un["final"], 40) if finals == 40 else finals)
+        counts.update(file=max(counts["file"], counts["home"] + counts["h2cache"] + un["final"]),
+                      chain=max(counts["chain"], len(chains)))
+    return ([rec_line("RC1Q3 PROC", proc)] + [rec_line("RC1Q3 PROCEV", e) for e in procev]
+            + [rec_line("RC1Q3 TRAP", trap)]
+            + [rec_line("RC1Q3 TRAPEV", e) for e in list(files) + list(chains) + list(diags)]
+            + [rec_line("RC1Q3 H2", h2), rec_line("RC1Q3 ERR", err)])
+
+def markers(binds=None, recs=None, terminal=None, observe=None, git=None, post=None, pins=None, paths=None, **over):
+    binds = binds or {k: "MATCH" for k in KINDS}
+    pins, paths = pins or {}, paths or {}
+    ast = ["RC1Q3 AST %s %s %d 0" % row for row in AST]
+    oracle = ["RC1Q3 ORACLE %s 54" % sha(("\n".join(NAMES) + "\n").encode())]
+    rows = []
+    for k in KINDS:
+        verdict = binds.get(k, "MATCH")
+        size, digest = PINS[k][1], PINS[k][2]
+        if verdict == "DRIFT":
+            size, digest = size + 1, "e" * 64
+        elif verdict == "MISSING":
+            size, digest = 0, "none"
+        digest, size = pins.get(k, (digest, size))
+        rows.append((k, verdict, digest, size))
+    git_verdict = binds.get("Git", "MATCH")
+    if git is None:
+        git = (G1[0], G1[1]) if git_verdict == "MATCH" else (("none", 0) if git_verdict == "MISSING" else ("e" * 64, 43000))
+    rows.append(("Git", git_verdict, git[0], git[1]))
+    bind = ["RC1Q3 BIND %s %s %s %d" % r for r in rows]
+    invs = [inv({"type": "runner", "image": "20261129.326.1", "imageOS": "win25-vs2026", "os": "Windows", "arch": "X64",
+                 "gitSystemConfig": {"bytes": 512, "sha256": "9" * 64, "ssl": ["[http]", "sslBackend = openssl"]}})]
+    invs += [inv({"type": "file", "kind": k, "path": paths.get(k, GIT_PATH if k == "Git" else PINS[k][0]), "bytes": b,
+                  "sha256": s, "fileVersion": "", "verdict": v}) for k, v, s, b in rows]
+    if observe is None:
+        observe = LAYOUT
+    invs += [inv(observe)] if observe else []
+    recs = ledger() if recs is None else recs
+    total = sum(len(r) + 1 for r in recs)
+    term = terminal or json.loads(recs[-1])["reason"]
+    if post is None:
+        post = UNAVAILABLE
+    parts = {"ast": ast, "oracle": oracle, "bind": bind, "invs": invs, "invend": ["RC1Q3 INVENTORY_END %d" % len(invs)],
+             "post": [post_line(post)] if post else [], "trap": trap_part(),
+             "recs": ["RC1Q3 REC %s %s" % (sha(r.encode()), b64(r.encode())) for r in recs],
+             "end": ["RC1Q3 LEDGER_END %d %d" % (len(recs), total), "RC1Q3 TERMINAL " + term, "RC1Q3 END REVIEW_REQUIRED"]}
+    parts.update(over)
+    return [l for key in ("ast", "oracle", "bind", "invs", "invend", "post", "trap", "recs", "end") for l in parts[key]]
+
+def log(lines, echo=True):
+    out, t = [], 0
+    def emit(payload):
+        nonlocal t
+        t += 1
+        out.append("2026-12-10T08:00:%02d.%07dZ %s" % (min(t // 100, 59), t, payload))
+    emit("Current runner version: '2.338.2'")
+    emit("##[group]Run Set-StrictMode -Version Latest")
+    if echo:
+        emit("\x1b[36;1mWrite-Output 'RC1Q3 END REVIEW_REQUIRED'\x1b[0m")
+        emit("\x1b[36;1m    Write-Output ('RC1Q3 BIND ' + $row.Kind)\x1b[0m")
+    emit("##[endgroup]")
+    for line in lines:
+        emit(line)
+    emit("Cleaning up orphan processes")
+    return b"\xef\xbb\xbf" + ("\r\n".join(out) + "\r\n").encode()
+
+def review(R, raw):
+    return R.review(raw, AST, FROZEN, NAMES)
+
+def rejects(R, raw):
+    try:
+        review(R, raw)
+    except ValueError:
+        return True
+    return False
+
+def why_rejected(R, raw):
+    try:
+        review(R, raw)
+    except ValueError as e:
+        return str(e)
+    return None
+
+def test_complete_log_accepted(R):
+    r = review(R, log(markers()))
+    assert r["status"] == "Q3_COMPLETE_REVIEW_REQUIRED", r["status"]
+    assert r["commands"] == 19 and r["tests"] == {"debug": 54, "release": 54}, r
+
+def test_missing_end_rejected(R):
+    m = markers()
+    assert rejects(R, log(m[:-1]))
+
+def test_ast_mismatch_rejected(R):
+    m = markers()
+    m[0] = m[0].replace("a" * 64, "0" * 64)
+    assert rejects(R, log(m))
+
+def test_oracle_mismatch_rejected(R):
+    m = markers(oracle=["RC1Q3 ORACLE %s 54" % ("0" * 64)])
+    assert rejects(R, log(m))
+
+def test_rec_hash_mismatch_rejected(R):
+    m = markers()
+    i = next(k for k, l in enumerate(m) if l.startswith("RC1Q3 REC "))
+    parts = m[i].split(" ")
+    m[i] = " ".join(parts[:2] + ["0" * 64] + parts[3:])
+    assert rejects(R, log(m))
+
+def test_chunk_gap_rejected(R):
+    outs = outputs()
+    outs[16] = b"x" * 6000  # check-stage stdout > 3000 base64 chars, so several chunks
+    recs = ledger(outs=outs)
+    i = next(k for k, r in enumerate(recs) if '"offset":3000' in r)
+    del recs[i]
+    assert rejects(R, log(markers(recs=recs)))
+
+def test_terminal_count_mismatch_rejected(R):
+    recs = ledger()
+    t = json.loads(recs[-1]); t["commands"] = 18
+    recs[-1] = json.dumps(t, separators=(",", ":"))
+    assert rejects(R, log(markers(recs=recs)))
+
+def test_success_claim_with_53_names_rejected(R):
+    outs = outputs()
+    outs[17] = cargo_test_stdout(NAMES[:53])
+    assert rejects(R, log(markers(recs=ledger(outs=outs))))
+
+def test_duplicate_test_name_rejected(R):
+    outs = outputs()
+    outs[18] = cargo_test_stdout(NAMES + [NAMES[0]])  # all 54 present plus one repeat
+    assert rejects(R, log(markers(recs=ledger(outs=outs))))
+
+def test_git_version_drift_rejected(R):
+    outs = outputs()
+    outs[2] = b"git version 2.56.1.windows.2\n"
+    assert rejects(R, log(markers(recs=ledger(outs=outs))))
+
+def test_git_hash_drift_stops_before_commands(R):
+    recs = ledger(n=0, reason="RC1_TOOL_HASH")
+    r = review(R, log(markers(binds={"Git": "DRIFT"}, recs=recs)))
+    assert r["status"] == "Q3_STOPPED_BINDING" and r["drift"] == ["Git"], r
+
+def test_g2_complete_log_accepted(R):
+    # Newer image: Git G2 hash and its own version text complete like G1.
+    outs = outputs()
+    outs[2] = (G2[2] + "\n").encode()
+    r = review(R, log(markers(git=(G2[0], G2[1]), recs=ledger(outs=outs))))
+    assert r["status"] == "Q3_COMPLETE_REVIEW_REQUIRED" and r["git"] == "G2", r
+    assert r["tests"] == {"debug": 54, "release": 54}, r
+
+def test_g1_profile_reported(R):
+    r = review(R, log(markers()))
+    assert r["git"] == "G1", r
+
+def test_g2_hash_with_g1_version_rejected(R):
+    # The version text must follow the hash: G2 printing the G1 text is not a success.
+    assert rejects(R, log(markers(git=(G2[0], G2[1]))))
+
+def test_git_match_unknown_hash_rejected(R):
+    assert rejects(R, log(markers(git=("f" * 64, 44872))))
+
+def test_git_match_profile_hash_wrong_size_rejected(R):
+    assert rejects(R, log(markers(git=(G1[0], G2[1]))))
+
+def test_git_drift_with_profile_hash_rejected(R):
+    recs = ledger(n=0, reason="RC1_TOOL_HASH")
+    assert rejects(R, log(markers(binds={"Git": "DRIFT"}, git=(G2[0], G2[1]), recs=recs)))
+
+def test_git_version_stop_reported(R):
+    # G2 hash, G1 text printed: the driver stops after the probe with RC1_TOOL_VERSION.
+    recs = ledger(n=3, reason="RC1_TOOL_VERSION")
+    r = review(R, log(markers(git=(G2[0], G2[1]), recs=recs)))
+    assert r["status"] == "Q3_STOPPED" and r["stage"] == "git-version" and r["reason"] == "RC1_TOOL_VERSION", r
+
+def test_old_observe_shape_rejected(R):
+    old = {"type": "observe", "kind": "GitBinary", "path": "C:\\Program Files\\Git\\mingw64\\bin\\git.exe",
+           "bytes": 0, "sha256": "none", "fileVersion": ""}
+    assert rejects(R, log(markers(observe=old)))
+
+def test_layout_wrong_path_rejected(R):
+    bad = dict(LAYOUT, path="C:\\Program Files\\Git\\mingw64")
+    assert rejects(R, log(markers(observe=bad)))
+
+def test_layout_wrong_kind_rejected(R):
+    assert rejects(R, log(markers(observe=dict(LAYOUT, kind="GitBinary"))))
+
+def test_layout_extra_key_rejected(R):
+    assert rejects(R, log(markers(observe=dict(LAYOUT, bytes=0))))
+
+def test_layout_name_limits(R):
+    # Names are cut at 60 printable characters; a link adds " (link)" after the cut.
+    ok = dict(LAYOUT, entries=["a" * 60 + " (link)", "bin"])
+    assert review(R, log(markers(observe=ok)))["status"] == "Q3_COMPLETE_REVIEW_REQUIRED"
+    assert rejects(R, log(markers(observe=dict(LAYOUT, entries=["a" * 61]))))
+    assert rejects(R, log(markers(observe=dict(LAYOUT, entries=["caf\u00e9"]))))
+
+def test_layout_unsorted_rejected(R):
+    bad = dict(LAYOUT, entries=list(reversed(LAYOUT["entries"])))
+    assert rejects(R, log(markers(observe=bad)))
+
+def test_layout_over_40_rejected(R):
+    bad = dict(LAYOUT, entries=sorted("e%02d" % i for i in range(41)))
+    assert rejects(R, log(markers(observe=bad)))
+
+def test_layout_empty_and_link_accepted(R):
+    # Observation only: an empty list (folder unreadable) or a link entry never blocks review.
+    assert review(R, log(markers(observe=dict(LAYOUT, entries=[]))))["status"] == "Q3_COMPLETE_REVIEW_REQUIRED"
+    assert review(R, log(markers(observe=dict(LAYOUT, entries=["bin", "cmd (link)"]))))["status"] == "Q3_COMPLETE_REVIEW_REQUIRED"
+
+def test_git_present_verdict_rejected(R):
+    # v0.1 grammar: Git PRESENT is no longer a valid verdict, even on a stop before commands.
+    assert rejects(R, log(markers(binds={"Git": "PRESENT"}, recs=ledger(n=0, reason="RC1_TOOL_HASH"))))
+
+def test_observe_record_required(R):
+    assert rejects(R, log(markers(observe=False)))
+
+def test_old_runner_record_rejected(R):
+    m = markers()
+    i = next(k for k, l in enumerate(m) if l.startswith("RC1Q3 INV "))
+    m[i] = inv({"type": "runner", "image": "20261129.326.1", "imageOS": "win25-vs2026", "os": "Windows",
+                "arch": "X64", "gitCaBundle": "absent"})
+    assert rejects(R, log(m))
+
+def test_wrong_commit_rejected(R):
+    outs = outputs()
+    outs[5] = ("0" * 40 + "\n").encode()
+    assert rejects(R, log(markers(recs=ledger(outs=outs))))
+
+def test_prior_bytes_mismatch_rejected(R):
+    recs = ledger()
+    t = json.loads(recs[-1]); t["priorBytes"] += 1
+    recs[-1] = json.dumps(t, separators=(",", ":"))
+    assert rejects(R, log(markers(recs=recs)))
+
+def test_binding_drift_stops_before_commands(R):
+    recs = ledger(n=0, reason="RC1_TOOL_HASH")
+    r = review(R, log(markers(binds={"Linker": "DRIFT"}, recs=recs)))
+    assert r["status"] == "Q3_STOPPED_BINDING" and r["reason"] == "RC1_TOOL_HASH", r
+    assert r["drift"] == ["Linker"], r
+
+def test_drift_with_commands_rejected(R):
+    assert rejects(R, log(markers(binds={"Rustc": "DRIFT"})))
+
+def test_stage_failure_reported(R):
+    recs = ledger(n=5, reason="RC1_CHILD_EXIT",
+                  last={"exit_code": 128, "failed": True, "reason": "RC1_CHILD_EXIT", "err": b"fatal: unable to access\n"})
+    r = review(R, log(markers(recs=recs)))
+    assert r["status"] == "Q3_STOPPED" and r["stage"] == "git-source" and r["reason"] == "RC1_CHILD_EXIT", r
+
+def test_blob_bytes_mismatch_rejected(R):
+    outs = outputs()
+    outs[9] = outs[9] + b" "
+    assert rejects(R, log(markers(recs=ledger(outs=outs))))
+
+def test_label_order_rejected(R):
+    labels = list(LABELS)
+    labels[16], labels[17] = labels[17], labels[16]
+    assert rejects(R, log(markers(recs=ledger(labels=labels))))
+
+def test_run_echo_ignored(R):
+    r = review(R, log(markers(), echo=True))
+    assert r["status"] == "Q3_COMPLETE_REVIEW_REQUIRED"
+
+def test_oversized_log_rejected(R):
+    raw = log(markers())
+    assert rejects(R, raw + b"2026-12-10T08:00:59.0000000Z " + b"x" * (8 * 1024 * 1024) + b"\r\n")
+
+def test_runner_inv_first(R):
+    m = markers()
+    i = next(k for k, l in enumerate(m) if l.startswith("RC1Q3 INV "))
+    m[i], m[i + 1] = m[i + 1], m[i]
+    assert rejects(R, log(m))
+
+def test_ledger_end_mismatch_rejected(R):
+    m = markers()
+    i = next(k for k, l in enumerate(m) if l.startswith("RC1Q3 LEDGER_END "))
+    p = m[i].split(" ")
+    m[i] = "RC1Q3 LEDGER_END %s %d" % (p[2], int(p[3]) + 1)
+    assert rejects(R, log(m))
+
+def accepted(R, post, **kw):
+    return review(R, log(markers(post=post, **kw)))["status"] == "Q3_COMPLETE_REVIEW_REQUIRED"
+
+def test_post_required(R):
+    assert rejects(R, log(markers(post=False)))
+
+def test_post_reported(R):
+    r = review(R, log(markers(post=dict(POST, items=[ITEM], home=["AppData (link)"], tmp=["rustcAbC123"]))))
+    assert r["status"] == "Q3_COMPLETE_REVIEW_REQUIRED", r["status"]
+    assert r["post"]["items"] == [ITEM] and r["post"]["home"] == ["AppData (link)"] and r["post"]["visited"] == 312, r["post"]
+
+def test_post_stop_with_reparse_reported(R):
+    # The v0.3 run shape: debug build stopped by RC1_REPARSE_POINT; the observation names the item.
+    recs = ledger(n=18, reason="RC1_REPARSE_POINT",
+                  last={"exit_code": None, "failed": True, "reason": "RC1_REPARSE_POINT", "err": b"   Compiling x\n"})
+    r = review(R, log(markers(recs=recs, post=dict(POST, items=[ITEM]))))
+    assert r["status"] == "Q3_STOPPED" and r["stage"] == "debug" and r["reason"] == "RC1_REPARSE_POINT", r
+    assert r["post"]["items"][0]["path"] == ITEM["path"], r["post"]
+
+def test_post_wrong_kind_rejected(R):
+    assert rejects(R, log(markers(post=dict(POST, kind="GitLayout"))))
+
+def test_post_wrong_type_rejected(R):
+    assert rejects(R, log(markers(post=dict(POST, type="observe"))))
+
+def test_post_extra_key_rejected(R):
+    assert rejects(R, log(markers(post=dict(POST, root="D:/a/_temp/rc1-x"))))
+
+def test_post_missing_key_rejected(R):
+    bad = dict(POST)
+    del bad["tmp"]
+    assert rejects(R, log(markers(post=bad)))
+
+def test_post_status_values(R):
+    assert rejects(R, log(markers(post=dict(POST, status="ok"))))
+    assert accepted(R, dict(POST, status="error", truncated=True))
+    assert accepted(R, dict(POST, status="partial", truncated=True))
+    assert rejects(R, log(markers(post=dict(POST, status="partial"))))
+    assert rejects(R, log(markers(post=dict(POST, truncated=True))))
+
+def test_post_error_fallback_accepted(R):
+    assert accepted(R, dict(UNAVAILABLE, status="error"))
+
+def test_post_no_root_must_be_empty(R):
+    assert accepted(R, UNAVAILABLE)
+    for bad in (dict(UNAVAILABLE, items=[ITEM]), dict(UNAVAILABLE, home=["AppData"]),
+                dict(UNAVAILABLE, driveFormat="NTFS"), dict(UNAVAILABLE, visited=3),
+                dict(UNAVAILABLE, cleanup="observed-empty"), dict(UNAVAILABLE, truncated=True)):
+        assert rejects(R, log(markers(post=bad)))
+
+def test_post_over_10_items_rejected(R):
+    items = [dict(ITEM, path="target/x%02d" % i) for i in range(11)]
+    assert accepted(R, dict(POST, items=items[:10]))
+    assert rejects(R, log(markers(post=dict(POST, items=items))))
+
+def test_post_item_path_limits(R):
+    assert accepted(R, dict(POST, items=[dict(ITEM, path="a" * 160)]))
+    assert accepted(R, dict(POST, items=[dict(ITEM, path="[redacted]")]))
+    for bad in ["a" * 161, "", "home\\AppData", 'home/"x"', "caf\u00e9", "tab\there",
+                "C:/Users/x", "/home/x", "../x", "home/../x", "home//x", "home/x.", "home/x "]:
+        assert rejects(R, log(markers(post=dict(POST, items=[dict(ITEM, path=bad)])))), bad
+
+def test_post_item_text_limits(R):
+    assert accepted(R, dict(POST, items=[ITEM]))
+    for bad in [dict(ITEM, attributes="A" * 81), dict(ITEM, attributes=""),
+                dict(ITEM, attributes="Directory"), dict(ITEM, linkTarget=""),
+                dict(ITEM, linkTarget="D:/a/_temp/root/home"), dict(ITEM, linkTarget="../x"),
+                dict(ITEM, linkTarget="C:\\Users")]:
+        assert rejects(R, log(markers(post=dict(POST, items=[bad]))))
+
+def test_post_item_keys_rejected(R):
+    assert rejects(R, log(markers(post=dict(POST, items=[dict(ITEM, tag="0xA0000003")]))))
+    bad = dict(ITEM)
+    del bad["created"]
+    assert rejects(R, log(markers(post=dict(POST, items=[bad]))))
+
+def test_post_item_types_rejected(R):
+    for key, value in [("dir", 1), ("bytes", "0"), ("bytes", True), ("bytes", 1.5), ("created", None), ("path", None)]:
+        assert rejects(R, log(markers(post=dict(POST, items=[dict(ITEM, **{key: value})])))), key
+
+def test_post_item_bytes_rules(R):
+    # SV04: a file item carries no Directory flag (the old case dir=False with Directory is now refused).
+    assert accepted(R, dict(POST, items=[dict(ITEM, dir=False, bytes=-1, attributes="Hidden, System, ReparsePoint")]))
+    for bad in (dict(ITEM, dir=True, bytes=7), dict(ITEM, dir=False, bytes=0, attributes="ReparsePoint"),
+                dict(ITEM, dir=False, bytes=4096, attributes="ReparsePoint")):
+        assert rejects(R, log(markers(post=dict(POST, items=[bad]))))
+
+def test_post_bad_created_rejected(R):
+    assert accepted(R, dict(POST, items=[ITEM]))
+    for bad in ("2026-12-10T08:03:20Z", "not-a-time", None):
+        assert rejects(R, log(markers(post=dict(POST, items=[dict(ITEM, created=bad)]))))
+
+def test_post_names_rules(R):
+    names = sorted("n%02d" % i for i in range(16))
+    assert accepted(R, dict(POST, home=names[:15], tmp=["a" * 40 + " (link)", "b"]))
+    assert rejects(R, log(markers(post=dict(POST, home=names))))
+    assert rejects(R, log(markers(post=dict(POST, tmp=["b", "a"]))))
+    assert rejects(R, log(markers(post=dict(POST, tmp=["a" * 41]))))
+    assert rejects(R, log(markers(post=dict(POST, tmp=[""]))))
+    assert rejects(R, log(markers(post=dict(POST, home=["App\\Data"]))))
+
+def test_post_visited_and_truncated(R):
+    assert accepted(R, dict(POST, visited=20000, truncated=True, status="partial"))
+    assert accepted(R, dict(POST, visited=50, truncated=True, status="partial"))
+    for bad in (dict(POST, visited=20000), dict(POST, visited=20001, truncated=True, status="partial"),
+                dict(POST, visited=-1), dict(POST, visited=True), dict(POST, truncated=0)):
+        assert rejects(R, log(markers(post=bad)))
+
+def test_post_drive_format_limits(R):
+    assert accepted(R, dict(POST, driveFormat="ReFS"))
+    assert rejects(R, log(markers(post=dict(POST, driveFormat="N" * 17))))
+    assert rejects(R, log(markers(post=dict(POST, driveFormat=None))))
+
+def test_post_after_recs_rejected(R):
+    m = markers()
+    i = next(k for k, l in enumerate(m) if l.startswith("RC1Q3 POST "))
+    line = m.pop(i)
+    j = next(k for k, l in enumerate(m) if l.startswith("RC1Q3 LEDGER_END "))
+    m.insert(j, line)
+    assert rejects(R, log(m))
+
+def test_post_before_inventory_end_rejected(R):
+    m = markers()
+    i = next(k for k, l in enumerate(m) if l.startswith("RC1Q3 POST "))
+    m[i - 1], m[i] = m[i], m[i - 1]
+    assert rejects(R, log(m))
+
+def test_post_twice_rejected(R):
+    m = markers()
+    i = next(k for k, l in enumerate(m) if l.startswith("RC1Q3 POST "))
+    m.insert(i, m[i])
+    assert rejects(R, log(m))
+
+def test_post_digest_mismatch_rejected(R):
+    m = markers()
+    i = next(k for k, l in enumerate(m) if l.startswith("RC1Q3 POST "))
+    p = m[i].split(" ")
+    m[i] = " ".join(p[:2] + ["0" * 64] + p[3:])
+    assert rejects(R, log(m))
+
+def test_post_oversize_rejected(R):
+    # Over 8192 bytes is refused before parsing, even when the JSON itself would be valid.
+    m = markers()
+    i = next(k for k, l in enumerate(m) if l.startswith("RC1Q3 POST "))
+    m[i] = post_line(POST, indent=1000)
+    assert rejects(R, log(m))
+    m[i] = post_line(POST, indent=2)
+    assert review(R, log(m))["status"] == "Q3_COMPLETE_REVIEW_REQUIRED"
+
+def test_post_cleanup_requires_ledger(R):
+    recs = ledger(n=18, reason="RC1_REPARSE_POINT",
+                  last={"exit_code": None, "failed": True, "reason": "RC1_REPARSE_POINT", "cleanup": "uncertain"})
+    assert rejects(R, log(markers(recs=recs, post=POST)))
+    result = review(R, log(markers(recs=recs, post=UNAVAILABLE)))
+    assert result["status"] == "Q3_STOPPED" and result["reason"] == "RC1_REPARSE_POINT"
+    assert result["post"] == UNAVAILABLE
+
+def test_post_counts_and_names(R):
+    for bad in (dict(POST, visited=0, items=[ITEM]), dict(POST, visited=1, home=["a"], tmp=["b"]),
+                dict(POST, home=["../x"]), dict(POST, tmp=["a/b"]), dict(POST, home=["C:/x"])):
+        assert rejects(R, log(markers(post=bad)))
+
+def test_post_empty_stop_not_success(R):
+    recs = ledger(n=18, reason="RC1_REPARSE_POINT",
+                  last={"exit_code": None, "failed": True, "reason": "RC1_REPARSE_POINT"})
+    result = review(R, log(markers(recs=recs, post=dict(POST, visited=0))))
+    assert result["status"] == "Q3_STOPPED" and result["reason"] == "RC1_REPARSE_POINT"
+
+# Fix pass 2026-12-10 (owner-approved): SV01 pins, SV02 cleanup after a save stop, SV03 metadata, SV04 POST and ledger types.
+
+def test_pin_values_required(R):
+    # SV01: MATCH must carry the pinned SHA-256 and size of the driver (Get-Rc1Q3Pins).
+    assert review(R, log(markers()))["status"] == "Q3_COMPLETE_REVIEW_REQUIRED"
+    for kind in ("Pwsh", "Cargo", "Linker", "WindowsHeader"):
+        path, size, digest = PINS[kind]
+        assert rejects(R, log(markers(pins={kind: ("0" * 64, size)}))), kind
+        assert rejects(R, log(markers(pins={kind: (digest, size + 1)}))), kind
+
+def test_inv_paths_required(R):
+    # SV01: each file record names the pinned path; Git names the fixed Git path.
+    for kind in ("Cargo", "UcrtLib", "Git"):
+        assert rejects(R, log(markers(paths={kind: "C:\\x\\" + kind}))), kind
+
+def test_drift_and_missing_rows_consistent(R):
+    # SV01: DRIFT differs from the pin (file present, 1 byte to 256 MiB); MISSING is "none" with size 0.
+    digest, size = PINS["Linker"][2], PINS["Linker"][1]
+    stop = ledger(n=0, reason="RC1_TOOL_HASH")
+    assert rejects(R, log(markers(binds={"Linker": "DRIFT"}, pins={"Linker": (digest, size)}, recs=stop)))
+    assert rejects(R, log(markers(binds={"Linker": "DRIFT"}, pins={"Linker": ("e" * 64, 0)}, recs=stop)))
+    missing = ledger(n=0, reason="RC1_TOOL_BINDING")
+    r = review(R, log(markers(binds={"Rustc": "MISSING"}, recs=missing)))
+    assert r["status"] == "Q3_STOPPED_BINDING" and r["drift"] == ["Rustc"], r
+    assert rejects(R, log(markers(binds={"Rustc": "MISSING"}, pins={"Rustc": ("none", 5)}, recs=missing)))
+
+def meta_log(change):
+    meta = metadata()
+    change(meta)
+    return log(markers(recs=ledger(outs=outputs(meta=meta))))
+
+def test_metadata_identity_required(R):
+    # SV03: the reader repeats Assert-Rc1Metadata: name, version, edition 2024, MSRV 1.95, no source.
+    assert review(R, meta_log(lambda m: None))["status"] == "Q3_COMPLETE_REVIEW_REQUIRED"
+    for key, value in [("name", "ai_writing_studio"), ("version", "0.1.0"), ("edition", "2021"),
+                       ("rust_version", "1.94"), ("rust_version", None), ("source", "registry+https://x/index")]:
+        assert rejects(R, meta_log(lambda m, k=key, v=value: m["packages"][0].__setitem__(k, v))), (key, value)
+
+def test_metadata_graph_required(R):
+    # SV03: format version 1, one package, one member, one resolve node, no dependencies, ids all equal.
+    def second_package(m): m["packages"].append(dict(m["packages"][0], name="other"))
+    def second_node(m): m["resolve"]["nodes"].append(dict(m["resolve"]["nodes"][0]))
+    def node_dep(m): m["resolve"]["nodes"][0]["deps"].append({"name": "x"})
+    def node_dependency(m): m["resolve"]["nodes"][0]["dependencies"].append("x")
+    def package_dependency(m): m["packages"][0]["dependencies"].append({"name": "x"})
+    def other_root(m): m["resolve"]["root"] = "path+file:///D:/elsewhere#ai-writing-studio@0.0.0"
+    def other_member(m): m["workspace_members"] = ["path+file:///D:/elsewhere#ai-writing-studio@0.0.0"]
+    def empty_id(m):
+        for holder in (m["packages"][0], m["resolve"]["nodes"][0]): holder["id"] = ""
+        m["resolve"]["root"] = ""; m["workspace_members"] = [""]
+    def two_targets(m): m["packages"][0]["targets"].append(dict(m["packages"][0]["targets"][0], name="x"))
+    for change in (lambda m: m.__setitem__("version", 2), lambda m: m.__setitem__("version", True),
+                   second_package, second_node, node_dep, node_dependency, package_dependency, other_root,
+                   other_member, empty_id, two_targets, lambda m: m.pop("resolve")):
+        assert rejects(R, meta_log(change))
+
+def test_metadata_target_required(R):
+    # SV03: one library target named ai_writing_studio.
+    for key, value in [("kind", ["rlib"]), ("kind", ["lib", "bin"]), ("kind", "lib"), ("name", "ai-writing-studio")]:
+        assert rejects(R, meta_log(lambda m, k=key, v=value: m["packages"][0]["targets"][0].__setitem__(k, v))), key
+
+def test_metadata_paths_required(R):
+    # SV03: the run root is unknown in advance, so the reader checks the layout Assert-Rc1Metadata enforces:
+    # <RUNNER_TEMP>\rc1-<32 hex>\source with its sibling \target, Cargo.toml and src\lib.rs (case-insensitive).
+    src = ROOT + "\\source"
+    good = lambda m: (m.__setitem__("target_directory", ROOT.upper() + "\\TARGET"))
+    assert review(R, meta_log(good))["status"] == "Q3_COMPLETE_REVIEW_REQUIRED"
+    for key, value in [("target_directory", src + "\\target"), ("target_directory", "D:\\a\\_temp\\target"),
+                       ("workspace_root", ROOT), ("workspace_root", "D:\\a\\_temp\\rc1-x\\source"),
+                       ("workspace_root", src.replace("\\", "/")), ("target_directory", None)]:
+        assert rejects(R, meta_log(lambda m, k=key, v=value: m.__setitem__(k, v))), (key, value)
+    for key, value in [("manifest_path", ROOT + "\\Cargo.toml"), ("manifest_path", src + "\\cargo.toml.bak")]:
+        assert rejects(R, meta_log(lambda m, k=key, v=value: m["packages"][0].__setitem__(k, v))), (key, value)
+    for value in (src + "\\src\\main.rs", src + "\\lib.rs"):
+        assert rejects(R, meta_log(lambda m, v=value: m["packages"][0]["targets"][0].__setitem__("src_path", v))), value
+    # All four paths agree, but the root is not a run root <drive>:\...\rc1-<32 lowercase or uppercase hex>.
+    assert review(R, meta_log(lambda m: m.update(metadata(root="D:\\a\\_temp\\deeper\\rc1-" + "ab" * 16))))["status"] \
+        == "Q3_COMPLETE_REVIEW_REQUIRED"
+    for root in ("D:\\a\\_temp\\rc1-x", "D:\\a\\_temp\\rc1-" + "g" * 32, "D:\\a\\_temp\\rc1-" + "a" * 31,
+                 "\\\\server\\share\\rc1-" + "a" * 32, "a\\rc1-" + "a" * 32, "D:\\a b\\rc1-" + "a" * 32):
+        assert rejects(R, meta_log(lambda m, r=root: m.update(metadata(root=r)))), root
+
+def test_post_save_stop_needs_its_own_record(R):
+    # SV02: these reasons can be raised while the record of the command that just ran is being saved, so the last
+    # record in the ledger may belong to the command before it; its cleanup proves nothing for the later one.
+    for reason in ("RC1_EVIDENCE_LIMIT", "RC1_EVIDENCE_STATE", "RC1_INVALID_COUNTER", "RC1_PATH",
+                   "RC1_REPARSE_POINT", "RC1_UNCLASSIFIED_ERROR"):
+        recs = ledger(n=17, reason=reason)
+        assert rejects(R, log(markers(recs=recs, post=POST))), reason
+        r = review(R, log(markers(recs=recs, post=UNAVAILABLE)))
+        assert r["status"] == "Q3_STOPPED" and r["stage"] == "check" and r["reason"] == reason, r
+
+def test_post_stop_inside_last_command_observable(R):
+    # SV02: when the last record itself failed with the terminal reason, it is the command that stopped the run.
+    for reason in ("RC1_REPARSE_POINT", "RC1_UNCLASSIFIED_ERROR"):
+        recs = ledger(n=18, reason=reason, last={"exit_code": None, "failed": True, "reason": reason})
+        r = review(R, log(markers(recs=recs, post=dict(POST, items=[ITEM]))))
+        assert r["status"] == "Q3_STOPPED" and r["stage"] == "debug" and r["reason"] == reason, r
+    recs = ledger(n=18, reason="RC1_EVIDENCE_LIMIT",
+                  last={"exit_code": None, "failed": True, "reason": "RC1_LIMIT_OutputBytes"})
+    assert rejects(R, log(markers(recs=recs, post=POST)))
+
+def test_post_ordinary_stop_after_command_observable(R):
+    # SV02 boundary: a check that fails after the record was saved (here the metadata check) leaves that record last.
+    r = review(R, log(markers(recs=ledger(n=16, reason="RC1_METADATA_ID"), post=POST)))
+    assert r["status"] == "Q3_STOPPED" and r["stage"] == "metadata" and r["post"]["cleanup"] == "observed-empty", r
+
+def test_post_item_dir_matches_attributes(R):
+    # SV04: dir is true exactly when the attribute text names Directory.
+    assert accepted(R, dict(POST, items=[dict(ITEM, dir=False, bytes=-1, attributes="Hidden, System, ReparsePoint")]))
+    for bad in (dict(ITEM, dir=False, bytes=-1), dict(ITEM, attributes="Hidden, System, ReparsePoint")):
+        assert rejects(R, log(markers(post=dict(POST, items=[bad]))))
+
+def test_post_attribute_grammar(R):
+    # SV04: the driver prints only ReadOnly, Hidden, System, Directory, ReparsePoint, NotContentIndexed, then Other,
+    # each at most once and in that order; ReparsePoint is always present.
+    for good in ("ReparsePoint, Other", "ReadOnly, Hidden, System, Directory, ReparsePoint, NotContentIndexed, Other",
+                 "Hidden, System, Directory, ReparsePoint, NotContentIndexed"):
+        is_dir = "Directory" in good
+        assert accepted(R, dict(POST, items=[dict(ITEM, attributes=good, dir=is_dir, bytes=0 if is_dir else -1)])), good
+    for bad in ("Hidden, ReparsePoint, Directory", "Directory, Directory, ReparsePoint", "Archive, Directory, ReparsePoint",
+                "Directory, ReparsePoint, Offline", "1040", "Directory,ReparsePoint", "Directory, ReparsePoint, Other, Other",
+                "Other, Directory, ReparsePoint", " Directory, ReparsePoint", "Directory, ReparsePoint "):
+        assert rejects(R, log(markers(post=dict(POST, items=[dict(ITEM, attributes=bad)])))), bad
+
+def reprice(recs):
+    t = json.loads(recs[-1])
+    t["priorBytes"] = sum(len(r) + 1 for r in recs[:-1])
+    return recs[:-1] + [json.dumps(t, separators=(",", ":"))]
+
+def test_ledger_numbers_not_bool(R):
+    # SV04: JSON true/false must not stand in for 1/0 in chunk, command-end or terminal records.
+    base = ledger(n=1, reason="RC1_TOOL_VERSION")
+    assert review(R, log(markers(recs=base)))["status"] == "Q3_STOPPED"
+    for old, new in (('{"seq":1,"offset":0,', '{"seq":true,"offset":0,'), ('{"seq":1,"offset":0,', '{"seq":1,"offset":false,'),
+                     ('{"seq":1,"type":"command-end"}', '{"seq":true,"type":"command-end"}')):
+        recs = reprice([r.replace(old, new, 1) for r in base])
+        assert sum(r != b for r, b in zip(recs, base)) == 2, new
+        assert rejects(R, log(markers(recs=recs))), new
+    recs = base[:-1] + [base[-1].replace('"commands":1,', '"commands":true,')]
+    assert recs[-1] != base[-1]
+    assert rejects(R, log(markers(recs=recs)))
+
+# ---------------------------------------------------------------------------------------------------------------
+# v0.6 error trap (design r2, sections 5.5, 5.6 and 8 V6-A03/V6-A04). The expected case: link.exe starts vctip.exe,
+# which adds Content.IE5 to INetCache during the debug build; the frozen monitor stops at the next sample (18000 ms).
+VCTIP_FILES = [fev(INETCACHE, 0x4, 7300, VCTIP, 17400), fev(JUNCTION, 0x100100, 7300, VCTIP, 17410),
+               fev(JUNCTION, 0x100, 7300, VCTIP, 17411, id=4663)]
+VCTIP_CHAINS = [cev(7300, 7200, VCTIP, LINK, 17300), cev(7200, 7100, LINK, RUSTC, 17200),
+                cev(7100, 7000, RUSTC, CARGO, 17100), cev(7000, DRIVER, CARGO, PWSH, 17001)]
+VCTIP_PROC = [pev("start", "cargo.exe", 7000, DRIVER, 17001), pev("start", "rustc.exe", 7100, 7000, 17100),
+              pev("start", "link.exe", 7200, 7100, 17200), pev("start", "vctip.exe", 7300, 7200, 17301)]
+
+def vctip(**kw):
+    base = dict(procev=VCTIP_PROC, files=VCTIP_FILES, chains=VCTIP_CHAINS)
+    base.update(kw)
+    return base
+
+def stop_recs():
+    return ledger(n=18, reason="RC1_REPARSE_POINT",
+                  last={"exit_code": None, "failed": True, "reason": "RC1_REPARSE_POINT"})
+
+def trap_log(items=(JITEM,), **kw):
+    """The v0.3-v0.5 run shape: debug stopped by RC1_REPARSE_POINT, POST names the junction; trap records from kw."""
+    return log(markers(recs=stop_recs(), post=dict(POST, items=list(items)), trap=trap_part(**kw)))
+
+def trap_review(R, **kw):
+    return review(R, trap_log(**kw))
+
+def only(r):
+    assert len(r["verdicts"]) == 1, r["verdicts"]
+    return r["verdicts"][0]
+
+def unavailable_trap(**over):
+    trap = deep(NOT_STARTED_TRAP)
+    trap.update(status="unavailable", crashOnAuditFail="on", auditpolSha256="5" * 64, auditpolBytes=66048,
+                armMs=640, endMs=21000, error=["RC1Q3_TRAP_POLICY"])
+    trap.update(over)
+    return trap
+
+def changed(base, **over):
+    value = deep(base)
+    for key, new in over.items():
+        if isinstance(new, dict):
+            value[key].update(new)
+        else:
+            value[key] = new
+    return value
+
+def test_v7_default_records_accepted(R):
+    r = review(R, log(markers()))
+    assert r["status"] == "Q3_COMPLETE_REVIEW_REQUIRED", r["status"]
+    assert r["proc"] == PROC and r["trap"]["status"] == "complete", r
+    assert [v["verdict"] for v in r["verdicts"]] == ["NO-JUNCTION"] and r["verdicts"][0]["handling"] == "NONE", r
+
+def test_caught_vctip_two_witnesses(R):
+    r = trap_review(R, **vctip())
+    v = only(r)
+    assert r["status"] == "Q3_STOPPED" and r["stage"] == "debug" and r["reason"] == "RC1_REPARSE_POINT", r
+    assert v["verdict"] == "CAUGHT" and v["item"] == JUNCTION, v
+    assert v["culprit"] == {"pid": 7300, "image": VCTIP, "who": "program"}, v
+    assert v["witnesses"] == 2 and v["handling"] == "H1", v
+    assert [link["pid"] for link in v["chain"]] == [7300, 7200, 7100, 7000], v["chain"]
+    assert v["chain"][1]["image"] == LINK and v["chain"][-1]["ppid"] == DRIVER, v["chain"]
+    assert v["ms"] == 17410 and v["stopMs"] == 18000, v
+    assert len(v["operations"]) == 3, v["operations"]
+    assert "add subfolder" in v["operations"][0] and INETCACHE + " at 17400 ms" in v["operations"][0], v["operations"]
+    assert "write attributes" in v["operations"][1] and JUNCTION in v["operations"][1], v["operations"]
+    assert v["operations"][2].startswith("used "), v["operations"]
+
+def test_caught_one_witness_without_proc_start(R):
+    v = only(trap_review(R, **vctip(procev=VCTIP_PROC[:3])))
+    assert v["verdict"] == "CAUGHT" and v["witnesses"] == 1, v
+
+def test_caught_one_witness_when_proc_name_differs(R):
+    v = only(trap_review(R, **vctip(procev=VCTIP_PROC[:3] + [pev("start", "cmd.exe", 7300, 7200, 17301)])))
+    assert v["verdict"] == "CAUGHT" and v["witnesses"] == 1, v
+
+def test_proc_witness_needs_the_same_process(R):
+    # PROC saw pid 7300 start, then stop before the write: a reused pid, so only one witness.
+    v = only(trap_review(R, **vctip(procev=VCTIP_PROC + [pev("stop", "vctip.exe", 7300, 7200, 17350, 0)])))
+    assert v["witnesses"] == 1, v
+    # A start after the write cannot be the writer either.
+    v = only(trap_review(R, **vctip(procev=VCTIP_PROC[:3] + [pev("start", "vctip.exe", 7300, 7200, 17500)])))
+    assert v["witnesses"] == 1, v
+
+def test_handling_rows(R):
+    # Design section 6: the row follows the program that wrote the junction.
+    for image, code in ((LINK, "H2"), (RUSTC, "H3"), (CARGO, "H3"), (SVCHOST, "H2-SERVICE"), ("VCTIP.EXE", "H1"),
+                        ("C:\\Tools\\other.exe", "OTHER"), ("[redacted]", "OTHER")):
+        v = only(trap_review(R, files=[fev(JUNCTION, 0x2, 8100, image, 17410)]))
+        assert v["verdict"] == "CAUGHT" and v["handling"] == code and v["culprit"]["image"] == image, (image, v)
+        assert v["chain"] == [] and v["witnesses"] == 1, v
+
+def test_caught_parent_only(R):
+    v = only(trap_review(R, **vctip(files=VCTIP_FILES[:1])))
+    assert v["verdict"] == "CAUGHT-PARENT-ONLY" and v["culprit"]["pid"] == 7300 and v["handling"] == "H1", v
+    assert v["witnesses"] == 2 and len(v["chain"]) == 4 and v["ms"] == 17400, v
+
+def test_parent_only_needs_add_subfolder_in_the_stop_window(R):
+    # The stopped command ran from 17000 to 18000 ms; an earlier change to the parent is not this creation.
+    v = only(trap_review(R, files=[fev(INETCACHE, 0x4, 7300, VCTIP, 3000)]))
+    assert v["verdict"] == "MISSED" and v["handling"] == "FIX-TRAP", v
+    v = only(trap_review(R, files=[fev(INETCACHE, 0x2, 7300, VCTIP, 17400)]))
+    assert v["verdict"] == "MISSED", v
+
+def test_missed(R):
+    r = trap_review(R)
+    v = only(r)
+    assert v["verdict"] == "MISSED" and v["culprit"] is None and v["handling"] == "FIX-TRAP", v
+    assert r["status"] == "Q3_STOPPED" and r["reason"] == "RC1_REPARSE_POINT", r
+
+def test_missed_when_no_write_access_is_named(R):
+    v = only(trap_review(R, files=[fev(JUNCTION, 0x80, 7300, VCTIP, 17410), fev(JUNCTION, -1, 7300, VCTIP, 17411)]))
+    assert v["verdict"] == "MISSED", v
+
+def test_trap_failed_decoy_missed(R):
+    trap = changed(TRAP, status="partial", error=["RC1Q3_TRAP_PROBE"],
+                   decoy={"caught": False, "pidMatch": False, "objectForm": "none"}, controls="file")
+    r = trap_review(R, trap=trap, **vctip())
+    v = only(r)
+    assert v["verdict"] == "TRAP-FAILED" and v["culprit"] is None and v["handling"] == "FIX-TRAP", v
+    assert v["why"] == ["decoy missed"], v
+    # No conclusion, but the PROC names are still reported, and so is what was written under home.
+    assert [e["name"] for e in r["procEvents"]] == ["cargo.exe", "rustc.exe", "link.exe", "vctip.exe"], r["procEvents"]
+    assert len(r["homeWrites"]) == 3, r["homeWrites"]
+
+def test_trap_failed_decoy_not_by_driver(R):
+    trap = changed(TRAP, status="partial", error=["RC1Q3_TRAP_PROBE"], decoy={"pidMatch": False}, controls="none")
+    v = only(trap_review(R, trap=trap, **vctip()))
+    assert v["verdict"] == "TRAP-FAILED" and v["why"] == ["decoy not by the driver"], v
+
+def test_trap_failed_policy(R):
+    v = only(trap_review(R, trap=unavailable_trap(), procev=VCTIP_PROC))
+    assert v["verdict"] == "TRAP-FAILED" and v["why"] == ["trap unavailable"], v
+
+def test_trap_failed_home_rule(R):
+    trap = changed(TRAP, status="partial", homeRule=False, error=["RC1Q3_TRAP_SACL"])
+    v = only(trap_review(R, trap=trap, **vctip()))
+    assert v["verdict"] == "TRAP-FAILED" and v["why"] == ["home rule"], v
+
+def test_cut_read_is_not_missed(R):
+    trap = changed(TRAP, status="partial", truncated=True, error=["RC1Q3_TRAP_READ"])
+    v = only(trap_review(R, trap=trap))
+    assert v["verdict"] == "TRAP-FAILED" and v["why"] == ["events cut"], v
+    # An event that was read still names the writer.
+    v = only(trap_review(R, trap=trap, **vctip()))
+    assert v["verdict"] == "CAUGHT" and v["culprit"]["pid"] == 7300, v
+    files = [fev("home/f%03d" % i, 0x2, 8100, "x.exe", 1000 + i) for i in range(100)]
+    v = only(trap_review(R, files=files, trap=changed(TRAP, dropped=5)))
+    assert v["verdict"] == "TRAP-FAILED" and v["why"] == ["events cut"], v
+
+def test_no_junction_lists_home_writes(R):
+    files = [fev("home/.gitconfig", 0x2, DRIVER, PWSH, 900), fev("home/AppData", 0x4, 8200, "C:\\Tools\\x.exe", 5000)]
+    r = review(R, log(markers(post=POST, trap=trap_part(files=files))))
+    assert r["status"] == "Q3_COMPLETE_REVIEW_REQUIRED", r["status"]
+    v = only(r)
+    assert v["verdict"] == "NO-JUNCTION" and v["handling"] == "NONE" and v["item"] is None, v
+    assert [(w["obj"], w["who"]) for w in r["homeWrites"]] == [("home/.gitconfig", "driver"), ("home/AppData", "program")]
+
+def test_driver_only_write_on_junction(R):
+    # Writes by the driver's own pwsh are labelled driver, not program; no section 6 row predicts it.
+    v = only(trap_review(R, files=[fev(JUNCTION, 0x2, DRIVER, PWSH, 17410)]))
+    assert v["verdict"] == "CAUGHT" and v["culprit"] == {"pid": DRIVER, "image": PWSH, "who": "driver"}, v
+    assert v["handling"] == "OTHER" and v["chain"] == [], v
+
+def test_driver_write_never_gets_a_program_row(R):
+    # Section 6 rows follow the program that wrote; a write by the driver's own pid gets none, whatever its name.
+    v = only(trap_review(R, files=[fev(JUNCTION, 0x2, DRIVER, LINK, 17410)]))
+    assert v["culprit"] == {"pid": DRIVER, "image": LINK, "who": "driver"} and v["handling"] == "OTHER", v
+
+def test_program_named_before_driver(R):
+    v = only(trap_review(R, files=[fev(JUNCTION, 0x2, DRIVER, PWSH, 17405), fev(JUNCTION, 0x100, 7300, VCTIP, 17410)]))
+    assert v["culprit"] == {"pid": 7300, "image": VCTIP, "who": "program"}, v
+    assert v["others"] == [{"pid": DRIVER, "image": PWSH, "who": "driver"}], v
+
+def test_verdict_per_home_item(R):
+    items = [JITEM, dict(ITEM, path="home/AppData/Local/Temp/x"), dict(ITEM, path="target/debug/x"),
+             dict(ITEM, path="[redacted]")]
+    r = trap_review(R, items=items, **vctip())
+    assert [(v["item"], v["verdict"]) for v in r["verdicts"]] == [(JUNCTION, "CAUGHT"), ("home/AppData/Local/Temp/x", "MISSED")]
+
+def test_reused_pid_chain(R):
+    # Pid 200 was link.exe early on and cmd.exe later. Each writer joins the pid-200 process that was created before
+    # it, never a later process that reused the id (spec 5.3 step 5).
+    late, cmd = "C:\\Tools\\late.exe", "C:\\Windows\\System32\\cmd.exe"
+    files = [fev(JUNCTION, 0x2, 300, VCTIP, 5050), fev("home/AppData/x", 0x2, 400, late, 10050)]
+    chains = [cev(300, 200, VCTIP, LINK, 5000), cev(200, DRIVER, LINK, PWSH, 4000),
+              cev(400, 200, late, cmd, 10000), cev(200, DRIVER, cmd, PWSH, 9000)]
+    r = trap_review(R, files=files, chains=chains)
+    assert [c["image"] for c in only(r)["chain"]] == [VCTIP, LINK], only(r)["chain"]
+    assert [c["image"] for c in r["chains"][400]] == [late, cmd], r["chains"]
+
+def test_parent_created_after_child_refused(R):
+    # A parent record later than its child can only be a reused pid. The driver never writes such a link, so the
+    # reader refuses a chain event it cannot reach.
+    files = [fev(JUNCTION, 0x2, 300, VCTIP, 5050)]
+    chains = [cev(300, 200, VCTIP, LINK, 5000), cev(200, DRIVER, "C:\\Windows\\System32\\cmd.exe", PWSH, 6000)]
+    assert rejects(R, trap_log(files=files, chains=chains))
+    assert only(trap_review(R, files=files, chains=chains[:1]))["chain"] == chains[:1]
+
+def test_unlinked_chain_event_rejected(R):
+    extra = cev(9999, 9998, "C:\\Tools\\x.exe", "C:\\Tools\\y.exe", 17000)
+    assert rejects(R, trap_log(**vctip(chains=VCTIP_CHAINS + [extra])))
+
+def test_chain_caps(R):
+    # At most 16 links per writer and 64 in all, as the driver walks them.
+    def walk(top, links):
+        return [cev(top - k, top - k - 1, "C:\\Tools\\p%d.exe" % (top - k), "C:\\Tools\\p%d.exe" % (top - k - 1),
+                    10000 - 10 * k) for k in range(links)]
+    files = [fev("home/w%d" % top, 0x2, top, "C:\\Tools\\p%d.exe" % top, 10005) for top in (1000, 2000, 3000, 4000)]
+    chains = walk(1000, 16) + walk(2000, 16) + walk(3000, 16) + walk(4000, 16)
+    r = trap_review(R, files=files, chains=chains)
+    assert [len(r["chains"][top]) for top in (1000, 2000, 3000, 4000)] == [16, 16, 16, 16], r["chains"]
+    assert rejects(R, trap_log(files=files[:1], chains=walk(1000, 17)))
+    fifth = fev("home/w5000", 0x2, 5000, "C:\\Tools\\p5000.exe", 10005)
+    assert rejects(R, trap_log(files=files + [fifth], chains=chains + walk(5000, 1)))
+
+def lines_of(m, kinds=("PROC", "PROCEV", "TRAP", "TRAPEV", "H2")):
+    return [k for k, l in enumerate(m) if l.split(" ")[1] in kinds]
+
+def test_tampered_trap_records_rejected(R):
+    m = markers(recs=stop_recs(), post=dict(POST, items=[JITEM]), trap=trap_part(**vctip()))
+    assert review(R, log(m))["status"] == "Q3_STOPPED"
+    for k in lines_of(m):
+        p = m[k].split(" ")
+        assert rejects(R, log(m[:k] + [" ".join(p[:2] + ["0" * 64] + p[3:])] + m[k + 1:])), p[1]
+        raw = base64.b64decode(p[3]) + b" "  # same JSON, other bytes: the digest no longer matches
+        assert rejects(R, log(m[:k] + [" ".join(p[:3] + [b64(raw)])] + m[k + 1:])), p[1]
+    # Re-signed events that name another writer no longer reach the chain the driver walked for the first one.
+    assert rejects(R, trap_log(**vctip(files=[dict(ev, pid=7301) for ev in VCTIP_FILES])))
+
+def test_oversize_trap_records_rejected(R):
+    def swap(prefix, record, indent):
+        m = markers(recs=stop_recs(), post=dict(POST, items=[JITEM]), trap=trap_part(procev=VCTIP_PROC))
+        i = next(k for k, l in enumerate(m) if l.startswith(prefix + " "))
+        m[i] = rec_line(prefix, record, indent=indent)
+        return log(m)
+    assert review(R, swap("RC1Q3 TRAP", TRAP, 1))["trap"]["status"] == "complete"
+    assert rejects(R, swap("RC1Q3 TRAP", TRAP, 100))
+    assert review(R, swap("RC1Q3 PROC", dict(PROC, events=4), 1))["proc"]["events"] == 4
+    assert rejects(R, swap("RC1Q3 PROC", dict(PROC, events=4), 200))
+    assert review(R, swap("RC1Q3 PROCEV", VCTIP_PROC[0], 2))["status"] == "Q3_STOPPED"
+    assert rejects(R, swap("RC1Q3 PROCEV", VCTIP_PROC[0], 200))
+
+def test_trap_record_order_rejected(R):
+    part = trap_part(**vctip())  # PROC, 4 PROCEV, TRAP, 3 file TRAPEV, 4 chain TRAPEV, H2, ERR
+    assert len(part) == 15
+    for bad in (part[5:6] + part[:5] + part[6:], part[:1] + part[5:6] + part[1:5] + part[6:],
+                part[:6] + part[9:] + part[6:9], part[:5] + part[6:7] + part[5:6] + part[7:],
+                part[1:], part[:5] + part[6:], part + part[:1], part[:-2] + part[-1:]):
+        assert rejects(R, log(markers(recs=stop_recs(), post=dict(POST, items=[JITEM]), trap=bad)))
+    m = markers(recs=stop_recs(), post=dict(POST, items=[JITEM]), trap=part)
+    i = m.index(part[0])
+    assert rejects(R, log(m[:i - 1] + [m[i], m[i - 1]] + m[i + 1:]))  # PROC before POST
+    j = m.index(part[6])
+    first_rec = lines_of(m, ("REC",))[0]
+    assert rejects(R, log(m[:j] + m[j + 1:first_rec + 1] + [m[j]] + m[first_rec + 1:]))
+
+def counted(nfile, nchain, dropped=0, **over):
+    trap = changed(TRAP, dropped=dropped)
+    trap["counts"].update(fileOut=nfile, chainOut=nchain, home=nfile + dropped, file=max(12, nfile + dropped),
+                          chain=max(40, nchain))
+    trap["counts"].update(over)
+    return trap
+
+def test_trap_counts_rejected(R):
+    def log_with(proc=None, trap=None):
+        return trap_log(auto=False, proc=proc or dict(PROC, events=4), trap=trap or counted(3, 4), **vctip())
+    assert review(R, log_with())["status"] == "Q3_STOPPED"
+    for kw in (dict(proc=dict(PROC, events=3)), dict(proc=dict(PROC, events=5)), dict(trap=counted(3, 4, fileOut=2)),
+               dict(trap=counted(3, 4, chainOut=5)), dict(trap=counted(3, 4, home=4)), dict(trap=counted(3, 4, file=2)),
+               dict(trap=counted(3, 4, chain=3)), dict(trap=counted(3, 4, dropped=1)),
+               dict(trap=counted(3, 4, file=5001)), dict(trap=counted(3, 4, chain=15001))):
+        assert rejects(R, log_with(**kw)), kw
+
+def test_event_caps(R):
+    events = [pev("start", "p%d.exe" % i, 10000 + i, DRIVER, 1000 + i) for i in range(400)]
+    r = trap_review(R, procev=events)
+    assert r["proc"]["events"] == 400 and len(r["procEvents"]) == 400, r["proc"]
+    assert rejects(R, trap_log(procev=events + [pev("start", "x.exe", 1, DRIVER, 2000)]))
+    files = [fev("home/f%03d" % i, 0x2, 8100, "x.exe", 1000 + i) for i in range(101)]
+    assert trap_review(R, files=files[:100])["status"] == "Q3_STOPPED"
+    assert rejects(R, trap_log(files=files))
+
+def test_trap_paths_and_images(R):
+    for obj in ("home", "[redacted]", "home/" + "a" * 155, JUNCTION):
+        assert trap_review(R, files=[fev(obj, 0x2, 8100, "x.exe", 17000)])["status"] == "Q3_STOPPED", obj
+    for obj in ("C:/x", "home/../x", "home//x", "other/x", "home/x.", "home\\x", "home/" + "a" * 156, "", "homex",
+                "home/", None):
+        assert rejects(R, trap_log(files=[fev(obj, 0x2, 8100, "x.exe", 17000)])), obj
+    for image in (PWSH, "x.exe", "[redacted]", "C:\\Program Files (x86)\\a b\\x-1_2.exe", "a" * 64):
+        assert trap_review(R, files=[fev("home/x", 0x2, 8100, image, 17000)])["status"] == "Q3_STOPPED", image
+    for image in ("C:/x.exe", "\\Device\\HarddiskVolume3\\x.exe", "x.exe\\", "", "a" * 65, "C:\\" + "a" * 256,
+                  "C:\\caf\u00e9.exe", "x;y.exe", "C:x.exe", None):
+        assert rejects(R, trap_log(files=[fev("home/x", 0x2, 8100, image, 17000)])), image
+        assert rejects(R, trap_log(files=[fev("home/x", 0x2, 8100, "x.exe", 17000)],
+                                   chains=[cev(8100, 8000, image, "x.exe", 16000)])), image
+    for name in ("vctip.exe", "[redacted]", "a" * 64, "Microsoft.VisualStudio (2).exe"):
+        assert trap_review(R, procev=[pev("start", name, 8100, DRIVER, 17000)])["status"] == "Q3_STOPPED", name
+    for name in ("a" * 65, "x;y", "", "C:\\x.exe", "caf\u00e9", None):
+        assert rejects(R, trap_log(procev=[pev("start", name, 8100, DRIVER, 17000)])), name
+
+def test_trap_record_keys_and_types_rejected(R):
+    for kw in (dict(proc=dict(PROC, extra=1)), dict(proc={k: v for k, v in PROC.items() if k != "early"}),
+               dict(trap=dict(deep(TRAP), sid="S-1-5-18")), dict(proc=dict(PROC, driverPid=True)),
+               dict(proc=dict(PROC, anchorMs=650.0)), dict(proc=dict(PROC, truncated=0)),
+               dict(proc=dict(PROC, error="RC1Q3_PROC_READ")), dict(proc=dict(PROC, type="PROC")),
+               dict(trap=changed(TRAP, decoy={"extra": True})), dict(trap=changed(TRAP, counts={"extra": 0})),
+               dict(trap=changed(TRAP, policyBefore={"auditPolicy": "none"})), dict(trap=changed(TRAP, homeRule=1)),
+               dict(trap=changed(TRAP, auditpolBytes="66048"))):
+        assert rejects(R, trap_log(**kw)), kw
+    for ev in (dict(VCTIP_FILES[1], commandLine="x"), dict(VCTIP_FILES[1], mask="0x100"), dict(VCTIP_FILES[1], pid=True),
+               dict(VCTIP_FILES[1], ms=17410.5), dict(VCTIP_FILES[1], id=4657), dict(VCTIP_FILES[1], id=4656.0),
+               {k: v for k, v in VCTIP_FILES[1].items() if k != "image"}):
+        assert rejects(R, trap_log(**vctip(files=[VCTIP_FILES[0], ev, VCTIP_FILES[2]]))), ev
+    for ev in (dict(VCTIP_CHAINS[0], subjectUserName="runneradmin"), dict(VCTIP_CHAINS[0], id=4689),
+               dict(VCTIP_CHAINS[0], obj=JUNCTION), dict(VCTIP_CHAINS[0], ppid="0x1c84")):
+        assert rejects(R, trap_log(**vctip(chains=[ev] + VCTIP_CHAINS[1:]))), ev
+    for ev in (dict(VCTIP_PROC[0], exit=0), {k: v for k, v in pev("stop", "x.exe", 1, 2, 3000).items() if k != "exit"},
+               dict(VCTIP_PROC[0], e="begin"), dict(VCTIP_PROC[0], sid="S-1-5-18"), dict(VCTIP_PROC[0], pid=-1),
+               pev("stop", "x.exe", 1, 2, 3000, -1)):
+        assert rejects(R, trap_log(procev=[ev])), ev
+
+def test_trap_value_ranges(R):
+    # Ids up to 0xFFFFFFFF, or -1 when the event text was not a 32-bit hex number; 4660 carries mask 0.
+    ok = [fev(JUNCTION, 0xFFFFFFFF, 0xFFFFFFFF, "x.exe", 17410), fev(JUNCTION, -1, -1, "x.exe", 17411),
+          fev(JUNCTION, 0, 8100, "x.exe", 17412, id=4660)]
+    assert trap_review(R, files=ok)["status"] == "Q3_STOPPED"
+    for bad in (fev(JUNCTION, 0x100000000, 8100, "x.exe", 17410), fev(JUNCTION, -2, 8100, "x.exe", 17410),
+                fev(JUNCTION, 0x2, -2, "x.exe", 17410), fev(JUNCTION, 5, 8100, "x.exe", 17410, id=4660)):
+        assert rejects(R, trap_log(files=[bad])), bad
+    assert rejects(R, trap_log(files=[fev(JUNCTION, 0x2, 8100, "x.exe", 17410)], chains=[cev(-1, 7, "x.exe", "y.exe", 17000)]))
+
+def test_trap_time_bounds(R):
+    # PROCEV from the anchor on; TRAPEV from the arming start (so before the anchor); both until collection ended.
+    assert trap_review(R, procev=[pev("start", "x.exe", 8100, DRIVER, 650)])["status"] == "Q3_STOPPED"
+    assert rejects(R, trap_log(procev=[pev("start", "x.exe", 8100, DRIVER, 649)]))
+    assert rejects(R, trap_log(procev=[pev("start", "x.exe", 8100, DRIVER, 22001)]))
+    assert trap_review(R, files=[fev("home/x", 0x2, 8100, "x.exe", -990)])["status"] == "Q3_STOPPED"
+    assert rejects(R, trap_log(files=[fev("home/x", 0x2, 8100, "x.exe", -991)]))
+    assert trap_review(R, files=[fev("home/x", 0x2, 8100, "x.exe", 22000)])["status"] == "Q3_STOPPED"
+    assert rejects(R, trap_log(files=[fev("home/x", 0x2, 8100, "x.exe", 22001)]))
+
+def test_trap_status_variants_accepted(R):
+    ok = [dict(trap=changed(TRAP, status="partial", restored=False, error=["RC1Q3_TRAP_RESTORE"],
+                            policyAfter={"fileSystem": "success"})),
+          dict(trap=changed(TRAP, status="partial", homeRule=False, error=["RC1Q3_TRAP_SACL"])),
+          dict(trap=changed(TRAP, status="partial", error=["RC1Q3_TRAP_PROBE"],
+                            decoy={"caught": False, "pidMatch": False, "objectForm": "none"}, controls="file")),
+          dict(trap=changed(TRAP, status="partial", error=["RC1Q3_TRAP_PROBE"], decoy={"cleaned": False})),
+          dict(trap=changed(TRAP, decoy={"objectForm": "device"})),
+          dict(trap=changed(TRAP, policyBefore={"fileSystem": "failure", "processCreation": "both"},
+                            policyAfter={"fileSystem": "failure", "processCreation": "both"})),
+          dict(trap=changed(TRAP, status="partial", truncated=True, error=["RC1Q3_TRAP_READ"])),
+          dict(trap=changed(TRAP, status="partial", truncated=True)),
+          dict(trap=unavailable_trap()),
+          dict(trap=unavailable_trap(crashOnAuditFail="unknown", auditpolSha256="none", auditpolBytes=0)),
+          dict(trap=unavailable_trap(crashOnAuditFail="off", policyTouched=True, restored=True,
+                                     policyBefore={"fileSystem": "none", "processCreation": "none"},
+                                     policyAfter={"fileSystem": "none", "processCreation": "none"})),
+          dict(proc=dict(PROC, status="partial", error=["RC1Q3_PROC_UNREGISTER"])),
+          dict(proc=dict(PROC, status="partial", dropped=2, truncated=True), procev=VCTIP_PROC),
+          dict(proc=dict(PROC, status="partial", error=["RC1Q3_PROC_REGISTER"]), procev=VCTIP_PROC),
+          dict(proc=dict(PROC, status="unavailable", error=["RC1Q3_PROC_REGISTER", "RC1Q3_PROC_READ"], early=0)),
+          dict(proc=NOT_STARTED_PROC, trap=NOT_STARTED_TRAP)]
+    for kw in ok:
+        r = trap_review(R, **kw)
+        assert r["status"] == "Q3_STOPPED" and r["reason"] == "RC1_REPARSE_POINT", kw
+
+def test_bad_status_combinations_rejected(R):
+    bad = [dict(trap=changed(TRAP, error=["RC1Q3_TRAP_RESTORE"])),
+           dict(trap=changed(TRAP, decoy={"cleaned": False})),
+           dict(trap=changed(TRAP, status="partial")),
+           dict(trap=changed(TRAP, truncated=True)),
+           dict(trap=changed(TRAP, status="done")),
+           dict(trap=changed(TRAP, status="partial", error=["RC1Q3_TRAP_POLICY"])),
+           dict(trap=changed(TRAP, status="partial", error=["RC1Q3_TRAP_PROBE"])),
+           dict(trap=changed(TRAP, status="partial", homeRule=False)),
+           dict(trap=changed(TRAP, status="partial", restored=False)),
+           dict(trap=changed(TRAP, policyAfter={"fileSystem": "success"})),
+           dict(trap=changed(TRAP, crashOnAuditFail="on")),
+           dict(trap=changed(TRAP, policyBefore={"processCreation": "unknown"},
+                             policyAfter={"processCreation": "unknown"})),
+           dict(trap=changed(TRAP, status="partial", error=["RC1Q3_TRAP_PROBE"], decoy={"caught": False})),
+           dict(trap=changed(TRAP, decoy={"objectForm": "none"})),
+           dict(trap=changed(TRAP, decoy={"objectForm": "unc"})),
+           dict(trap=changed(TRAP, auditpolSha256="none", auditpolBytes=0)),
+           dict(trap=changed(TRAP, auditpolBytes=0)),
+           dict(trap=changed(TRAP, policyTouched=False)),
+           dict(trap=changed(TRAP, endMs=20999)),
+           dict(trap=changed(TRAP, armMs=651)),
+           dict(trap=unavailable_trap(error=[])),
+           dict(trap=unavailable_trap(homeRule=True)),
+           dict(trap=unavailable_trap(counts={"file": 1, "chain": 0, "home": 0, "fileOut": 0, "chainOut": 0})),
+           dict(trap=unavailable_trap(), files=[fev("home/x", 0x2, 8100, "x.exe", 17000)]),
+           dict(trap=unavailable_trap(decoy={"caught": True, "pidMatch": True, "objectForm": "drive", "cleaned": True})),
+           dict(trap=unavailable_trap(policyTouched=True)),
+           dict(trap=unavailable_trap(restored=True)),
+           dict(trap=changed(NOT_STARTED_TRAP, armMs=5), proc=NOT_STARTED_PROC),
+           dict(proc=dict(PROC, error=["RC1Q3_PROC_READ"])),
+           dict(proc=dict(PROC, status="partial")),
+           dict(proc=dict(PROC, dropped=2, truncated=True)),
+           dict(proc=dict(PROC, status="partial", dropped=2)),
+           dict(proc=dict(PROC, status="partial", error=["RC1Q3_PROC_READ"], truncated=True)),
+           dict(proc=dict(PROC, status="unavailable", error=[], early=0)),
+           dict(proc=dict(PROC, status="unavailable", error=["RC1Q3_PROC_REGISTER"]), procev=VCTIP_PROC),
+           dict(proc=dict(PROC, status="unavailable", error=["RC1Q3_PROC_REGISTER"])),
+           dict(proc=dict(PROC, status="not-started")),
+           dict(proc=NOT_STARTED_PROC),
+           dict(trap=NOT_STARTED_TRAP),
+           dict(proc=dict(PROC, driverPid=0)),
+           dict(proc=dict(PROC, graceMs=1349)),
+           dict(proc=dict(PROC, graceMs=20351)),
+           dict(proc=dict(PROC, endMs=17999), trap=changed(TRAP, endMs=17999)),
+           dict(proc=dict(PROC, anchorMs=1001)),
+           dict(proc=dict(PROC, endMs=600001), trap=changed(TRAP, endMs=600001)),
+           dict(proc=dict(PROC, status="partial", error=["RC1Q3_TRAP_READ"])),
+           dict(trap=changed(TRAP, status="partial", error=["RC1Q3_PROC_READ"])),
+           dict(trap=changed(TRAP, status="partial", truncated=True, error=["RC1Q3_TRAP_READ", "RC1Q3_TRAP_READ"])),
+           dict(trap=changed(TRAP, status="partial", error=["RC1Q3_TRAP_READ"])),
+           dict(trap=changed(TRAP, status="partial", error=["RC1Q3_TRAP_OTHER"]))]
+    for kw in bad:
+        assert rejects(R, trap_log(**kw)), kw
+
+def test_fallback_headers(R):
+    part = fallback_part()
+    # The same bytes as the driver's four literal lines (spec 5.4).
+    assert part == [R.PROC_FALLBACK, R.TRAP_FALLBACK, R.H2_FALLBACK, R.ERR_FALLBACK], part
+    assert part[0].split(" ")[2] == "f0a415e38b83d5cb46667036353dbef599fbf4d70c5c39dc7c0fd1b4ad97a2b9", part[0]
+    r = review(R, log(markers(recs=stop_recs(), post=dict(POST, items=[JITEM]), trap=part)))
+    assert r["status"] == "Q3_STOPPED" and only(r)["verdict"] == "TRAP-FAILED" and only(r)["why"] == ["trap error"], r
+    # Any other content with status error is not the fixed fallback.
+    for bad in ([rec_line("RC1Q3 PROC", dict(FALLBACK_PROC, truncated=False)), part[1], part[2]],
+                [rec_line("RC1Q3 PROC", dict(FALLBACK_PROC, driverPid=5)), part[1], part[2]],
+                [part[0], rec_line("RC1Q3 TRAP", dict(FALLBACK_TRAP, homeRule=True)), part[2]],
+                [part[0], rec_line("RC1Q3 TRAP", TRAP), part[2]], [rec_line("RC1Q3 PROC", PROC), part[1], part[2]],
+                [part[0], rec_line("RC1Q3 PROCEV", VCTIP_PROC[0]), part[1], part[2]],
+                [rec_line("RC1Q3 PROC", FALLBACK_PROC, indent=1), part[1], part[2]],
+                [part[0], part[1], rec_line("RC1Q3 H2", dict(FALLBACK_H2, restored=True))],
+                [part[0], part[1], rec_line("RC1Q3 H2", H2)], part[:2]):
+        assert rejects(R, log(markers(trap=bad + part[-1:])))
+
+def test_fallback_needs_both_headers(R):
+    # One fixed fallback header next to a real one breaks the fallback rule itself, not a later range rule.
+    proc_fb, trap_fb, h2_fb = R.PROC_FALLBACK, R.TRAP_FALLBACK, R.H2_FALLBACK
+    real_h2 = rec_line("RC1Q3 H2", H2)
+    for part in ([proc_fb, rec_line("RC1Q3 TRAP", TRAP), h2_fb], [rec_line("RC1Q3 PROC", PROC), trap_fb, h2_fb],
+                 [proc_fb, trap_fb, real_h2], [rec_line("RC1Q3 PROC", PROC), rec_line("RC1Q3 TRAP", TRAP), h2_fb]):
+        assert why_rejected(R, log(markers(trap=part + [R.ERR_FALLBACK]))) == "trap fallback", part
+
+def test_not_started_reported(R):
+    r = trap_review(R, proc=NOT_STARTED_PROC, trap=NOT_STARTED_TRAP)
+    v = only(r)
+    assert r["status"] == "Q3_STOPPED" and v["verdict"] == "TRAP-FAILED" and v["why"] == ["trap not-started"], r
+
+def test_trap_never_changes_outcome(R):
+    # Spec 8 V6-A03 on the reader side: whatever the trap says, status, stage, reason, tests, POST and the rest are
+    # what the v0.5 logic gives for the same ledger.
+    variants = [trap_part(), trap_part(**vctip()), trap_part(proc=NOT_STARTED_PROC, trap=NOT_STARTED_TRAP),
+                fallback_part(),
+                trap_part(trap=unavailable_trap()),
+                trap_part(trap=changed(TRAP, status="partial", truncated=True, error=["RC1Q3_TRAP_READ"]))]
+    cases = ((None, ledger(), POST), (None, stop_recs(), dict(POST, items=[JITEM])),
+             ({"Linker": "DRIFT"}, ledger(n=0, reason="RC1_TOOL_HASH"), UNAVAILABLE))
+    for binds, recs, post in cases:
+        seen = set()
+        for part in variants:
+            r = review(R, log(markers(binds=binds, recs=recs, post=post, trap=part)))
+            seen.add(json.dumps([r[k] for k in ("status", "stage", "reason", "commands", "tests", "drift", "git", "post",
+                                                "bind", "inventory")], sort_keys=True))
+        assert len(seen) == 1, (binds, len(seen))
+
+def test_report_prints_the_section_6_row(R):
+    text = "\n".join(R.report(trap_review(R, **vctip())))
+    assert "CAUGHT" in text and "vctip.exe" in text and "2 witnesses" in text, text
+    assert "H1" in text and "OptIn" in text, text
+    text = "\n".join(R.report(trap_review(R)))
+    assert "MISSED" in text and "Fix the trap, not the build" in text, text
+
+# ---------------------------------------------------------------------------------------------------------------
+# v0.7 (design v0.7 sections 5.1 to 5.4 and 8 V7-A03/V7-A04): the H2 record, diag records, Handle Manipulation,
+# the two decoy controls and files under the relocated cache. Debug runs from 17000 to 18000 ms on the ledger clock.
+NOHOME = dict(POST, items=[])
+
+def h2c(**over):
+    return changed(H2, **over)
+
+def h2_review(R, recs=None, post=NOHOME, **kw):
+    return review(R, log(markers(recs=ledger() if recs is None else recs, post=post, trap=trap_part(**kw))))
+
+def h2_rejects(R, recs=None, post=NOHOME, **kw):
+    return rejects(R, log(markers(recs=ledger() if recs is None else recs, post=post, trap=trap_part(**kw))))
+
+def test_v7_h2_confirmed(R):
+    r = h2_review(R, procev=VCTIP_PROC)
+    assert r["status"] == "Q3_COMPLETE_REVIEW_REQUIRED", r["status"]
+    h = r["h2"]
+    assert h["verdict"] == "H2-CONFIRMED" and h["vctipByLink"] and h["cacheIe5"] and h["restored"], h
+    assert [v["verdict"] for v in r["verdicts"]] == ["NO-JUNCTION"], r["verdicts"]
+
+def test_v7_h2_report_lines(R):
+    text = "\n".join(R.report(h2_review(R, procev=VCTIP_PROC)))
+    assert "H2 H2-CONFIRMED" in text and "restored: yes" in text and "Cause confirmed by intervention" in text, text
+    text = "\n".join(R.report(h2_review(R, procev=VCTIP_PROC, h2=h2c(status="partial", restored=False,
+                                                                          error=["RC1Q3_H2_RESTORE"]))))
+    assert "H2 H2-FIXED-UNEXPLAINED" in text and "restored: NO" in text and "setting not restored" in text, text
+
+def test_v7_h2_fixed_unexplained_without_vctip(R):
+    h = h2_review(R)["h2"]
+    assert h["verdict"] == "H2-FIXED-UNEXPLAINED" and not h["vctipByLink"], h
+    assert h["why"] == ["vctip.exe not seen started by link.exe in the debug stage"], h
+
+def test_v7_h2_fixed_unexplained_without_cache_junction(R):
+    for items in ([], [{"p": "Content.IE5", "d": True, "r": False}], [{"p": "Low", "d": True, "r": True}]):
+        h = h2_review(R, procev=VCTIP_PROC, h2=h2c(items=items, itemsTotal=len(items)))["h2"]
+        assert h["verdict"] == "H2-FIXED-UNEXPLAINED" and h["why"] == ["no Content.IE5 reparse item in the relocated cache"], h
+    h = h2_review(R, procev=VCTIP_PROC, h2=h2c(items=[{"p": "Low/Content.IE5", "d": True, "r": True}],
+                                                itemsTotal=1))["h2"]
+    assert h["verdict"] == "H2-CONFIRMED", h
+
+def test_v7_h2_vctip_must_come_from_link_in_debug(R):
+    wrong_parent = [dict(e, ppid=7100) if e["name"] == "vctip.exe" else e for e in VCTIP_PROC]
+    early = [dict(e, ms=e["ms"] - 2500) for e in VCTIP_PROC]
+    for procev in (wrong_parent, early, VCTIP_PROC[:3]):
+        assert h2_review(R, procev=procev)["h2"]["verdict"] == "H2-FIXED-UNEXPLAINED", procev
+
+def test_v7_h2_no_effect_beside_trap_verdict(R):
+    r = review(R, trap_log(**vctip()))
+    assert r["h2"]["verdict"] == "H2-NO-EFFECT" and r["h2"]["homeItems"] == [JUNCTION], r["h2"]
+    assert only(r)["verdict"] == "CAUGHT", r["verdicts"]
+    assert "SHSetKnownFolderPath" in "\n".join(R.report(r))
+
+def test_v7_h2_new_item(R):
+    r = review(R, trap_log(items=(ITEM,)))
+    assert r["h2"]["verdict"] == "NEW-ITEM" and r["h2"]["homeItems"] == [ITEM["path"]], r["h2"]
+
+def test_v7_h2_not_armed(R):
+    variants = [h2c(status="unavailable", touched=False, armed=False, resolvedOutside=False, restored=False,
+                    cacheRule=True, items=[], itemsTotal=0, error=["RC1Q3_H2_ARM"]),
+                h2c(status="unavailable", before="unknown", touched=False, armed=False, resolvedOutside=False,
+                    restored=False, folderCreated=False, cacheRule=False, items=[], itemsTotal=0, error=["RC1Q3_H2_ARM"]),
+                h2c(status="partial", armed=False, resolvedOutside=False, error=["RC1Q3_H2_ARM"])]
+    for h2 in variants:
+        r = h2_review(R, procev=VCTIP_PROC, h2=h2)
+        assert r["status"] == "Q3_COMPLETE_REVIEW_REQUIRED" and r["h2"]["verdict"] == "H2-NOT-ARMED", h2
+    r = review(R, trap_log(h2=variants[0], **vctip()))
+    assert r["h2"]["verdict"] == "H2-NOT-ARMED" and only(r)["verdict"] == "CAUGHT", r["h2"]
+
+def test_v7_h2_not_reached(R):
+    r = review(R, log(markers(binds={"Linker": "DRIFT"}, recs=ledger(n=0, reason="RC1_TOOL_HASH"), post=UNAVAILABLE)))
+    assert r["status"] == "Q3_STOPPED_BINDING" and r["h2"]["verdict"] == "H2-POST-UNREADABLE", r["h2"]
+    recs = ledger(n=5, reason="RC1_CHILD_EXIT",
+                  last={"exit_code": 128, "failed": True, "reason": "RC1_CHILD_EXIT"})
+    assert h2_review(R, recs=recs)["h2"]["verdict"] == "H2-NOT-REACHED"
+
+def test_v7_h2_state_pairing(R):
+    assert h2_review(R, proc=NOT_STARTED_PROC, trap=NOT_STARTED_TRAP)["h2"]["verdict"] == "H2-NOT-ARMED"
+    assert h2_rejects(R, proc=NOT_STARTED_PROC, trap=NOT_STARTED_TRAP, h2=H2)
+    assert h2_rejects(R, h2=NOT_STARTED_H2)
+    assert h2_rejects(R, proc=NOT_STARTED_PROC, trap=NOT_STARTED_TRAP, h2=dict(NOT_STARTED_H2, before="absent"))
+
+def test_v7_h2_record_required_after_events(R):
+    *prefix, h2, err = trap_part(**vctip())
+    for bad in (prefix + [err], prefix + [h2, h2, err], prefix[:-1] + [h2, prefix[-1], err],
+                prefix[:1] + [h2] + prefix[1:] + [err]):
+        assert rejects(R, log(markers(recs=stop_recs(), post=dict(POST, items=[JITEM]), trap=bad)))
+
+def test_v7_h2_keys_and_types_rejected(R):
+    extra = dict(deep(H2), folder="D:\\a\\_temp\\x")
+    missing = deep(H2)
+    del missing["restored"]
+    for h2 in (extra, missing, h2c(type="H2"), h2c(status="done"), h2c(before="%USERPROFILE%\\x"), h2c(armed=1),
+               h2c(itemsTotal=-1), h2c(itemsTotal=True), h2c(error=["RC1Q3_H2_OTHER"]),
+               h2c(status="partial", error=["RC1Q3_H2_SACL", "RC1Q3_H2_SACL"], cacheRule=False), dict(deep(H2), items={})):
+        assert h2_rejects(R, procev=VCTIP_PROC, h2=h2), h2
+
+def test_v7_h2_items_rules(R):
+    plain = [{"p": "f%03d" % i, "d": False, "r": False} for i in range(63)]
+    assert h2_review(R, h2=h2c(items=[IE5] + plain, itemsTotal=200, itemsTruncated=True))["h2"]["cacheIe5"]
+    assert h2_rejects(R, h2=h2c(items=[IE5] + plain, itemsTotal=200, itemsTruncated=False))  # 64 of 200 kept: truncated
+    assert h2_rejects(R, h2=h2c(items=[IE5] + plain[:3], itemsTotal=150, itemsTruncated=True))
+    for h2 in (h2c(items=[IE5] + plain + [plain[0]], itemsTotal=200, itemsTruncated=True),  # 65 kept
+               h2c(items=[{"p": "Low", "d": True, "r": False}, IE5]),                        # reparse not first
+               h2c(items=[IE5], itemsTotal=2, itemsTruncated=False),                         # short but not truncated
+               h2c(itemsTruncated=True),                                                     # all kept yet truncated
+               h2c(items=[IE5], itemsTotal=0), h2c(itemsTotal=201, itemsTruncated=True),
+               h2c(items=[dict(IE5, extra=1)]), h2c(items=[dict(IE5, r=1)])):
+        assert h2_rejects(R, h2=h2), h2
+
+def test_v7_h2_item_paths(R):
+    for p in ("[redacted]", "Content.IE5", "a/b c/(d)", "x" * 160):
+        assert h2_review(R, h2=h2c(items=[dict(IE5, p=p)], itemsTotal=1))["status"] == "Q3_COMPLETE_REVIEW_REQUIRED", p
+    for p in ("", "../x", "a//b", "a\\b", "/abs", "x.", "x" * 161, "C:/x", "a:b", None, 5):
+        assert h2_rejects(R, h2=h2c(items=[dict(IE5, p=p)], itemsTotal=1)), p
+
+def test_v7_h2_status_rules(R):
+    ok = [h2c(status="partial", cacheRule=False, error=["RC1Q3_H2_SACL"]),
+          h2c(status="partial", error=["RC1Q3_H2_LIST"], items=[], itemsTotal=0),
+          h2c(status="partial", restored=False, error=["RC1Q3_H2_RESTORE"]),
+          h2c(before="absent"), h2c(before="other"), h2c(resolvedOutside=False)]
+    for h2 in ok:
+        assert h2_review(R, h2=h2)["status"] == "Q3_COMPLETE_REVIEW_REQUIRED", h2
+    bad = [h2c(error=["RC1Q3_H2_SACL"], cacheRule=False), h2c(status="partial"),
+           h2c(status="partial", error=["RC1Q3_H2_ARM"]), h2c(status="partial", restored=False),
+           h2c(status="partial", error=["RC1Q3_H2_RESTORE"]), h2c(armed=False, error=["RC1Q3_H2_ARM"], status="partial",
+                                                                  resolvedOutside=True),
+           h2c(cacheRule=False), h2c(before="unknown"), h2c(status="unavailable"),
+           h2c(status="unavailable", touched=False, armed=False, resolvedOutside=False, restored=False, items=[],
+               itemsTotal=0, error=[]),
+           h2c(folderCreated=False), h2c(status="not-started"), h2c(status="error")]
+    for h2 in bad:
+        assert h2_rejects(R, h2=h2), h2
+
+def test_v7_h2_oversize_and_tampered(R):
+    m = markers(recs=ledger(), post=NOHOME, trap=trap_part(procev=VCTIP_PROC))
+    i = next(k for k, l in enumerate(m) if l.startswith("RC1Q3 H2 "))
+    big = h2c(items=[IE5] + [{"p": "d%02d/" % i + "x" * 150, "d": True, "r": False} for i in range(63)], itemsTotal=64)
+    assert review(R, log(m[:i] + [rec_line("RC1Q3 H2", big)] + m[i + 1:]))["h2"]["cacheIe5"]
+    assert rejects(R, log(m[:i] + [rec_line("RC1Q3 H2", big, indent=200)] + m[i + 1:]))
+    p = m[i].split(" ")
+    assert rejects(R, log(m[:i] + [" ".join(p[:2] + ["0" * 64] + p[3:])] + m[i + 1:]))
+
+def test_v7_diag_records_accepted(R):
+    diags = [dev("wait", "probe", "probe/j", ok=False), dev("wait", "none", "[outside]", form="device"),
+             dev("wait", "none", "[outside]", form="other", ms=-1), dev("final", "h2cache", "h2cache/Content.IE5", id=4660),
+             dev("final", "home", "ws/home/AppData", ok=False), dev("final", "none", "ws/target/x"),
+             dev("final", "probe", "probe"), dev("final", "none", "[redacted]"), dev("final", "probe", "[redacted]")]
+    r = h2_review(R, procev=VCTIP_PROC, diags=diags)
+    assert r["trap"]["counts"]["diagOut"] == len(diags) and r["trap"]["unmatched"] == {"wait": 3, "final": 6}, r["trap"]
+
+def test_v7_diag_tail_and_name_must_agree(R):
+    for d in (dev("wait", "probe", "ws/x"), dev("final", "none", "ws/home/x"), dev("final", "none", "ws/home"),
+              dev("final", "home", "probe/x"), dev("final", "h2cache", "ws/x"), dev("final", "none", "probe/x"),
+              dev("wait", "none", "ws", form="other"), dev("wait", "probe", "probe/j", form="other"),
+              dev("final", "none", "h2cache"), dev("final", "nowhere", "[outside]")):
+        assert h2_rejects(R, diags=[d]), d
+
+def test_v7_diag_field_values(R):
+    for d in (dev("wait", id=4660), dev("final", id=4688), dev("other"), dev("final", ok=1), dev("final", mask=-2),
+              dev("final", mask=0x100000000), dev("final", image="C:\\x\\a.exe"), dev("final", image="a" * 65),
+              dev("final", form="unc"), dev("final", ms=-2000), dev("final", ms=25000), dev("final", rel="../x"),
+              dict(dev("final"), pid=1)):
+        assert h2_rejects(R, diags=[d]), d
+    missing = dev("final")
+    del missing["ok"]
+    assert h2_rejects(R, diags=[missing])
+
+def test_v7_diag_order(R):
+    w, f = dev("wait"), dev("final")
+    assert h2_review(R, diags=[w, w, f])["trap"]["unmatched"] == {"wait": 2, "final": 1}
+    assert h2_rejects(R, diags=[f, w])
+    m = markers(recs=stop_recs(), post=dict(POST, items=[JITEM]), trap=trap_part(diags=[w], **vctip()))
+    assert review(R, log(m))["status"] == "Q3_STOPPED"
+    i = next(k for k, l in enumerate(m) if l.startswith("RC1Q3 TRAPEV ") and b'"diag"' in base64.b64decode(l.split(" ")[3]))
+    assert rejects(R, log(m[:i - 4] + [m[i]] + m[i - 4:i] + m[i + 1:]))  # a diag before the chain events
+
+def test_v7_diag_caps_and_counts(R):
+    def with_counts(waits, finals, wait, final):
+        trap = deep(TRAP)
+        trap["unmatched"].update(wait=wait, final=final)
+        trap["counts"].update(diagOut=waits + finals, file=max(12, final))
+        return trap_part(auto=False, trap=trap, diags=[dev("wait")] * waits + [dev("final")] * finals)
+    def ok(part):
+        return review(R, log(markers(recs=ledger(), post=NOHOME, trap=part)))["status"] == "Q3_COMPLETE_REVIEW_REQUIRED"
+    assert ok(with_counts(20, 40, 25, 3000))
+    assert ok(with_counts(3, 2, 3, 2))
+    for args in ((21, 0, 21, 0), (0, 41, 0, 41), (3, 0, 5, 0), (3, 0, 2, 0), (0, 2, 0, 3), (0, 2, 0, 1),
+                 (20, 0, 19, 0), (0, 40, 0, 39), (0, 40, 0, 6000)):
+        assert rejects(R, log(markers(recs=ledger(), post=NOHOME, trap=with_counts(*args)))), args
+
+def test_v7_handle_policy(R):
+    ok = [changed(TRAP, handlePolicy={"guid": "none", "touched": False, "before": "unknown", "after": "unknown"},
+                  error=["RC1Q3_TRAP_HANDLE"]),
+          changed(TRAP, handlePolicy={"touched": False, "before": "unknown", "after": "unknown"}, error=["RC1Q3_TRAP_HANDLE"]),
+          changed(TRAP, handlePolicy={"before": "success", "after": "success"}),
+          changed(TRAP, error=["RC1Q3_TRAP_HANDLE"]),
+          changed(TRAP, status="partial", restored=False, handlePolicy={"after": "success"}, error=["RC1Q3_TRAP_RESTORE"])]
+    for trap in ok:
+        r = h2_review(R, trap=trap)
+        assert r["trap"]["status"] == trap["status"], trap
+    bad = [changed(TRAP, handlePolicy={"guid": HANDLE_GUID.lower()}), changed(TRAP, handlePolicy={"guid": "none"}),
+           changed(TRAP, handlePolicy={"guid": "{0CCE9223}"}), changed(TRAP, handlePolicy={"before": "unknown"}),
+           changed(TRAP, handlePolicy={"after": "success"}),
+           changed(TRAP, handlePolicy={"touched": False, "before": "unknown", "after": "unknown"}),
+           changed(TRAP, handlePolicy={"touched": False, "before": "unknown", "after": "none"}, error=["RC1Q3_TRAP_HANDLE"]),
+           changed(TRAP, status="partial", error=["RC1Q3_TRAP_HANDLE"]),
+           changed(TRAP, handlePolicy={"touched": 1}), changed(TRAP, handlePolicy={"extra": 1})]
+    for trap in bad:
+        assert h2_rejects(R, trap=trap), trap["handlePolicy"]
+    assert h2_rejects(R, trap=unavailable_trap(handlePolicy={"guid": HANDLE_GUID, "touched": False, "before": "none",
+                                                             "after": "unknown"}))
+
+def test_v7_controls(R):
+    for controls in ("both", "junction"):
+        assert h2_review(R, trap=changed(TRAP, controls=controls))["trap"]["controls"] == controls
+    for controls in ("file", "none", "j", None):
+        assert h2_rejects(R, trap=changed(TRAP, controls=controls)), controls
+    missed = changed(TRAP, status="partial", error=["RC1Q3_TRAP_PROBE"], decoy={"pidMatch": False})
+    for controls in ("file", "none"):
+        assert h2_review(R, trap=changed(missed, controls=controls))["trap"]["controls"] == controls
+    for controls in ("both", "junction"):
+        assert h2_rejects(R, trap=changed(missed, controls=controls)), controls
+    r = review(R, trap_log(trap=changed(missed, controls="file"), **vctip()))
+    assert only(r)["verdict"] == "TRAP-FAILED" and only(r)["why"] == ["decoy not by the driver"], r["verdicts"]
+
+def test_v7_h2cache_writes(R):
+    files = [fev("h2cache", 0x4, 7300, VCTIP, 17400), fev("h2cache/Content.IE5", 0x100100, 7300, VCTIP, 17410),
+             fev("h2cache/Content.IE5", 0x100, 7300, VCTIP, 17411, id=4663)]
+    r = h2_review(R, procev=VCTIP_PROC, files=files, chains=VCTIP_CHAINS)
+    assert r["trap"]["counts"]["h2cache"] == 3 and r["trap"]["counts"]["home"] == 0, r["trap"]["counts"]
+    assert r["h2"]["verdict"] == "H2-CONFIRMED" and r["h2"]["cacheWriters"] == [VCTIP], r["h2"]
+    assert "wrote the relocated Content.IE5: " + VCTIP in "\n".join(R.report(r))
+    for obj in ("h2cachex", "h2cache/", "h2cache/../x", "h2cache//x", "H2cache/x"):
+        assert h2_rejects(R, procev=VCTIP_PROC, files=[fev(obj, 0x2, 7300, VCTIP, 17400)], chains=VCTIP_CHAINS), obj
+    trap = changed(TRAP)
+    trap["counts"].update(fileOut=3, chainOut=4, home=0, h2cache=0, file=12)
+    assert h2_rejects(R, auto=False, proc=dict(PROC, events=4), trap=trap, procev=VCTIP_PROC, files=files, chains=VCTIP_CHAINS)
+
+def test_v7_unavailable_trap_has_no_diag(R):
+    assert h2_review(R, trap=unavailable_trap())["trap"]["status"] == "unavailable"
+    assert h2_rejects(R, trap=unavailable_trap(), diags=[dev("wait")])
+    assert h2_rejects(R, trap=unavailable_trap(controls="file"))
+
+def test_v7_h2_never_changes_outcome(R):
+    variants = [H2, h2c(status="partial", restored=False, error=["RC1Q3_H2_RESTORE"]),
+                h2c(status="unavailable", touched=False, armed=False, resolvedOutside=False, restored=False,
+                    items=[], itemsTotal=0, error=["RC1Q3_H2_ARM"]), h2c(items=[], itemsTotal=0)]
+    cases = ((None, ledger(), NOHOME), (None, stop_recs(), dict(POST, items=[JITEM])),
+             ({"Linker": "DRIFT"}, ledger(n=0, reason="RC1_TOOL_HASH"), UNAVAILABLE))
+    for binds, recs, post in cases:
+        seen = set()
+        for h2 in variants:
+            r = review(R, log(markers(binds=binds, recs=recs, post=post, trap=trap_part(h2=h2, diags=[dev("final")]))))
+            seen.add(json.dumps([r[k] for k in ("status", "stage", "reason", "commands", "tests", "drift", "git", "post",
+                                                "bind", "inventory")], sort_keys=True))
+        assert len(seen) == 1, (binds, len(seen))
+
+def test_v7_trap_line_cap(R):
+    events = [pev("start", "p%d.exe" % i, 10000 + i, DRIVER, 1000 + i) for i in range(400)]
+    files = [fev("home/f%03d" % i, 0x2, 8100, "x.exe", 1000 + i) for i in range(100)]
+    diags = [dev("wait")] * 20 + [dev("final")] * 40
+    r = h2_review(R, procev=events, files=files, diags=diags)
+    assert r["trap"]["counts"]["fileOut"] == 100 and r["trap"]["counts"]["diagOut"] == 60, r["trap"]["counts"]
+    assert h2_rejects(R, procev=events, files=files, diags=diags + [dev("final")])
+
+def test_v7_h2_resolving_inside_is_not_armed(R):
+    h = h2_review(R, procev=VCTIP_PROC, h2=h2c(resolvedOutside=False))["h2"]
+    assert h["verdict"] == "H2-NOT-ARMED" and h["why"] == ["status complete", "resolves inside the workspace"], h
+
+def test_v7_h2_home_item_wins_over_confirmation(R):
+    # A junction under home means H2 did not work, whatever the relocated cache holds.
+    r = review(R, trap_log(procev=VCTIP_PROC))
+    assert r["h2"]["verdict"] == "H2-NO-EFFECT" and r["h2"]["cacheIe5"] and r["h2"]["vctipByLink"], r["h2"]
+
+def test_v7_diag_wait_ids_and_forms(R):
+    diags = [dev("wait", id=4656), dev("wait", id=4663, form="device"), dev("final", id=4660, mask=-1, ok=False)]
+    assert h2_review(R, diags=diags)["trap"]["counts"]["diagOut"] == 3
+
+def test_v7_h2_item_flags(R):
+    for item in ({"p": "x", "d": 1, "r": False}, {"p": "x", "d": False, "r": None}, {"p": "x", "d": False},
+                 ["x", False, False], "x"):
+        assert h2_rejects(R, h2=h2c(items=[item], itemsTotal=1)), item
+    assert h2_review(R, h2=h2c(items=[{"p": "x", "d": False, "r": False}], itemsTotal=1))["h2"]["verdict"] == "H2-FIXED-UNEXPLAINED"
+
+def test_v7_review_r1(R):
+    link, child = VCTIP_PROC[-2:]
+    stop = pev("stop", "link.exe", link["pid"], link["ppid"], child["ms"] - 1)
+    for procev, expected in (
+        ([child, dict(link, ms=child["ms"] + 1)], False),
+        ([link, stop, child], False),
+        ([link, stop, dict(link, ms=child["ms"]), child], True),
+        ([link, dict(stop, ms=link["ms"]), child], False),
+        ([link, dict(stop, ms=child["ms"]), child], True),
+        ([dict(link, ms=15999), dict(child, ms=16000)], True),
+        ([dict(link, ms=15999), dict(child, ms=15999)], False),
+    ):
+        assert h2_review(R, procev=procev)["h2"]["vctipByLink"] is expected, procev
+
+def test_v7_review_r2(R):
+    partial = dict(NOHOME, status="partial", truncated=True)
+    redacted = dict(NOHOME, items=[dict(ITEM, path="[redacted]")])
+    for post in (partial, redacted, UNAVAILABLE, dict(UNAVAILABLE, status="error")):
+        h = h2_review(R, post=post, procev=VCTIP_PROC)["h2"]
+        assert h["verdict"] == "H2-POST-UNREADABLE", h
+        assert h["handling"] == "POST observation incomplete or redacted: no conclusion about H2.", h
+    for item, expected in ((JITEM, "H2-NO-EFFECT"), (ITEM, "NEW-ITEM")):
+        assert h2_review(R, post=dict(partial, items=[item]))["h2"]["verdict"] == expected
+    early = ledger(n=0, reason="RC1_TOOL_HASH")
+    assert h2_review(R, recs=early, post=UNAVAILABLE)["h2"]["verdict"] == "H2-POST-UNREADABLE"
+
+def test_v7_review_r3(R):
+    for path, expected in ((JUNCTION.upper(), "H2-NO-EFFECT"), ("home/Other/Content.IE5", "NEW-ITEM")):
+        h = h2_review(R, post=dict(NOHOME, items=[dict(ITEM, path=path)]))["h2"]
+        assert h["verdict"] == expected, h
+    h2 = h2c(items=[dict(IE5, p="Low/content.ie5")], itemsTotal=1)
+    h = h2_review(R, h2=h2, procev=VCTIP_PROC)["h2"]
+    assert h["verdict"] == "H2-CONFIRMED" and h["cacheIe5"], h
+
+def test_v7_review_r4(R):
+    obj = "h2cache/Content.IE5"
+    request = fev(obj, 0x100, 7300, "request.exe", 17400)
+    write = fev(obj, 0x100, 7301, VCTIP, 17401, id=4663)
+    r = h2_review(R, files=[request, write, dict(request, image=VCTIP), request, write])
+    assert r["h2"]["cacheWriters"] == [VCTIP], r["h2"]
+    assert r["h2"]["cacheRequesters"] == ["request.exe"], r["h2"]
+    lines = R.report(r)
+    assert "  wrote the relocated Content.IE5: " + VCTIP in lines, lines
+    assert "  requested access to the relocated Content.IE5: request.exe" in lines, lines
+
+def test_v7_review_r5(R):
+    for path, valid in (("a/b/c/d/e/f/g/h", True), ("a/b/c/d/e/f/g/h/i", False), ("[redacted]", True)):
+        h2 = h2c(items=[dict(IE5, p=path)], itemsTotal=1)
+        assert h2_rejects(R, h2=h2) is not valid, path
+    items = [IE5] + [{"p": "f%03d" % i, "d": False, "r": False} for i in range(63)]
+    for kept, total, truncated, valid in (
+        (63, 64, True, False), (64, 64, False, True), (64, 65, True, True),
+        (63, 65, True, False), (64, 200, True, True), (64, 200, False, False),
+    ):
+        h2 = h2c(items=items[:kept], itemsTotal=total, itemsTruncated=truncated)
+        assert h2_rejects(R, h2=h2) is not valid, (kept, total, truncated)
+
+def test_v7_review_r6(R):
+    h2 = h2c(status="unavailable", before="unknown", touched=False, armed=False, resolvedOutside=False,
+             restored=False, items=[], itemsTotal=0, error=["RC1Q3_H2_ARM"])
+    assert h2_rejects(R, h2=h2)
+    assert h2_review(R, h2=dict(h2, folderCreated=False, cacheRule=False))["h2"]["verdict"] == "H2-NOT-ARMED"
+
+def test_v7_review_r8(R):
+    trap = changed(TRAP, status="partial", truncated=True, error=["RC1Q3_TRAP_READ"])
+    trap["unmatched"]["final"] = 3
+    for emitted in (0, 2, 3):
+        trap["counts"]["diagOut"] = emitted
+        assert h2_review(R, trap=trap, auto=False, diags=[dev("final")] * emitted)["trap"]["unmatched"]["final"] == 3
+    trap["counts"]["diagOut"] = 4
+    assert h2_rejects(R, trap=trap, auto=False, diags=[dev("final")] * 4)
+    trap["unmatched"]["final"] = 41
+    trap["counts"].update(diagOut=41, file=41)
+    assert h2_rejects(R, trap=trap, auto=False, diags=[dev("final")] * 41)
+
+def test_v7_review_r9(R):
+    h2 = h2c(status="unavailable", touched=False, armed=False, resolvedOutside=False, folderCreated=False,
+             cacheRule=False, items=[], itemsTotal=0, restored=False, error=["RC1Q3_H2_ARM"])
+    assert h2_review(R, h2=h2)["trap"]["counts"]["h2cache"] == 0
+    for obj in ("h2cache", "h2cache/Content.IE5"):
+        assert h2_rejects(R, h2=h2, files=[fev(obj, 0x100, 7300, VCTIP, 17400)]), obj
+    trap = counted(1, 0, home=0, h2cache=1)
+    assert h2_rejects(R, h2=h2, trap=trap, auto=False, files=[fev("[redacted]", 0x100, 7300, VCTIP, 17400)])
+
+RACE_TYPE = "System.Management.Automation.ItemNotFoundException"
+ACCESS_TYPE = "System.UnauthorizedAccessException"
+ERR_ENTRY = {"type": RACE_TYPE, "fqid": "PathNotFound,Microsoft.PowerShell.Commands.GetItemCommand",
+             "category": "ObjectNotFound", "hresult": -2146233087, "command": "Get-Item", "line": 123,
+             "target": "ws/home/AppData"}
+HOME_HANDLING = "v0.9 design: owner chooses relocating Local AppData or pre-creating that folder outside the workspace"
+BUILD_HANDLING = "the frozen walk races with the build; changing the frozen rule is the owner's call only"
+READ_HANDLING = "read-only analysis, new design"
+
+
+def caught_record(*entries, **over):
+    return changed(dict(COMPLETE_ERR, entries=list(entries), total=len(entries), kept=len(entries)), **over)
+
+
+def unclassified_log(err=None, part=None):
+    reason = "RC1_UNCLASSIFIED_ERROR"
+    recs = ledger(n=18, reason=reason, last={"exit_code": None, "failed": True, "reason": reason})
+    return log(markers(recs=recs, post=NOHOME, trap=trap_part(err=err) if part is None else part))
+
+
+def check_stop(R, err, verdict, area, handling=None):
+    r = review(R, unclassified_log(err))
+    stop = r["stop"]
+    assert (r["status"], r["reason"], r["stage"]) == ("Q3_STOPPED", "RC1_UNCLASSIFIED_ERROR", "debug")
+    assert stop["verdict"] == verdict, stop
+    lines = R.report(r)
+    line, = [line for line in lines if line.startswith("STOP ")]
+    assert line.startswith("STOP " + verdict), line
+    if area is not None:
+        entry = err["entries"][0]
+        assert stop["area"] == area, stop
+        for value in (entry["type"], entry["command"], str(entry["line"]), area, entry["target"]):
+            assert value in line, line
+    if handling is not None:
+        assert "  handling: " + handling in lines, lines
+
+
+def test_v8_stop_walk_race_home(R):
+    older = dict(ERR_ENTRY, type=ACCESS_TYPE)
+    check_stop(R, caught_record(ERR_ENTRY, older), "WALK-RACE", "home", HOME_HANDLING)
+
+
+def test_v8_stop_walk_access_target(R):
+    entry = dict(ERR_ENTRY, type=ACCESS_TYPE, command="Get-ChildItem", target="ws/target")
+    check_stop(R, caught_record(entry, status="partial", error=["RC1Q3_ERR_READ"]), "WALK-ACCESS", "target", BUILD_HANDLING)
+
+
+def test_v8_stop_walk_access_source_by_category(R):
+    entry = dict(ERR_ENTRY, type="[redacted]", category="PermissionDenied", target="ws/source/t.rs")
+    check_stop(R, caught_record(entry), "WALK-ACCESS", "source", BUILD_HANDLING)
+
+
+def test_v8_stop_walk_race_logs(R):
+    for kind in ("System.IO.DirectoryNotFoundException", "System.IO.FileNotFoundException"):
+        check_stop(R, caught_record(dict(ERR_ENTRY, type=kind, target="ws/logs/x")), "WALK-RACE", "logs")
+
+
+def test_v8_stop_area_other(R):
+    for target in ("ws", "ws/home-backup/x"):
+        check_stop(R, caught_record(dict(ERR_ENTRY, target=target)), "WALK-RACE", "other")
+
+
+def test_v8_stop_area_none(R):
+    check_stop(R, caught_record(dict(ERR_ENTRY, target="[none]")), "WALK-RACE", "[none]")
+
+
+def test_v8_stop_area_outside(R):
+    check_stop(R, caught_record(dict(ERR_ENTRY, target="[outside]")), "WALK-RACE", "[outside]")
+
+
+def test_v8_stop_area_redacted(R):
+    check_stop(R, caught_record(dict(ERR_ENTRY, target="[redacted]")), "WALK-RACE", "[redacted]")
+
+
+def test_v8_stop_other_caught(R):
+    entry = dict(ERR_ENTRY, command="Test-Path")
+    check_stop(R, caught_record(entry, ERR_ENTRY), "OTHER-CAUGHT", "home", READ_HANDLING)
+
+
+def test_v8_stop_no_error_record(R):
+    for err in (NOT_STARTED_ERR, COMPLETE_ERR, caught_record(status="unavailable", error=["RC1Q3_ERR_BASE"]),
+                caught_record(status="partial", error=["RC1Q3_ERR_READ"])):
+        check_stop(R, err, "NO-ERROR-RECORD", None, READ_HANDLING)
+
+
+def test_v8_stop_not_needed(R):
+    r = h2_review(R, err=caught_record(ERR_ENTRY))
+    assert r["stop"]["verdict"] == "NOT-NEEDED"
+    assert "STOP NOT-NEEDED" in R.report(r)
+
+
+def check_err_rejected(R, record, reason):
+    assert why_rejected(R, unclassified_log(record)) == reason
+
+
+def test_v8_err_digest(R):
+    part = trap_part(err=caught_record(ERR_ENTRY))
+    head, kind, _, payload = part[-1].split()
+    part[-1] = " ".join((head, kind, "0" * 64, payload))
+    assert why_rejected(R, unclassified_log(part=part)) == "RC1Q3 ERR digest"
+
+
+def test_v8_err_oversize(R):
+    part = trap_part()
+    part[-1] = rec_line("RC1Q3 ERR", caught_record(ERR_ENTRY), indent=600)
+    assert why_rejected(R, unclassified_log(part=part)) == "RC1Q3 ERR size"
+
+
+def test_v8_err_header_order(R):
+    check_err_rejected(R, dict(reversed(tuple(COMPLETE_ERR.items()))), "err record")
+
+
+def test_v8_err_entry_order(R):
+    check_err_rejected(R, caught_record(dict(reversed(tuple(ERR_ENTRY.items())))), "err entry keys")
+
+
+def test_v8_err_type_regex(R):
+    for value in ("0System.Error", "A" * 121, "System/Error"):
+        check_err_rejected(R, caught_record(dict(ERR_ENTRY, type=value)), "err entry type")
+
+
+def test_v8_err_fqid_regex(R):
+    for value in ("", "x" * 161, "x y"):
+        check_err_rejected(R, caught_record(dict(ERR_ENTRY, fqid=value)), "err entry fqid")
+
+
+def test_v8_err_category_regex(R):
+    for value in ("Error1", "A" * 41, "Échec"):
+        check_err_rejected(R, caught_record(dict(ERR_ENTRY, category=value)), "err entry category")
+
+
+def test_v8_err_command_regex(R):
+    for value in ("Get-", "Get-Item-Extra", "Get2-Item", "[redacted]"):
+        check_err_rejected(R, caught_record(dict(ERR_ENTRY, command=value)), "err entry command")
+
+
+def test_v8_err_integer_fields(R):
+    for field, values in (("hresult", (True, -(2**31) - 1, 2**31)), ("line", (False, -1, 100001))):
+        for value in values:
+            check_err_rejected(R, caught_record(changed(ERR_ENTRY, **{field: value})), "err entry " + field)
+
+
+def test_v8_err_target_path(R):
+    for value in ("home/x", "ws/../secret", "ws/C:/x", "ws/", "ws/[redacted]", "ws/" + "a" * 158):
+        check_err_rejected(R, caught_record(dict(ERR_ENTRY, target=value)), "err entry target")
+
+
+def test_v8_err_kept_mismatch(R):
+    check_err_rejected(R, caught_record(ERR_ENTRY, kept=0), "err counts")
+
+
+def test_v8_err_total_mismatch(R):
+    check_err_rejected(R, caught_record(ERR_ENTRY, total=2), "err counts")
+
+
+def test_v8_err_truncated_mismatch(R):
+    check_err_rejected(R, caught_record(ERR_ENTRY, truncated=True), "err truncated")
+
+
+def test_v8_err_valid_truncated_and_redacted(R):
+    entry = dict(ERR_ENTRY, type="[redacted]", fqid="[redacted]", category="[redacted]", command="[other]",
+                 hresult=-2**31, line=100000, target="[redacted]")
+    check_stop(R, caught_record(*([entry] * 8), total=10, truncated=True), "OTHER-CAUGHT", "[redacted]", READ_HANDLING)
+
+
+def test_v8_err_duplicate_codes(R):
+    check_err_rejected(R, caught_record(status="partial", error=["RC1Q3_ERR_READ"] * 2), "err codes")
+
+
+def test_v8_err_status_codes(R):
+    for record in (caught_record(status="partial"), caught_record(error=["RC1Q3_ERR_READ"]),
+                   caught_record(status="unavailable", error=["RC1Q3_ERR_READ"]),
+                   caught_record(status="partial", error=["RC1Q3_ERR_BASE"])):
+        check_err_rejected(R, record, "err status")
+
+
+def test_v8_err_missing_line(R):
+    assert why_rejected(R, unclassified_log(part=trap_part()[:-1])) == "err record missing"
+
+
+def test_v8_err_before_h2(R):
+    part = trap_part()
+    assert why_rejected(R, unclassified_log(part=part[:-2] + part[-2:][::-1])) == "h2 record missing"
+    assert review(R, unclassified_log(part=part))["stop"]["verdict"] == "NO-ERROR-RECORD"
+
+
+def check_extra_rejected(R, reason, **over):
+    h2 = h2c(extra=[changed(EXTRA[0], **over), EXTRA[1]])
+    assert why_rejected(R, unclassified_log(part=trap_part(h2=h2))) == reason
+
+
+def test_v8_extra_wrong_names(R):
+    check_extra_rejected(R, "h2 extra names", name="Cache")
+
+
+def test_v8_extra_wrong_name_order(R):
+    h2 = h2c(extra=EXTRA[::-1])
+    assert why_rejected(R, unclassified_log(part=trap_part(h2=h2))) == "h2 extra names"
+
+
+def test_v8_extra_key_order(R):
+    h2 = h2c(extra=[dict(reversed(tuple(EXTRA[0].items()))), EXTRA[1]])
+    assert why_rejected(R, unclassified_log(part=trap_part(h2=h2))) == "h2 extra keys"
+
+
+def test_v8_extra_h2_last_key(R):
+    h2 = {"extra": EXTRA, **{key: value for key, value in H2.items() if key != "extra"}}
+    assert why_rejected(R, unclassified_log(part=trap_part(h2=h2))) == "h2 record"
+    assert h2_review(R)["h2"]["extra"] == EXTRA
+
+
+def test_v8_extra_items_over_32(R):
+    check_extra_rejected(R, "h2 extra items truncated", items=[IE5] * 33, itemsTotal=33, itemsTruncated=True)
+
+
+def test_v8_extra_items_over_100(R):
+    check_extra_rejected(R, "h2 extra items count", items=[IE5] * 32, itemsTotal=101, itemsTruncated=True)
+
+
+def test_v8_extra_truncation_mismatch(R):
+    check_extra_rejected(R, "h2 extra items truncated", items=[IE5] * 32, itemsTotal=33)
+
+
+def test_v8_extra_item_paths(R):
+    for path in ("one/../two", "a/b/c/d/e/f/g/h/i"):
+        check_extra_rejected(R, "h2 extra item", items=[dict(IE5, p=path)], itemsTotal=1)
+
+
+def test_v8_extra_armed_without_folder(R):
+    check_extra_rejected(R, "h2 extra armed", folderCreated=False)
+
+
+def test_v8_extra_unknown_code(R):
+    check_extra_rejected(R, "h2 extra codes", status="partial", error=["RC1Q3_H2_ARM"])
+
+
+def test_v8_extra_diag_tail_without_folder(R):
+    for i, tail in enumerate(("h2cookies", "h2history")):
+        extras = deep(EXTRA)
+        extras[i].update(status="unavailable", touched=False, armed=False, folderCreated=False, rule=False,
+                         resolvedOutside=False, restored=False, error=["RC1Q3_H2X_ARM"])
+        ev = dev("final", tail, tail + "/child")
+        part = trap_part(h2=h2c(extra=extras), diags=[ev])
+        assert why_rejected(R, unclassified_log(part=part)) == "trap diag evidence without h2 extra folder"
+
+
+def test_v8_extra_diag_tail_roots(R):
+    diags = [dev("wait", "h2cookies", "h2cookies"), dev("final", "h2history", "h2history/child")]
+    assert h2_review(R, diags=diags)["h2"]["extra"] == EXTRA
+    part = trap_part(diags=[dict(diags[1], rel="h2cookies/child")])
+    assert why_rejected(R, unclassified_log(part=part)) == "trapev diag tail"
+
+
+def test_v8_extra_full_retained_lists(R):
+    items = [{"p": "d%02d/" % i + "x" * 156, "d": True, "r": False} for i in range(64)]
+    extra = [dict(value, items=items[:32], itemsTotal=100, itemsTruncated=True) for value in EXTRA]
+    r = h2_review(R, h2=h2c(extra=extra, items=items, itemsTotal=200, itemsTruncated=True))
+    assert r["h2"]["extra"] == extra
+
+
+def test_v8_extra_report(R):
+    cookies = dict(EXTRA[0], items=[dict(IE5, p="Cookies.dat")], itemsTotal=1)
+    history = dict(EXTRA[1], status="partial", restored=False, error=["RC1Q3_H2X_RESTORE"])
+    r = h2_review(R, h2=h2c(extra=[cookies, history]))
+    lines = R.report(r)
+    i = lines.index("H2 Cookies: armed yes, restored yes, items 1")
+    assert lines[i + 1].strip() == "Cookies.dat", lines
+    assert "H2 History: armed yes, restored no, items 0" in lines
+
+
+def security_vctip(R, parent=LINK, ms=17300):
+    files = [fev("h2cache/Content.IE5", 0x100, 7300, VCTIP, 17400, id=4663)]
+    chains = [cev(7300, DRIVER, VCTIP.upper(), parent, ms)]
+    proc = dict(PROC, status="partial", dropped=1, truncated=True)
+    return h2_review(R, proc=proc, files=files, chains=chains)
+
+
+def test_v8_vctip_4688_only(R):
+    r = security_vctip(R, parent=LINK.upper())
+    assert not r["procEvents"]
+    assert r["h2"]["verdict"] == "H2-CONFIRMED" and r["h2"]["vctipByLink"]
+
+
+def test_v8_vctip_4688_wrong_parent(R):
+    for parent in (RUSTC, "link.exe"):
+        h2 = security_vctip(R, parent=parent)["h2"]
+        assert h2["verdict"] == "H2-FIXED-UNEXPLAINED" and not h2["vctipByLink"]
+    assert security_vctip(R)["h2"]["vctipByLink"]
+
+
+def test_v8_vctip_4688_debug_window(R):
+    assert security_vctip(R, ms=16000)["h2"]["vctipByLink"]
+    assert not security_vctip(R, ms=15999)["h2"]["vctipByLink"]
+
+
+def fallback_part():
+    return [rec_line("RC1Q3 " + kind, record) for kind, record in
+            (("PROC", FALLBACK_PROC), ("TRAP", FALLBACK_TRAP), ("H2", FALLBACK_H2), ("ERR", FALLBACK_ERR))]
+
+
+def test_v8_fallback_with_err(R):
+    part = fallback_part()
+    assert part[-1] == R.ERR_FALLBACK
+    r = review(R, unclassified_log(part=part))
+    assert r["stop"]["verdict"] == "NO-ERROR-RECORD" and r["h2"]["extra"] == []
+    for bad in (trap_part()[:-1] + part[-1:], part[:-1] + trap_part()[-1:]):
+        assert why_rejected(R, unclassified_log(part=bad)) == "trap fallback"
+
+
+def test_v8_file_event_after_first_chain_rejected(R):
+    part = trap_part(**vctip())
+    original = log(markers(recs=stop_recs(), post=dict(POST, items=[JITEM]), trap=part))
+    assert review(R, original)["status"] == "Q3_STOPPED"
+    reordered = part[:8] + [part[9], part[8]] + part[10:]
+    raw = log(markers(recs=stop_recs(), post=dict(POST, items=[JITEM]), trap=reordered))
+    assert rejects(R, raw)
+
+
+def test_v8_err_not_started_cannot_have_read_code(R):
+    record = dict(NOT_STARTED_ERR, error=["RC1Q3_ERR_READ"])
+    check_err_rejected(R, record, "err not-started must be empty")
+
+
+def test_v8_extra_flags_are_booleans(R):
+    for key in ("touched", "armed", "resolvedOutside", "folderCreated", "rule", "itemsTruncated", "restored"):
+        check_extra_rejected(R, "h2 extra flags", **{key: 1})
+
+
+def test_v8_extra_before_is_enum(R):
+    check_extra_rejected(R, "h2 extra before", before="unexpected")
+
+
+def test_v8_extra_unknown_before_has_no_folder(R):
+    check_extra_rejected(R, "h2 extra folder with unknown before", before="unknown")
+
+
+def test_v8_extra_unavailable_only_when_untouched(R):
+    check_extra_rejected(R, "h2 extra status", status="unavailable")
+    check_extra_rejected(R, "h2 extra status", status="partial", touched=False, armed=False)
+
+
+def test_v8_extra_complete_requires_arm_restore_and_no_codes(R):
+    for over in ({"armed": False}, {"restored": False}, {"error": ["RC1Q3_H2X_RESTORE"]}):
+        check_extra_rejected(R, "h2 extra status", **over)
+
+
+def main():
+    loader = SourceFileLoader("rc1_q3_reader", sys.argv[1])
+    spec = importlib.util.spec_from_loader("rc1_q3_reader", loader)
+    reader = importlib.util.module_from_spec(spec)
+    loader.exec_module(reader)
+    tests = [(n, f) for n, f in sorted(globals().items()) if n.startswith("test_")]
+    failed = 0
+    for name, fn in tests:
+        try:
+            fn(reader)
+            print("ok  ", name)
+        except Exception as e:
+            failed += 1
+            print("FAIL", name, type(e).__name__, e)
+    print("RESULT %d/%d passed" % (len(tests) - failed, len(tests)))
+    sys.exit(1 if failed else 0)
+
+if __name__ == "__main__":
+    main()

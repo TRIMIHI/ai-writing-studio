@@ -61,3 +61,7 @@ Mọi file ở đây là bản nháp **không tự chạy**: workflow nằm ngo�
 | `rc1-q3v7-verification.yml.draft` | Workflow Q3 v0.7 nháp, **đang khoá** (file tương lai `core-rc1-verification-v7.yml`) | `C07_RC1_Q3V7_DRAFT_REVIEW.md` |
 | `rc1-q3v7-evidence-reader.py.draft` | Bộ đọc bằng chứng Q3 v0.7: thêm bản ghi H2 và kết luận H2-CONFIRMED / H2-NO-EFFECT… | `C07_RC1_Q3V7_DRAFT_REVIEW.md` |
 | `rc1-q3v7-evidence-reader-fixtures.py.draft` | 161 ca thử tổng hợp cho bộ đọc Q3 v0.7 (161/161 đạt, chạy trên máy của Claude) | `C07_RC1_Q3V7_DRAFT_REVIEW.md` |
+| `rc1-q3v8-verification.ps1.draft` | Bộ điều khiển Q3 v0.8 INERT: như v0.7, dời thêm thư mục Cookies và History, thêm bản ghi loại lỗi ERR | `C07_RC1_Q3V8_DRAFT_REVIEW.md` |
+| `rc1-q3v8-verification.yml.draft` | Workflow Q3 v0.8 nháp, **đang khoá** (file tương lai `core-rc1-verification-v8.yml`) | `C07_RC1_Q3V8_DRAFT_REVIEW.md` |
+| `rc1-q3v8-evidence-reader.py.draft` | Bộ đọc bằng chứng Q3 v0.8: thêm H2 Cookies/History, bản ghi ERR, kết luận WALK-RACE / WALK-ACCESS… | `C07_RC1_Q3V8_DRAFT_REVIEW.md` |
+| `rc1-q3v8-evidence-reader-fixtures.py.draft` | 214 ca thử tổng hợp cho bộ đọc Q3 v0.8 (214/214 đạt) | `C07_RC1_Q3V8_DRAFT_REVIEW.md` |
