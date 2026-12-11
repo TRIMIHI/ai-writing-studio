@@ -223,3 +223,11 @@ Chủ dự án dừng Codex và giao lại toàn bộ dự án cho Claude (12:41
 - Tự rà soát toàn bộ file nháp (tác giả tự rà, không có người rà độc lập vì thread này chỉ dùng tác tử phụ khi chủ dự án yêu cầu): đọc từng dòng khối bẫy, đối chiếu `Set-StrictMode -Version Latest`, kiểm ngoặc, tên hàm và biến bằng một công cụ thô cục bộ, giải mã 2 dòng tiêu đề dự phòng (mã băm khớp). 0 lỗi nghiêm trọng, 0 lỗi quan trọng; 2 điểm nhỏ để sau (quy tắc audit trên `home` vẫn đặt khi mồi lỗi; giới hạn 1024 byte với đường dẫn chương trình dài bất thường).
 - Hồ sơ [`gates/c07-core-rc1/C07_RC1_Q3V6_DRAFT_REVIEW.md`](gates/c07-core-rc1/C07_RC1_Q3V6_DRAFT_REVIEW.md) (tiếng Anh) liệt kê file, mã băm, AST dự kiến, các lần kiểm, 26 quyết định nhỏ Claude tự chọn và phần chưa chạy. BLOCKED: cú pháp và chạy thật PowerShell (không có pwsh, cài thêm chưa được duyệt). Chưa kiểm chứng: hành vi audit, quy tắc SACL và WMI trên máy chạy.
 - Bước tiếp theo, mỗi bước cần duyệt riêng: duyệt A (ghi `core-rc1-verification-v6.yml` lên main với hạn thật ngắn), chủ dự án tự bấm chạy một lần, khoá lại, đọc kết quả. main `28ad5d7`, tổng run 9.
+
+### 2026-12-11: Q3 v0.6 kiểm cú pháp PowerShell (Claude)
+
+- Chủ dự án chọn "Cài pwsh, kiểm cú pháp trước" trên thẻ quyết định lúc 01:49 UTC: chỉ cài PowerShell 7 vào máy của Claude và kiểm cú pháp, không chạy mã, rồi mới gửi thẻ duyệt A.
+- Bản 7.6.10 được chọn vì bản kê của lượt v0.5 ghi `pwsh.exe` trên máy chạy là 7.6.10.500. Tải `powershell-7.6.10-linux-x64.tar.gz` từ bản phát hành chính thức, mã băm khớp danh sách `hashes.sha256` của bản phát hành; giải nén vào thư mục tạm riêng, tắt thu thập dữ liệu.
+- Kết quả: workflow khoá v0.6 0 lỗi (bước chặn và bước chính); 4 đoạn mã nhúng 0 lỗi; dòng AST của driver v0.6 đúng như bộ kiểm tĩnh dự kiến; danh sách 54 test khớp mã băm đã ghim. Bản mẫu 2099 0 lỗi.
+- Đối chứng: workflow v0.5 cho đúng 4 dòng AST mà lượt chạy thật in ra; bản v0.6 cố ý bỏ một dấu `}` báo 1 lỗi. Kiểm thêm trên cây cú pháp: 0 phát hiện ở 30 hàm bẫy, 34 kiểu và 30 thành phần tĩnh của .NET đều có; các lỗi cài thử đều bị bắt.
+- Giới hạn: chỉ chứng minh cú pháp. Hành vi thật trên Windows (audit, quy tắc SACL, WMI, nhật ký Security) vẫn chưa kiểm chứng. Công cụ và kết quả lưu cục bộ trong tài liệu dự án trên Claude (thư mục `mr03/q3/v6-parse/`).

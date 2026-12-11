@@ -40,6 +40,16 @@ Expected AST rows (SHA-256 and length of each embedded source without line 2, co
 - Final review: a self-review of the whole draft set by the author (no independent reviewer). Critical 0, Important 0, 2 minor points deferred (below). A rough local lint of the trap block found balanced brackets, no undefined function, no unassigned variable per function and no method-style call; every member the trap reads was checked against `Set-StrictMode -Version Latest`.
 The checker, builder, mutation and probe scripts, their outputs and the actionlint record with screenshots are kept in Claude's project files (folders mr03/q3/v6-drafts and mr03/q3/v6-actionlint, local, not in the repo).
 
+## PowerShell parse (owner card 2026-12-11 01:49 UTC, option "Cài pwsh, kiểm cú pháp trước")
+The owner approved installing PowerShell 7 in Claude's container only, to check syntax without running anything. PowerShell 7.6.10 was chosen because the v0.5 run recorded the runner's pwsh.exe as file version 7.6.10.500. It came from the official release `powershell-7.6.10-linux-x64.tar.gz` (SHA-256 e261cabc91c78a9afe8d1e5f24731ab0d38204735ab2ec94b0af55102652e10d, equal to the release's hash list) and ran on .NET 10.0.15 with telemetry off. No parsed code was invoked.
+- Each pwsh step of the workflow was parsed, and each embedded source was taken from the AST and treated exactly as the workflow's AST loop does (CRLF to LF, one LF added, SHA-256, length, `Parser.ParseInput`).
+- Positive control: the v0.5 locked draft gives the same four AST rows, all with 0 errors, that the real v0.5 run printed (run 48610627020).
+- v0.6 locked draft: guard step 0 errors, main step 0 errors; rc1-monitor, rc1-integration and rc1-hardening as above with 0 errors; rc1-q3v6-verification 4bfdf5de71f92818331f673aa3fa31700d9c1199c28fbfcd0e92c515d9cfe7cb 58387 with 0 errors (10446 tokens); oracle 2cabc772... 54, equal to the pinned value. The activated 2099 sample's guard step also parses with 0 errors.
+- Negative control: a copy with one closing brace removed gives 1 error (MissingEndCurlyBrace).
+- AST lint of the 30 trap functions: no variable that is never set or used before it is set, no call operator, no dynamic command, every call passes as many positional arguments as the function has parameters, and cmdlet parameter names are valid (checked on pwsh 7.6.10 where the cmdlet exists there; Get-Acl, Get-WinEvent and Register-CimIndicationEvent are Windows-only and match the Microsoft Learn syntax for 7.6). Planted faults: 3 of 3 found.
+- Type check: 34 type names and 30 static members resolve on .NET 10; the two enum texts give 65814 and 3. Planted faults: all found.
+The scripts and outputs are kept in Claude's project files (folder mr03/q3/v6-parse, local, not in the repo). Parsing proves syntax only.
+
 ## Rulings (Claude, under the owner's small-choices rule)
 1. (Task 1) v0.6 yml check = v0.5 check_yml loaded by path with exactly 4 one-time text substitutions (name, header, driver source, ref) - one source of truth - if v0.5 text drifts the loader stops.
 2. (Task 2) anchor taken at the END of arming as spec 5.1 step 7 says (an earlier note said start; the spec wins); the Security log is read from the arming start (ArmUtc), so TRAPEV ms may be negative for events between the home rule and the anchor - cost if wrong: reader must accept negative ms.
@@ -73,12 +83,12 @@ The checker, builder, mutation and probe scripts, their outputs and the actionli
 2. A chain event line with two image paths near 255 characters, made mostly of backslashes, could pass the 1024-byte line cap; all trap lines would then fall back to the two fixed error headers (the ledger is unchanged). Real tool paths are far shorter.
 
 ## Not run or blocked
-- PowerShell parse (AST) and runtime of the trap block: BLOCKED here (no pwsh; installing is not approved). A parse error would stop the run at the workflow's AST step before any command, and would use up the file's single run.
+- PowerShell parse: DONE after the owner's approval (section above), 0 errors. Runtime of the trap block on Windows: NOT RUN.
 - Runtime assumptions NOT VERIFIED: .NET writes only the audit list and enables the privilege it needs; the audit records for the junction and for writes under home carry the fields the trap reads (4656, 4663, 4660, 4688); WMI events are queued while the driver waits; the runner's auditpol report format and English names.
 - Windows runtime, the 54 Core tests and any build: NOT RUN (not approved).
 - The program that creates Content.IE5: NOT KNOWN until a run.
 
 ## Status
-No Q3 PASS and no activation authority. The v0.6 drafts stay locked. Each next step needs its own owner approval: approval A (write `core-rc1-verification-v6.yml` to main with a real short deadline), approval B (the owner dispatches once), relock, formal reader.
+No Q3 PASS and no activation authority. The v0.6 drafts stay locked. Ruling 26 above (parse BLOCKED) is superseded by the parse check. Each next step needs its own owner approval: approval A (write `core-rc1-verification-v6.yml` to main with a real short deadline), approval B (the owner dispatches once), relock, formal reader.
 
 CORE RC1 FROZEN. Q1-Q2 RELOCKED. Q3 NOT PASSED. Q3 v0.5 RELOCKED. Q3 v0.6 LOCKED DRAFTS (NOT RUN). C08 BLOCKED.
