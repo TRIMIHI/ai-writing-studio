@@ -1,4 +1,4 @@
-# MVP work plans W3–W7 (index)
+# MVP work plans W1–W7 (index)
 
 2026-12-11 | PLANNING ONLY | NOT RUN | ZERO-COST | Author: Claude
 
@@ -7,8 +7,8 @@ These plans turn the design contracts in `docs/design/mvp/` into ordered tasks, 
 ## Order and gates
 | Order | Package | Plan | Can start when |
 |---|---|---|---|
-| 1 | W1 durable project | not written (contract not in repo yet) | W1 contract added; F04 direction approved |
-| 2 | W2 native editor | not written (contract not in repo yet) | W2 contract added; C08/F01–F02 approved |
+| 1 | W1 durable project | `2026-12-11-w1-durable-project.md` (contract is a reconstruction) | Owner reviews the reconstructed W1; F04 direction approved |
+| 2 | W2 native writing studio | `2026-12-11-w2-native-writing-studio.md` (contract is a reconstruction) | Owner reviews the reconstructed W2; W1 exists; C08/F01–F03 approved |
 | 3 | W3 library and knowledge | `2026-12-11-w3-library-knowledge.md` | W1 storage exists; F10 TXT/MD direction and F07 approved |
 | 4 | W4 optional AI and guarded proposal | `2026-12-11-w4-optional-ai-proposal.md` | W1 and W3 exist; F05/F06 approved (F09 only for native inference) |
 | 5 | W5 basic Story Bible | `2026-12-11-w5-basic-story-bible.md` | W1 and W3 exist; F04/F07 evidence |
