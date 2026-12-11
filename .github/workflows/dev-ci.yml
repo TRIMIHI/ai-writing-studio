@@ -1,0 +1,75 @@
+# Dev branch check: runs on every push to dev/core-c01 (owner-approved 2026-12-11).
+# Zero-cost guard: one standard public windows-2025 job, 20-minute cap, no cache,
+# no artifacts, no third-party actions, no downloads, preinstalled toolchain only.
+# Strict: build and the full test suite (debug and release).
+# Report-only (never fails the run): rustfmt and clippy, because frozen Core RC1
+# is not rustfmt-formatted and one test uses an intentional empty range.
+name: Dev check
+on:
+  push:
+    branches: [dev/core-c01]
+  workflow_dispatch:
+permissions: {}
+concurrency:
+  group: dev-check-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  check:
+    if: github.repository == 'TRIMIHI/ai-writing-studio' && github.ref == 'refs/heads/dev/core-c01' && github.event.repository.private == false
+    runs-on: windows-2025
+    timeout-minutes: 20
+    steps:
+      - name: Fetch the pushed commit without credentials
+        shell: pwsh
+        env:
+          GIT_TERMINAL_PROMPT: '0'
+          GIT_LFS_SKIP_SMUDGE: '1'
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if ($env:GITHUB_REPOSITORY -cne 'TRIMIHI/ai-writing-studio' -or $env:GITHUB_REF -cne 'refs/heads/dev/core-c01') { throw 'Unapproved execution context' }
+          if ($env:GITHUB_SHA -notmatch '^[0-9a-f]{40}$') { throw 'Unexpected commit id' }
+          git -c credential.helper= init
+          if ($LASTEXITCODE -ne 0) { throw 'Git init failed' }
+          git -c credential.helper= fetch --no-tags --depth=1 https://github.com/TRIMIHI/ai-writing-studio.git $env:GITHUB_SHA
+          if ($LASTEXITCODE -ne 0) { throw 'Fetch failed' }
+          git -c advice.detachedHead=false checkout --detach FETCH_HEAD
+          if ($LASTEXITCODE -ne 0) { throw 'Checkout failed' }
+          $head = git rev-parse HEAD
+          if ($LASTEXITCODE -ne 0 -or $head -cne $env:GITHUB_SHA) { throw 'Wrong source commit' }
+      - name: Build and test (strict)
+        shell: pwsh
+        env:
+          RUSTUP_AUTO_INSTALL: '0'
+          CARGO_NET_OFFLINE: 'true'
+          RUSTFLAGS: '-D warnings'
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if ($env:RUNNER_OS -ne 'Windows' -or $env:RUNNER_ARCH -ne 'X64') { throw 'Wrong runner' }
+          Write-Output "Image: $env:ImageOS $env:ImageVersion"
+          $toolchain = 'stable-x86_64-pc-windows-msvc'
+          $installed = rustup toolchain list
+          if ($LASTEXITCODE -ne 0 -or -not ($installed -match '^stable-x86_64-pc-windows-msvc(?:\s|$)')) { throw 'Required installed toolchain absent' }
+          rustup run $toolchain rustc -vV
+          if ($LASTEXITCODE -ne 0) { throw 'rustc inventory failed' }
+          Get-FileHash Cargo.toml, Cargo.lock -Algorithm SHA256
+          rustup run $toolchain cargo build --locked --offline --all-targets
+          if ($LASTEXITCODE -ne 0) { throw 'Build failed' }
+          rustup run $toolchain cargo test --locked --offline --all-targets
+          if ($LASTEXITCODE -ne 0) { throw 'Debug tests failed' }
+          rustup run $toolchain cargo test --locked --offline --all-targets --release
+          if ($LASTEXITCODE -ne 0) { throw 'Release tests failed' }
+      - name: Format and lint (report only)
+        shell: pwsh
+        continue-on-error: true
+        env:
+          RUSTUP_AUTO_INSTALL: '0'
+          CARGO_NET_OFFLINE: 'true'
+        run: |
+          $toolchain = 'stable-x86_64-pc-windows-msvc'
+          rustup run $toolchain cargo fmt --check
+          $fmt = $LASTEXITCODE
+          rustup run $toolchain cargo clippy --locked --offline --all-targets
+          $clippy = $LASTEXITCODE
+          Write-Output "REPORT ONLY: rustfmt exit $fmt, clippy exit $clippy"
+          if ($fmt -ne 0 -or $clippy -ne 0) { Write-Output '::warning::rustfmt or clippy reported findings (report only, see log)' }
+          exit 0
