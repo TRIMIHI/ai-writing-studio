@@ -41,7 +41,7 @@ Chủ dự án đã duyệt: Specification v0.2, kiến trúc modular monolith, 
 - **G1** (thăm dò trên máy chạy miễn phí): bản v0.2 cách A đã dùng cho F01 S01 và thăm dò F01 đến F03; còn mở việc so đầy đủ danh sách gói khoá, văn bản giấy phép, rà lại OSV và SBOM.
 - **F01 / F04** (thư viện giao diện / cơ sở dữ liệu): ứng viên egui/eframe và redb 5.0.1, chưa chốt. Tra OSV một lần cho 149 gói (148 gói giao diện trên Windows và redb). Chưa thêm dependency vào `Cargo.toml` của lõi. Thăm dò F04 phông chữ (run `48861773782`): phông Segoe UI và Consolas có sẵn trên Windows đủ mọi chữ tiếng Việt; đề xuất bỏ phông đi kèm của egui khi đưa giao diện vào `dev` (chi tiết trong `experiments/f01-s01/RESULT.md` trên nhánh thử nghiệm).
 - **F13** (kiểm phụ thuộc và giấy phép): còn chờ chủ dự án duyệt giới hạn công cụ build native (MSVC, Windows SDK) và thông tin máy thử.
-- **Còn bị chặn:** thử thật với Narrator và Unikey cần một máy Windows 11 thật.
+- **Để đến giai đoạn 6:** thử trên máy Windows 11 thật (xem chữ hiển thị, Narrator, Unikey, bảng emoji, độ trễ màn hình có GPU) làm khi có bản demo ở giai đoạn 6 (chủ dự án quyết 2026-12-12).
 
 ## 6. Công cụ và giới hạn đã biết
 - Cognee: ghi vào dataset `ai-writing-studio-development`.
