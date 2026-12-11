@@ -9,7 +9,7 @@
 ## 1. Scope and authorities
 W2 is the B4 work package for the native studio the author sees in the MVP: app shell, first run, project home, and the writing workspace with a basic text editor and chapter manager. It sits between Core/W1 (data) and W3–W6 (features that appear in the right panel or menus). [INFERRED: role; the parts are from SPECIFICATION Delivery "project create/open/save, basic editor/chapter manager … Vietnamese/English" and UI02–UI04.]
 
-Authorities: SPECIFICATION v0.2 (UI, Delivery, benchmarks), ARCHITECTURE v0.1 §2 ("UI invokes application commands, never direct database or provider calls"), §6, §8, FEASIBILITY §1, TECHNICAL_TEST_STANDARDS F01–F03, TECHNICAL_VALIDATION_PLAN V01 and V09, UI01–UI04, UI11, UI12, `docs/G1_F01_R02_CONTROLLED_NATIVE_BOUNDARY.md`. [src: those files]
+Authorities: SPECIFICATION v0.2 (UI, Delivery, benchmarks), ARCHITECTURE v0.1 §2 ("UI invokes application commands, never direct database or provider calls"), §6, §8, FEASIBILITY §1, TECHNICAL_TEST_STANDARDS F01–F03, TECHNICAL_VALIDATION_PLAN V01 and V09, UI01–UI04, UI11, UI12, `docs/gates/f01-ui-dependency/G1_F01_R02_CONTROLLED_NATIVE_BOUNDARY.md`. [src: those files]
 
 Known open points carried from the ChatGPT track: actual Vietnamese IME and graphemes, and bounded history/search, remain unverified. [src: HANDOFF_CHATGPT_2026-12-10 "W2 actual Vietnamese IME/graphemes and bounded history/search remain unverified"]
 
