@@ -65,3 +65,7 @@ Mọi file ở đây là bản nháp **không tự chạy**: workflow nằm ngo�
 | `rc1-q3v8-verification.yml.draft` | Workflow Q3 v0.8 nháp, **đang khoá** (file tương lai `core-rc1-verification-v8.yml`) | `C07_RC1_Q3V8_DRAFT_REVIEW.md` |
 | `rc1-q3v8-evidence-reader.py.draft` | Bộ đọc bằng chứng Q3 v0.8: thêm H2 Cookies/History, bản ghi ERR, kết luận WALK-RACE / WALK-ACCESS… | `C07_RC1_Q3V8_DRAFT_REVIEW.md` |
 | `rc1-q3v8-evidence-reader-fixtures.py.draft` | 214 ca thử tổng hợp cho bộ đọc Q3 v0.8 (214/214 đạt) | `C07_RC1_Q3V8_DRAFT_REVIEW.md` |
+| `rc1-q3v9-verification.ps1.draft` | Bộ điều khiển Q3 v0.9 INERT: như v0.8, thêm khoá IFEO chặn vctip.exe trong lúc chạy, xoá sau | `C07_RC1_Q3V9_DRAFT_REVIEW.md` |
+| `rc1-q3v9-verification.yml.draft` | Workflow Q3 v0.9 nháp, **đang khoá** (file tương lai `core-rc1-verification-v9.yml`) | `C07_RC1_Q3V9_DRAFT_REVIEW.md` |
+| `rc1-q3v9-evidence-reader.py.draft` | Bộ đọc Q3 v0.9: thêm bản ghi H3 và kết luận H3-CONFIRMED / H3-LINK-FAILED… | `C07_RC1_Q3V9_DRAFT_REVIEW.md` |
+| `rc1-q3v9-evidence-reader-fixtures.py.draft` | 243 ca thử tổng hợp cho bộ đọc Q3 v0.9 (243/243 đạt) | `C07_RC1_Q3V9_DRAFT_REVIEW.md` |

@@ -109,4 +109,5 @@ Ngày 09–10/12. Lõi Rust C01–C06 đóng băng thành bản ứng viên RC1 
 | 23 | [`C07_RC1_Q3V5_FIX_REVIEW.md`](c07-core-rc1/C07_RC1_Q3V5_FIX_REVIEW.md) | C07 Q3 v0.5 draft fix pass - 2026-12-10 | `cbb747b` |
 | 24 | [`C07_RC1_Q3V6_DRAFT_REVIEW.md`](c07-core-rc1/C07_RC1_Q3V6_DRAFT_REVIEW.md) | C07 Q3 v0.6 trap drafts review - 2026-12-11 | commit chứa dòng này |
 | 25 | [`C07_RC1_Q3V7_DRAFT_REVIEW.md`](c07-core-rc1/C07_RC1_Q3V7_DRAFT_REVIEW.md) | C07 Q3 v0.7 drafts review (H2 cache relocation, trap fixes, external Codex review) - 2026-12-11 | `8494bbe` |
-| 26 | [`C07_RC1_Q3V8_DRAFT_REVIEW.md`](c07-core-rc1/C07_RC1_Q3V8_DRAFT_REVIEW.md) | C07 Q3 v0.8 drafts review (Cookies/History relocation, ERR record, Codex-built checks) - 2026-12-11 | commit chứa dòng này |
+| 26 | [`C07_RC1_Q3V8_DRAFT_REVIEW.md`](c07-core-rc1/C07_RC1_Q3V8_DRAFT_REVIEW.md) | C07 Q3 v0.8 drafts review (Cookies/History relocation, ERR record, Codex-built checks) - 2026-12-11 | `68589ea` |
+| 27 | [`C07_RC1_Q3V9_DRAFT_REVIEW.md`](c07-core-rc1/C07_RC1_Q3V9_DRAFT_REVIEW.md) | C07 Q3 v0.9 drafts review (IFEO block for vctip.exe) - 2026-12-11 | commit chứa dòng này |
