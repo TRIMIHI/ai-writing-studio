@@ -1,3 +1,4 @@
+# LOCKED after run 48853573426 (2026-12-11, success). No further run authorized.
 # F01 S01 probe (G1 v0.2, way A). One manual run on a free standard runner,
 # time-boxed. Builds experiments/f01-s01 from an exact commit, opens one egui
 # window and records whether the runner can draw it. Zero cost: public repo,
@@ -17,7 +18,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   probe:
-    if: ${{ github.repository == 'TRIMIHI/ai-writing-studio' && github.ref == 'refs/heads/main' && github.event.repository.private == false && github.run_attempt == 1 }}
+    if: ${{ false }}
     runs-on: windows-2025
     timeout-minutes: 120
     steps:
