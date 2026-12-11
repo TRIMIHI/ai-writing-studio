@@ -106,4 +106,5 @@ Ngày 09–10/12. Lõi Rust C01–C06 đóng băng thành bản ứng viên RC1 
 | 20 | [`C07_RC1_Q3V3_DRAFT_REVIEW.md`](c07-core-rc1/C07_RC1_Q3V3_DRAFT_REVIEW.md) | Q3 v0.3 Core tests on Windows: draft review record (2026-12-10) | `09f4c72` |
 | 21 | [`C07_RC1_Q3V4_DRAFT_REVIEW.md`](c07-core-rc1/C07_RC1_Q3V4_DRAFT_REVIEW.md) | Q3 v0.4 Core tests on Windows: draft review record (2026-12-10) | `105a320` |
 | 22 | [`C07_RC1_Q3V5_DRAFT_REVIEW.md`](c07-core-rc1/C07_RC1_Q3V5_DRAFT_REVIEW.md) | C07 Q3 v0.5 draft review — 2026-12-10 | `23fef9b` |
-| 23 | [`C07_RC1_Q3V5_FIX_REVIEW.md`](c07-core-rc1/C07_RC1_Q3V5_FIX_REVIEW.md) | C07 Q3 v0.5 draft fix pass - 2026-12-10 | commit chứa dòng này |
+| 23 | [`C07_RC1_Q3V5_FIX_REVIEW.md`](c07-core-rc1/C07_RC1_Q3V5_FIX_REVIEW.md) | C07 Q3 v0.5 draft fix pass - 2026-12-10 | `cbb747b` |
+| 24 | [`C07_RC1_Q3V6_DRAFT_REVIEW.md`](c07-core-rc1/C07_RC1_Q3V6_DRAFT_REVIEW.md) | C07 Q3 v0.6 trap drafts review - 2026-12-11 | commit chứa dòng này |

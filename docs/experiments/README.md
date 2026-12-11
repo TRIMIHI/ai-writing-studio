@@ -53,3 +53,7 @@ Mọi file ở đây là bản nháp **không tự chạy**: workflow nằm ngo�
 | `rc1-q3v5-verification.yml.draft` | Workflow Q3 v0.5 nháp, **đang khoá** (file tương lai `core-rc1-verification-v5.yml`), dựng lại sau lần sửa | `C07_RC1_Q3V5_DRAFT_REVIEW.md`, `C07_RC1_Q3V5_FIX_REVIEW.md` |
 | `rc1-q3v5-evidence-reader.py.draft` | Bộ đọc bằng chứng Q3 v0.5; đã sửa SV01–SV04 (kiểm mã băm công cụ, metadata, kiểu số, thuộc tính) | `C07_RC1_Q3V5_DRAFT_REVIEW.md`, `C07_RC1_Q3V5_FIX_REVIEW.md` |
 | `rc1-q3v5-evidence-reader-fixtures.py.draft` | 81 ca thử tổng hợp cho bộ đọc Q3 v0.5 (81/81 đạt, chạy trên máy của Claude) | `C07_RC1_Q3V5_DRAFT_REVIEW.md`, `C07_RC1_Q3V5_FIX_REVIEW.md` |
+| `rc1-q3v6-verification.ps1.draft` | Bộ điều khiển Q3 v0.6 INERT: như v0.5, thêm bẫy lỗi (audit của Windows trên thư mục `home`, junction mồi ngoài vùng làm việc, WMI làm nhân chứng thứ hai) để chỉ ra chương trình tạo junction | `C07_RC1_Q3V6_DRAFT_REVIEW.md` |
+| `rc1-q3v6-verification.yml.draft` | Workflow Q3 v0.6 nháp, **đang khoá** (file tương lai `core-rc1-verification-v6.yml`) | `C07_RC1_Q3V6_DRAFT_REVIEW.md` |
+| `rc1-q3v6-evidence-reader.py.draft` | Bộ đọc bằng chứng Q3 v0.6: đọc thêm bản ghi bẫy, kết luận CAUGHT / MISSED / TRAP-FAILED… kèm cách xử lý định trước | `C07_RC1_Q3V6_DRAFT_REVIEW.md` |
+| `rc1-q3v6-evidence-reader-fixtures.py.draft` | 121 ca thử tổng hợp cho bộ đọc Q3 v0.6 (121/121 đạt, chạy trên máy của Claude) | `C07_RC1_Q3V6_DRAFT_REVIEW.md` |
