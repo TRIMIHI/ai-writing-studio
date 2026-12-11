@@ -1,0 +1,67 @@
+# Licence review: experiments/f01-s01 (Windows x64 build set)
+
+Generated 2026-12-11. Scope: the 148 crates that `cargo tree --target x86_64-pc-windows-msvc -e normal,build` shows for the pinned Cargo.lock (byte-identical to the reviewed R02A lock apart from the root package name). The project licence is GPL-3.0-or-later.
+
+Full texts: `THIRD_PARTY_LICENSES.txt`. Component list: `sbom.cdx.json` (CycloneDX 1.5, SHA-256 from Cargo.lock).
+
+## Licence expressions
+
+| Count | Expression (Cargo.toml) |
+|---|---|
+| 87 | MIT OR Apache-2.0 |
+| 20 | Apache-2.0 OR MIT |
+| 8 | MIT |
+| 4 | Apache-2.0 |
+| 4 | Unicode-3.0 |
+| 3 | MIT/Apache-2.0 |
+| 2 | Zlib OR Apache-2.0 OR MIT |
+| 2 | BSL-1.0 |
+| 2 | MIT OR Apache-2.0 OR Zlib |
+| 2 | MIT OR Zlib OR Apache-2.0 |
+| 2 | BSD-3-Clause OR Apache-2.0 |
+| 2 | (MIT OR Apache-2.0) AND Unicode-3.0 |
+| 2 | BSD-2-Clause OR Apache-2.0 OR MIT |
+| 1 | 0BSD OR MIT OR Apache-2.0 |
+| 1 | Unlicense OR MIT |
+| 1 | Apache-2.0 AND MIT |
+| 1 | (MIT OR Apache-2.0) AND OFL-1.1 AND Ubuntu-font-1.0 |
+| 1 | Zlib |
+| 1 | ISC |
+| 1 | Apache-2.0/MIT |
+| 1 | Apache-2.0 OR GPL-2.0-only |
+
+## Compatibility with GPL-3.0-or-later
+
+- MIT, Apache-2.0, BSD-2/3-Clause, ISC, 0BSD, Zlib, BSL-1.0, Unlicense, Unicode-3.0: permissive, compatible with GPLv3 when their notices are kept.
+- `self_cell` 1.3.0 is `Apache-2.0 OR GPL-2.0-only`: Apache-2.0 is elected, because GPL-2.0-only cannot be combined with GPL-3.0.
+- Dual MIT/Apache crates: either licence may be used; both texts are kept where the crate ships them.
+- `epaint_default_fonts` 0.38.0 embeds fonts under OFL-1.1 and the Ubuntu Font Licence 1.0 (texts included). OFL-1.1 allows bundling fonts with software. The Ubuntu Font Licence needs a human check before a public release that embeds these fonts; the fonts can also be left out (feature `default_fonts`).
+
+## Crates that ship no licence file
+
+These 14 published crates have a licence in Cargo.toml but no licence file in the archive. For the Apache-2.0 option the standard text is reproduced (copied from another crate in this set); for BSL-1.0 the standard text is reproduced. The upstream repositories were not read.
+
+- accesskit 0.25.2 (MIT OR Apache-2.0): no file in crate; Apache-2.0 elected, standard text
+- accesskit_consumer 0.39.3 (MIT OR Apache-2.0): no file in crate; Apache-2.0 elected, standard text
+- accesskit_windows 0.35.3 (MIT OR Apache-2.0): no file in crate; Apache-2.0 elected, standard text
+- accesskit_winit 0.34.3 (Apache-2.0): no file in crate; Apache-2.0 elected, standard text
+- clipboard-win 5.5.0 (BSL-1.0): no file in crate; standard BSL-1.0 text
+- ecolor 0.38.0 (MIT OR Apache-2.0): no file in crate; Apache-2.0 elected, standard text
+- eframe 0.38.0 (MIT OR Apache-2.0): no file in crate; Apache-2.0 elected, standard text
+- egui 0.38.0 (MIT OR Apache-2.0): no file in crate; Apache-2.0 elected, standard text
+- egui-wgpu 0.38.0 (MIT OR Apache-2.0): no file in crate; Apache-2.0 elected, standard text
+- egui-winit 0.38.0 (MIT OR Apache-2.0): no file in crate; Apache-2.0 elected, standard text
+- egui_system_font_provider 0.38.0 (MIT OR Apache-2.0): no file in crate; Apache-2.0 elected, standard text
+- emath 0.38.0 (MIT OR Apache-2.0): no file in crate; Apache-2.0 elected, standard text
+- epaint 0.38.0 (MIT OR Apache-2.0): no file in crate; Apache-2.0 elected, standard text
+- profiling 1.0.18 (MIT OR Apache-2.0): no file in crate; Apache-2.0 elected, standard text
+
+## Vulnerability check
+
+OSV (api.osv.dev) was queried on 2026-12-10 07:58 UTC for exactly these 148 versions plus redb 5.0.1: 0 advisories at read time. A fresh query on 2026-12-11 could not be made from this environment (the host is not allowed here), so the result is one day old. No RustSec database copy was checked.
+
+## Not covered
+
+- Crates for other targets (Linux, macOS, Android) that are in Cargo.lock but not built on Windows.
+- Build-script and native-code review (see the R02 native boundary documents).
+- Legal advice: this is an engineering inventory, not a legal opinion.

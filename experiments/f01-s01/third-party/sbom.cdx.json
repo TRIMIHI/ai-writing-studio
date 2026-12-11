@@ -1,0 +1,4180 @@
+{
+ "bomFormat": "CycloneDX",
+ "specVersion": "1.5",
+ "version": 1,
+ "metadata": {
+  "timestamp": "2026-12-11T19:17:57Z",
+  "tools": [
+   {
+    "name": "custom script (cargo metadata + cargo tree, Windows x64 filter)"
+   }
+  ],
+  "component": {
+   "type": "application",
+   "bom-ref": "f01-s01-probe",
+   "name": "f01-s01-probe",
+   "version": "0.0.0",
+   "licenses": [
+    {
+     "expression": "GPL-3.0-or-later"
+    }
+   ]
+  },
+  "properties": [
+   {
+    "name": "target",
+    "value": "x86_64-pc-windows-msvc"
+   },
+   {
+    "name": "Cargo.lock sha256",
+    "value": "c7054e715a1e7dd7806bcbd5ce8ed157c1e62b81d4216229178e0dd800efe3f5"
+   }
+  ]
+ },
+ "components": [
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/accesskit@0.25.2",
+   "name": "accesskit",
+   "version": "0.25.2",
+   "purl": "pkg:cargo/accesskit@0.25.2",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "4e883d1d28c5fd5568c79ed2d2bd48d9f2fd3945c8974ed0f53690ceddb051be"
+    }
+   ],
+   "licenses": [
+    {
+     "expression": "MIT OR Apache-2.0"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "vcs",
+     "url": "https://github.com/AccessKit/accesskit"
+    },
+    {
+     "type": "distribution",
+     "url": "https://crates.io/crates/accesskit/0.25.2"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/accesskit_consumer@0.39.3",
+   "name": "accesskit_consumer",
+   "version": "0.39.3",
+   "purl": "pkg:cargo/accesskit_consumer@0.39.3",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "d3c24cf7f7bebc256ccf27aa3a1e41a3bac8c3ceb8f6a6a61ec987f9f0fca43d"
+    }
+   ],
+   "licenses": [
+    {
+     "expression": "MIT OR Apache-2.0"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "vcs",
+     "url": "https://github.com/AccessKit/accesskit"
+    },
+    {
+     "type": "distribution",
+     "url": "https://crates.io/crates/accesskit_consumer/0.39.3"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/accesskit_windows@0.35.3",
+   "name": "accesskit_windows",
+   "version": "0.35.3",
+   "purl": "pkg:cargo/accesskit_windows@0.35.3",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "2cf48dbd04039df6029473f97881c7302010896ff48fa1d967422f312f44a12c"
+    }
+   ],
+   "licenses": [
+    {
+     "expression": "MIT OR Apache-2.0"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "vcs",
+     "url": "https://github.com/AccessKit/accesskit"
+    },
+    {
+     "type": "distribution",
+     "url": "https://crates.io/crates/accesskit_windows/0.35.3"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/accesskit_winit@0.34.3",
+   "name": "accesskit_winit",
+   "version": "0.34.3",
+   "purl": "pkg:cargo/accesskit_winit@0.34.3",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "0f40e0334712f85951a788509caa660b37a55fe92fd497efc5ce246174d74964"
+    }
+   ],
+   "licenses": [
+    {
+     "expression": "Apache-2.0"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "vcs",
+     "url": "https://github.com/AccessKit/accesskit"
+    },
+    {
+     "type": "distribution",
+     "url": "https://crates.io/crates/accesskit_winit/0.34.3"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/adler2@2.0.1",
+   "name": "adler2",
+   "version": "2.0.1",
+   "purl": "pkg:cargo/adler2@2.0.1",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "320119579fcad9c21884f5c4861d16174d0e06250625266f50fe6898340abefa"
+    }
+   ],
+   "licenses": [
+    {
+     "expression": "0BSD OR MIT OR Apache-2.0"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "vcs",
+     "url": "https://github.com/oyvindln/adler2"
+    },
+    {
+     "type": "distribution",
+     "url": "https://crates.io/crates/adler2/2.0.1"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/ahash@0.8.16",
+   "name": "ahash",
+   "version": "0.8.16",
+   "purl": "pkg:cargo/ahash@0.8.16",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "df3ca8d1551af9c10613a1d38022524dc2ea76206f87b36e9d273bbe8e3e8d05"
+    }
+   ],
+   "licenses": [
+    {
+     "expression": "MIT OR Apache-2.0"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "vcs",
+     "url": "https://github.com/tkaitchuck/ahash"
+    },
+    {
+     "type": "distribution",
+     "url": "https://crates.io/crates/ahash/0.8.16"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/allocator-api2@0.2.22",
+   "name": "allocator-api2",
+   "version": "0.2.22",
+   "purl": "pkg:cargo/allocator-api2@0.2.22",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "57b212daf2e827b1ccdd778b7eb48ba433e58cb0e4f27b43cd6b7a608425a014"
+    }
+   ],
+   "licenses": [
+    {
+     "expression": "MIT OR Apache-2.0"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "vcs",
+     "url": "https://github.com/zakarumych/allocator-api2"
+    },
+    {
+     "type": "distribution",
+     "url": "https://crates.io/crates/allocator-api2/0.2.22"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/arboard@3.7.0",
+   "name": "arboard",
+   "version": "3.7.0",
+   "purl": "pkg:cargo/arboard@3.7.0",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "aeb9553e62312c8756a5979254fc6d7da8bbeb5986a1e17037fab932f7037917"
+    }
+   ],
+   "licenses": [
+    {
+     "expression": "MIT OR Apache-2.0"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "vcs",
+     "url": "https://github.com/1Password/arboard"
+    },
+    {
+     "type": "distribution",
+     "url": "https://crates.io/crates/arboard/3.7.0"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/arrayvec@0.7.9",
+   "name": "arrayvec",
+   "version": "0.7.9",
+   "purl": "pkg:cargo/arrayvec@0.7.9",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "47a64a0fd06e123e9e3cf3ad01432af17dcab8185e8023edcf184fe696f9675d"
+    }
+   ],
+   "licenses": [
+    {
+     "expression": "MIT OR Apache-2.0"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "vcs",
+     "url": "https://github.com/bluss/arrayvec"
+    },
+    {
+     "type": "distribution",
+     "url": "https://crates.io/crates/arrayvec/0.7.9"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/autocfg@1.5.1",
+   "name": "autocfg",
+   "version": "1.5.1",
+   "purl": "pkg:cargo/autocfg@1.5.1",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "f2032f911046de80f0a198e0901378627c33f59ea0ac00e363d481118bd70a53"
+    }
+   ],
+   "licenses": [
+    {
+     "expression": "Apache-2.0 OR MIT"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "vcs",
+     "url": "https://github.com/cuviper/autocfg"
+    },
+    {
+     "type": "distribution",
+     "url": "https://crates.io/crates/autocfg/1.5.1"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/bit-set@0.10.0",
+   "name": "bit-set",
+   "version": "0.10.0",
+   "purl": "pkg:cargo/bit-set@0.10.0",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "09ec2f926cc3060f09db9ebc5b52823d85268d24bb917e472c0c4bea35780a7d"
+    }
+   ],
+   "licenses": [
+    {
+     "expression": "Apache-2.0 OR MIT"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "vcs",
+     "url": "https://github.com/contain-rs/bit-set"
+    },
+    {
+     "type": "distribution",
+     "url": "https://crates.io/crates/bit-set/0.10.0"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/bit-vec@0.9.1",
+   "name": "bit-vec",
+   "version": "0.9.1",
+   "purl": "pkg:cargo/bit-vec@0.9.1",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "b71798fca2c1fe1086445a7258a4bc81e6e49dcd24c8d0dd9a1e57395b603f51"
+    }
+   ],
+   "licenses": [
+    {
+     "expression": "Apache-2.0 OR MIT"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "vcs",
+     "url": "https://github.com/contain-rs/bit-vec"
+    },
+    {
+     "type": "distribution",
+     "url": "https://crates.io/crates/bit-vec/0.9.1"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/bitflags@2.13.2",
+   "name": "bitflags",
+   "version": "2.13.2",
+   "purl": "pkg:cargo/bitflags@2.13.2",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "3ded4057c258ba199e2d26386d3af3780957ecaee6c4ef4041c6b4b8b97c0b06"
+    }
+   ],
+   "licenses": [
+    {
+     "expression": "MIT OR Apache-2.0"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "vcs",
+     "url": "https://github.com/bitflags/bitflags"
+    },
+    {
+     "type": "distribution",
+     "url": "https://crates.io/crates/bitflags/2.13.2"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/bytemuck@1.25.2",
+   "name": "bytemuck",
+   "version": "1.25.2",
+   "purl": "pkg:cargo/bytemuck@1.25.2",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "95832e849adfb21180ccb6826a99da14e5d266ae5c2e668e1602cf234f153797"
+    }
+   ],
+   "licenses": [
+    {
+     "expression": "Zlib OR Apache-2.0 OR MIT"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "vcs",
+     "url": "https://github.com/Lokathor/bytemuck"
+    },
+    {
+     "type": "distribution",
+     "url": "https://crates.io/crates/bytemuck/1.25.2"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/bytemuck_derive@1.12.1",
+   "name": "bytemuck_derive",
+   "version": "1.12.1",
+   "purl": "pkg:cargo/bytemuck_derive@1.12.1",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "6a1f896587b6f2c069c73d2f0913e2d590c3990285cd2f0b6aa02b786b4c679c"
+    }
+   ],
+   "licenses": [
+    {
+     "expression": "Zlib OR Apache-2.0 OR MIT"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "vcs",
+     "url": "https://github.com/Lokathor/bytemuck"
+    },
+    {
+     "type": "distribution",
+     "url": "https://crates.io/crates/bytemuck_derive/1.12.1"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/byteorder-lite@0.1.0",
+   "name": "byteorder-lite",
+   "version": "0.1.0",
+   "purl": "pkg:cargo/byteorder-lite@0.1.0",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "8f1fe948ff07f4bd06c30984e69f5b4899c516a3ef74f34df92a2df2ab535495"
+    }
+   ],
+   "licenses": [
+    {
+     "expression": "Unlicense OR MIT"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "vcs",
+     "url": "https://github.com/image-rs/byteorder-lite"
+    },
+    {
+     "type": "distribution",
+     "url": "https://crates.io/crates/byteorder-lite/0.1.0"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/cfg-if@1.0.5",
+   "name": "cfg-if",
+   "version": "1.0.5",
+   "purl": "pkg:cargo/cfg-if@1.0.5",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "4e7648175b45a9a48536d676f68d918270699102aa8dab5496df06904c914600"
+    }
+   ],
+   "licenses": [
+    {
+     "expression": "MIT OR Apache-2.0"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "vcs",
+     "url": "https://github.com/rust-lang/cfg-if"
+    },
+    {
+     "type": "distribution",
+     "url": "https://crates.io/crates/cfg-if/1.0.5"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/cfg_aliases@0.2.2",
+   "name": "cfg_aliases",
+   "version": "0.2.2",
+   "purl": "pkg:cargo/cfg_aliases@0.2.2",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "f079e83a288787bcd14a6aea84cee5c87a67c5a3e660c30f557a3d24761b3527"
+    }
+   ],
+   "licenses": [
+    {
+     "expression": "MIT"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "vcs",
+     "url": "https://github.com/katharostech/cfg_aliases"
+    },
+    {
+     "type": "distribution",
+     "url": "https://crates.io/crates/cfg_aliases/0.2.2"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/clipboard-win@5.5.0",
+   "name": "clipboard-win",
+   "version": "5.5.0",
+   "purl": "pkg:cargo/clipboard-win@5.5.0",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "9b76efc7832e7f5d7c01ab24ca5cd8041a47dd58e2f6054bfb53a815a2b4bf6f"
+    }
+   ],
+   "licenses": [
+    {
+     "expression": "BSL-1.0"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "vcs",
+     "url": "https://github.com/DoumanAsh/clipboard-win"
+    },
+    {
+     "type": "distribution",
+     "url": "https://crates.io/crates/clipboard-win/5.5.0"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/codespan-reporting@0.13.1",
+   "name": "codespan-reporting",
+   "version": "0.13.1",
+   "purl": "pkg:cargo/codespan-reporting@0.13.1",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "af491d569909a7e4dee0ad7db7f5341fef5c614d5b8ec8cf765732aba3cff681"
+    }
+   ],
+   "licenses": [
+    {
+     "expression": "Apache-2.0"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "vcs",
+     "url": "https://github.com/brendanzab/codespan"
+    },
+    {
+     "type": "distribution",
+     "url": "https://crates.io/crates/codespan-reporting/0.13.1"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/color@0.3.3",
+   "name": "color",
+   "version": "0.3.3",
+   "purl": "pkg:cargo/color@0.3.3",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "2ec7c5eb7a16992b1904d76c517d170ab353b0e0b3d5a0c81a8a0cd1037893cf"
+    }
+   ],
+   "licenses": [
+    {
+     "expression": "Apache-2.0 OR MIT"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "vcs",
+     "url": "https://github.com/linebender/color"
+    },
+    {
+     "type": "distribution",
+     "url": "https://crates.io/crates/color/0.3.3"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/crc32fast@1.5.6",
+   "name": "crc32fast",
+   "version": "1.5.6",
+   "purl": "pkg:cargo/crc32fast@1.5.6",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "fd9ae8fcb3ea71b0b26338b4ffb13006bb175de8fd07921089a906ce7e5e6945"
+    }
+   ],
+   "licenses": [
+    {
+     "expression": "MIT OR Apache-2.0"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "vcs",
+     "url": "https://github.com/srijs/rust-crc32fast"
+    },
+    {
+     "type": "distribution",
+     "url": "https://crates.io/crates/crc32fast/1.5.6"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/cursor-icon@1.2.0",
+   "name": "cursor-icon",
+   "version": "1.2.0",
+   "purl": "pkg:cargo/cursor-icon@1.2.0",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "f27ae1dd37df86211c42e150270f82743308803d90a6f6e6651cd730d5e1732f"
+    }
+   ],
+   "licenses": [
+    {
+     "expression": "MIT OR Apache-2.0 OR Zlib"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "vcs",
+     "url": "https://github.com/rust-windowing/cursor-icon"
+    },
+    {
+     "type": "distribution",
+     "url": "https://crates.io/crates/cursor-icon/1.2.0"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/document-features@0.2.12",
+   "name": "document-features",
+   "version": "0.2.12",
+   "purl": "pkg:cargo/document-features@0.2.12",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "d4b8a88685455ed29a21542a33abd9cb6510b6b129abadabdcef0f4c55bc8f61"
+    }
+   ],
+   "licenses": [
+    {
+     "expression": "MIT OR Apache-2.0"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "vcs",
+     "url": "https://github.com/slint-ui/document-features"
+    },
+    {
+     "type": "distribution",
+     "url": "https://crates.io/crates/document-features/0.2.12"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/dpi@0.1.2",
+   "name": "dpi",
+   "version": "0.1.2",
+   "purl": "pkg:cargo/dpi@0.1.2",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "d8b14ccef22fc6f5a8f4d7d768562a182c04ce9a3b3157b91390b52ddfdf1a76"
+    }
+   ],
+   "licenses": [
+    {
+     "expression": "Apache-2.0 AND MIT"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "vcs",
+     "url": "https://github.com/rust-windowing/winit"
+    },
+    {
+     "type": "distribution",
+     "url": "https://crates.io/crates/dpi/0.1.2"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/ecolor@0.38.0",
+   "name": "ecolor",
+   "version": "0.38.0",
+   "purl": "pkg:cargo/ecolor@0.38.0",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "aa37fe156f296ffe69bb2a132b513cbe06075b3f8f8157179c06f9ea7b274c05"
+    }
+   ],
+   "licenses": [
+    {
+     "expression": "MIT OR Apache-2.0"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "vcs",
+     "url": "https://github.com/emilk/egui"
+    },
+    {
+     "type": "distribution",
+     "url": "https://crates.io/crates/ecolor/0.38.0"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/eframe@0.38.0",
+   "name": "eframe",
+   "version": "0.38.0",
+   "purl": "pkg:cargo/eframe@0.38.0",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "3b97e2e4b2c3b6322927d71869d13046eccaf0e7c8dd6f41da503a4d5aca5278"
+    }
+   ],
+   "licenses": [
+    {
+     "expression": "MIT OR Apache-2.0"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "vcs",
+     "url": "https://github.com/emilk/egui/tree/main/crates/eframe"
+    },
+    {
+     "type": "distribution",
+     "url": "https://crates.io/crates/eframe/0.38.0"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/egui@0.38.0",
+   "name": "egui",
+   "version": "0.38.0",
+   "purl": "pkg:cargo/egui@0.38.0",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "e31ec8afef9124ff0d878187fc02023e61af8823e328bbefd4a4c2b112ca438b"
+    }
+   ],
+   "licenses": [
+    {
+     "expression": "MIT OR Apache-2.0"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "vcs",
+     "url": "https://github.com/emilk/egui"
+    },
+    {
+     "type": "distribution",
+     "url": "https://crates.io/crates/egui/0.38.0"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/egui-wgpu@0.38.0",
+   "name": "egui-wgpu",
+   "version": "0.38.0",
+   "purl": "pkg:cargo/egui-wgpu@0.38.0",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "aa5855839e41b3c9728fe509daa35e0c4f765216d60f93eef9c5b48290eaf63e"
+    }
+   ],
+   "licenses": [
+    {
+     "expression": "MIT OR Apache-2.0"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "vcs",
+     "url": "https://github.com/emilk/egui/tree/main/crates/egui-wgpu"
+    },
+    {
+     "type": "distribution",
+     "url": "https://crates.io/crates/egui-wgpu/0.38.0"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/egui-winit@0.38.0",
+   "name": "egui-winit",
+   "version": "0.38.0",
+   "purl": "pkg:cargo/egui-winit@0.38.0",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "716ad746afba4b2d6ce5983692f33289f0b2d262fcf9a6ba08f10a420c0aa8bf"
+    }
+   ],
+   "licenses": [
+    {
+     "expression": "MIT OR Apache-2.0"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "vcs",
+     "url": "https://github.com/emilk/egui/tree/main/crates/egui-winit"
+    },
+    {
+     "type": "distribution",
+     "url": "https://crates.io/crates/egui-winit/0.38.0"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/egui_system_font_provider@0.38.0",
+   "name": "egui_system_font_provider",
+   "version": "0.38.0",
+   "purl": "pkg:cargo/egui_system_font_provider@0.38.0",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "7d0e435ac741aba189ed957a7b8bea58fec696bc06ff719d15e3d37833c987cd"
+    }
+   ],
+   "licenses": [
+    {
+     "expression": "MIT OR Apache-2.0"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "vcs",
+     "url": "https://github.com/emilk/egui/tree/main/crates/egui_system_font_provider"
+    },
+    {
+     "type": "distribution",
+     "url": "https://crates.io/crates/egui_system_font_provider/0.38.0"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/either@1.19.0",
+   "name": "either",
+   "version": "1.19.0",
+   "purl": "pkg:cargo/either@1.19.0",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "0e9c71c2167ca323c882b99918929403426e2373ea17242ff5653e0d5e1058be"
+    }
+   ],
+   "licenses": [
+    {
+     "expression": "MIT OR Apache-2.0"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "vcs",
+     "url": "https://github.com/rayon-rs/either"
+    },
+    {
+     "type": "distribution",
+     "url": "https://crates.io/crates/either/1.19.0"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/emath@0.38.0",
+   "name": "emath",
+   "version": "0.38.0",
+   "purl": "pkg:cargo/emath@0.38.0",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "38818ee44b05cd130535c99758d0c991286c052ffaccf4104d2a096698c7c906"
+    }
+   ],
+   "licenses": [
+    {
+     "expression": "MIT OR Apache-2.0"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "vcs",
+     "url": "https://github.com/emilk/egui/tree/main/crates/emath"
+    },
+    {
+     "type": "distribution",
+     "url": "https://crates.io/crates/emath/0.38.0"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/epaint@0.38.0",
+   "name": "epaint",
+   "version": "0.38.0",
+   "purl": "pkg:cargo/epaint@0.38.0",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "21e2d10b3623c6d8f717d1aade61137eda2a4c40d99d4ddb06395712d3a560ac"
+    }
+   ],
+   "licenses": [
+    {
+     "expression": "MIT OR Apache-2.0"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "vcs",
+     "url": "https://github.com/emilk/egui/tree/main/crates/epaint"
+    },
+    {
+     "type": "distribution",
+     "url": "https://crates.io/crates/epaint/0.38.0"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/epaint_default_fonts@0.38.0",
+   "name": "epaint_default_fonts",
+   "version": "0.38.0",
+   "purl": "pkg:cargo/epaint_default_fonts@0.38.0",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "d0ae6efb3ef44405ea764cb736c6886414b9b9dc4cc0ffb6fb0fb68dbc42da64"
+    }
+   ],
+   "licenses": [
+    {
+     "expression": "(MIT OR Apache-2.0) AND OFL-1.1 AND Ubuntu-font-1.0"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "vcs",
+     "url": "https://github.com/emilk/egui/tree/main/crates/epaint_default_fonts"
+    },
+    {
+     "type": "distribution",
+     "url": "https://crates.io/crates/epaint_default_fonts/0.38.0"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/equivalent@1.0.3",
+   "name": "equivalent",
+   "version": "1.0.3",
+   "purl": "pkg:cargo/equivalent@1.0.3",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "00d174d5400e5e8fd687ad1049e2f578285fa914201b1af7e8b112a4546bd826"
+    }
+   ],
+   "licenses": [
+    {
+     "expression": "Apache-2.0 OR MIT"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "vcs",
+     "url": "https://github.com/indexmap-rs/equivalent"
+    },
+    {
+     "type": "distribution",
+     "url": "https://crates.io/crates/equivalent/1.0.3"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/error-code@3.4.0",
+   "name": "error-code",
+   "version": "3.4.0",
+   "purl": "pkg:cargo/error-code@3.4.0",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "0b5343afd4a8365a643ac588dab4cf234a190c7f6c88c9f6dd6ffe00837661b7"
+    }
+   ],
+   "licenses": [
+    {
+     "expression": "BSL-1.0"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "vcs",
+     "url": "https://github.com/DoumanAsh/error-code"
+    },
+    {
+     "type": "distribution",
+     "url": "https://crates.io/crates/error-code/3.4.0"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/euclid@0.22.14",
+   "name": "euclid",
+   "version": "0.22.14",
+   "purl": "pkg:cargo/euclid@0.22.14",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "f1a05365e3b1c6d1650318537c7460c6923f1abdd272ad6842baa2b509957a06"
+    }
+   ],
+   "licenses": [
+    {
+     "expression": "MIT OR Apache-2.0"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "vcs",
+     "url": "https://github.com/servo/euclid"
+    },
+    {
+     "type": "distribution",
+     "url": "https://crates.io/crates/euclid/0.22.14"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/fdeflate@0.3.7",
+   "name": "fdeflate",
+   "version": "0.3.7",
+   "purl": "pkg:cargo/fdeflate@0.3.7",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "1e6853b52649d4ac5c0bd02320cddc5ba956bdb407c4b75a2c6b75bf51500f8c"
+    }
+   ],
+   "licenses": [
+    {
+     "expression": "MIT OR Apache-2.0"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "vcs",
+     "url": "https://github.com/image-rs/fdeflate"
+    },
+    {
+     "type": "distribution",
+     "url": "https://crates.io/crates/fdeflate/0.3.7"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/fearless_simd@1.3.0",
+   "name": "fearless_simd",
+   "version": "1.3.0",
+   "purl": "pkg:cargo/fearless_simd@1.3.0",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "6a7107516a8be9a4ffe92495f3dbfe04348be0ad18f17c67a1d846511f99e599"
+    }
+   ],
+   "licenses": [
+    {
+     "expression": "Apache-2.0 OR MIT"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "vcs",
+     "url": "https://github.com/linebender/fearless_simd"
+    },
+    {
+     "type": "distribution",
+     "url": "https://crates.io/crates/fearless_simd/1.3.0"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/fearless_simd_macros@0.1.0",
+   "name": "fearless_simd_macros",
+   "version": "0.1.0",
+   "purl": "pkg:cargo/fearless_simd_macros@0.1.0",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "3e91d94c6885390b81782d7ee60fd6583b33907333a8b340de25ccf468353315"
+    }
+   ],
+   "licenses": [
+    {
+     "expression": "Apache-2.0 OR MIT"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "vcs",
+     "url": "https://github.com/linebender/fearless_simd"
+    },
+    {
+     "type": "distribution",
+     "url": "https://crates.io/crates/fearless_simd_macros/0.1.0"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/flate2@1.1.11",
+   "name": "flate2",
+   "version": "1.1.11",
+   "purl": "pkg:cargo/flate2@1.1.11",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "626d4928326b646e70f65ed36fc7cf9f206bdb68a0019ee7c6b4709da4e084c4"
+    }
+   ],
+   "licenses": [
+    {
+     "expression": "MIT OR Apache-2.0"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "vcs",
+     "url": "https://github.com/rust-lang/flate2-rs"
+    },
+    {
+     "type": "distribution",
+     "url": "https://crates.io/crates/flate2/1.1.11"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/foldhash@0.2.0",
+   "name": "foldhash",
+   "version": "0.2.0",
+   "purl": "pkg:cargo/foldhash@0.2.0",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "77ce24cb58228fbb8aa041425bb1050850ac19177686ea6e0f41a70416f56fdb"
+    }
+   ],
+   "licenses": [
+    {
+     "expression": "Zlib"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "vcs",
+     "url": "https://github.com/orlp/foldhash"
+    },
+    {
+     "type": "distribution",
+     "url": "https://crates.io/crates/foldhash/0.2.0"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/font-types@0.12.7",
+   "name": "font-types",
+   "version": "0.12.7",
+   "purl": "pkg:cargo/font-types@0.12.7",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "835ae9d781464a79026cde387f9cbc650c9a4909d7cf7e658b127e3c35d2f35d"
+    }
+   ],
+   "licenses": [
+    {
+     "expression": "MIT OR Apache-2.0"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "vcs",
+     "url": "https://github.com/googlefonts/fontations"
+    },
+    {
+     "type": "distribution",
+     "url": "https://crates.io/crates/font-types/0.12.7"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/fontique@0.13.0",
+   "name": "fontique",
+   "version": "0.13.0",
+   "purl": "pkg:cargo/fontique@0.13.0",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "eb17c03da08e75b2a84346a7548f34c038fa24d9d5cb12b1ed18c1ea8dbe86d8"
+    }
+   ],
+   "licenses": [
+    {
+     "expression": "Apache-2.0 OR MIT"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "vcs",
+     "url": "https://github.com/linebender/parley"
+    },
+    {
+     "type": "distribution",
+     "url": "https://crates.io/crates/fontique/0.13.0"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/glifo@0.5.0",
+   "name": "glifo",
+   "version": "0.5.0",
+   "purl": "pkg:cargo/glifo@0.5.0",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "9ae2e3b09ea1cc45c994a405e4d4154901d4caa867d3e1be3a02be641f62fefa"
+    }
+   ],
+   "licenses": [
+    {
+     "expression": "Apache-2.0 OR MIT"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "vcs",
+     "url": "https://github.com/linebender/vello"
+    },
+    {
+     "type": "distribution",
+     "url": "https://crates.io/crates/glifo/0.5.0"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/gpu-allocator@0.28.0",
+   "name": "gpu-allocator",
+   "version": "0.28.0",
+   "purl": "pkg:cargo/gpu-allocator@0.28.0",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "51255ea7cfaadb6c5f1528d43e92a82acb2b96c43365989a28b2d44ee38f8795"
+    }
+   ],
+   "licenses": [
+    {
+     "expression": "MIT OR Apache-2.0"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "vcs",
+     "url": "https://github.com/Traverse-Research/gpu-allocator"
+    },
+    {
+     "type": "distribution",
+     "url": "https://crates.io/crates/gpu-allocator/0.28.0"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/guillotiere@0.7.0",
+   "name": "guillotiere",
+   "version": "0.7.0",
+   "purl": "pkg:cargo/guillotiere@0.7.0",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "6b17e70c989c36bad147b27a58d148c0741c51448aa5653436547323e524d0ab"
+    }
+   ],
+   "licenses": [
+    {
+     "expression": "MIT OR Apache-2.0"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "vcs",
+     "url": "https://github.com/nical/guillotiere"
+    },
+    {
+     "type": "distribution",
+     "url": "https://crates.io/crates/guillotiere/0.7.0"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/half@2.7.1",
+   "name": "half",
+   "version": "2.7.1",
+   "purl": "pkg:cargo/half@2.7.1",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "6ea2d84b969582b4b1864a92dc5d27cd2b77b622a8d79306834f1be5ba20d84b"
+    }
+   ],
+   "licenses": [
+    {
+     "expression": "MIT OR Apache-2.0"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "vcs",
+     "url": "https://github.com/VoidStarKat/half-rs"
+    },
+    {
+     "type": "distribution",
+     "url": "https://crates.io/crates/half/2.7.1"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/harfrust@0.15.0",
+   "name": "harfrust",
+   "version": "0.15.0",
+   "purl": "pkg:cargo/harfrust@0.15.0",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "865dcc4105d51c323d8fedbb2d75b5e9c8ecddf5613f74c82f851d0afbc97114"
+    }
+   ],
+   "licenses": [
+    {
+     "expression": "MIT"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "vcs",
+     "url": "https://github.com/harfbuzz/harfrust"
+    },
+    {
+     "type": "distribution",
+     "url": "https://crates.io/crates/harfrust/0.15.0"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/hashbrown@0.16.1",
+   "name": "hashbrown",
+   "version": "0.16.1",
+   "purl": "pkg:cargo/hashbrown@0.16.1",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "841d1cc9bed7f9236f321df977030373f4a4163ae1a7dbfe1a51a2c1a51d9100"
+    }
+   ],
+   "licenses": [
+    {
+     "expression": "MIT OR Apache-2.0"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "vcs",
+     "url": "https://github.com/rust-lang/hashbrown"
+    },
+    {
+     "type": "distribution",
+     "url": "https://crates.io/crates/hashbrown/0.16.1"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/hashbrown@0.17.2",
+   "name": "hashbrown",
+   "version": "0.17.2",
+   "purl": "pkg:cargo/hashbrown@0.17.2",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "735eaa21a6a5ffb2e84362faaeb90c05ba8e19797ca30428478cb6ea3a4921bc"
+    }
+   ],
+   "licenses": [
+    {
+     "expression": "MIT OR Apache-2.0"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "vcs",
+     "url": "https://github.com/rust-lang/hashbrown"
+    },
+    {
+     "type": "distribution",
+     "url": "https://crates.io/crates/hashbrown/0.17.2"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/image@0.25.10",
+   "name": "image",
+   "version": "0.25.10",
+   "purl": "pkg:cargo/image@0.25.10",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "85ab80394333c02fe689eaf900ab500fbd0c2213da414687ebf995a65d5a6104"
+    }
+   ],
+   "licenses": [
+    {
+     "expression": "MIT OR Apache-2.0"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "vcs",
+     "url": "https://github.com/image-rs/image"
+    },
+    {
+     "type": "distribution",
+     "url": "https://crates.io/crates/image/0.25.10"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/indexmap@2.14.2",
+   "name": "indexmap",
+   "version": "2.14.2",
+   "purl": "pkg:cargo/indexmap@2.14.2",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "cc4e190f5d26ca7051642629da2c52fc03bde85a03197c99408dcd291734c855"
+    }
+   ],
+   "licenses": [
+    {
+     "expression": "Apache-2.0 OR MIT"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "vcs",
+     "url": "https://github.com/indexmap-rs/indexmap"
+    },
+    {
+     "type": "distribution",
+     "url": "https://crates.io/crates/indexmap/2.14.2"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/itertools@0.15.0",
+   "name": "itertools",
+   "version": "0.15.0",
+   "purl": "pkg:cargo/itertools@0.15.0",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "8b4baf93f58d4425749ca49a51c50ebab072c5df6994d08fed93541c331481dc"
+    }
+   ],
+   "licenses": [
+    {
+     "expression": "MIT OR Apache-2.0"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "vcs",
+     "url": "https://github.com/rust-itertools/itertools"
+    },
+    {
+     "type": "distribution",
+     "url": "https://crates.io/crates/itertools/0.15.0"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/kurbo@0.13.1",
+   "name": "kurbo",
+   "version": "0.13.1",
+   "purl": "pkg:cargo/kurbo@0.13.1",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "4b60dfc32f652b926df6192e55525b16d186c69d47876c3ead4da5cc9f8450e2"
+    }
+   ],
+   "licenses": [
+    {
+     "expression": "Apache-2.0 OR MIT"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "vcs",
+     "url": "https://github.com/linebender/kurbo"
+    },
+    {
+     "type": "distribution",
+     "url": "https://crates.io/crates/kurbo/0.13.1"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/libloading@0.8.9",
+   "name": "libloading",
+   "version": "0.8.9",
+   "purl": "pkg:cargo/libloading@0.8.9",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "d7c4b02199fee7c5d21a5ae7d8cfa79a6ef5bb2fc834d6e9058e89c825efdc55"
+    }
+   ],
+   "licenses": [
+    {
+     "expression": "ISC"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "vcs",
+     "url": "https://github.com/nagisa/rust_libloading/"
+    },
+    {
+     "type": "distribution",
+     "url": "https://crates.io/crates/libloading/0.8.9"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/libm@0.2.16",
+   "name": "libm",
+   "version": "0.2.16",
+   "purl": "pkg:cargo/libm@0.2.16",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "b6d2cec3eae94f9f509c767b45932f1ada8350c4bdb85af2fcab4a3c14807981"
+    }
+   ],
+   "licenses": [
+    {
+     "expression": "MIT"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "vcs",
+     "url": "https://github.com/rust-lang/compiler-builtins"
+    },
+    {
+     "type": "distribution",
+     "url": "https://crates.io/crates/libm/0.2.16"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/linebender_resource_handle@0.1.1",
+   "name": "linebender_resource_handle",
+   "version": "0.1.1",
+   "purl": "pkg:cargo/linebender_resource_handle@0.1.1",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "d4a5ff6bcca6c4867b1c4fd4ef63e4db7436ef363e0ad7531d1558856bae64f4"
+    }
+   ],
+   "licenses": [
+    {
+     "expression": "Apache-2.0 OR MIT"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "vcs",
+     "url": "https://github.com/linebender/raw_resource_handle"
+    },
+    {
+     "type": "distribution",
+     "url": "https://crates.io/crates/linebender_resource_handle/0.1.1"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/litrs@1.1.0",
+   "name": "litrs",
+   "version": "1.1.0",
+   "purl": "pkg:cargo/litrs@1.1.0",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "02b614978e47ce529faee66579f2b2fe19c94aa96d910a6a9a8043b2b02d8175"
+    }
+   ],
+   "licenses": [
+    {
+     "expression": "MIT OR Apache-2.0"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "vcs",
+     "url": "https://github.com/LukasKalbertodt/litrs"
+    },
+    {
+     "type": "distribution",
+     "url": "https://crates.io/crates/litrs/1.1.0"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/lock_api@0.4.14",
+   "name": "lock_api",
+   "version": "0.4.14",
+   "purl": "pkg:cargo/lock_api@0.4.14",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "224399e74b87b5f3557511d98dff8b14089b3dadafcab6bb93eab67d3aace965"
+    }
+   ],
+   "licenses": [
+    {
+     "expression": "MIT OR Apache-2.0"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "vcs",
+     "url": "https://github.com/Amanieu/parking_lot"
+    },
+    {
+     "type": "distribution",
+     "url": "https://crates.io/crates/lock_api/0.4.14"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/log@0.4.35",
+   "name": "log",
+   "version": "0.4.35",
+   "purl": "pkg:cargo/log@0.4.35",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "5d15f86d12da44cd8d4ec3c73984537eb7f4cadcb9776a575a0a8a05ca11005c"
+    }
+   ],
+   "licenses": [
+    {
+     "expression": "MIT OR Apache-2.0"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "vcs",
+     "url": "https://github.com/rust-lang/log"
+    },
+    {
+     "type": "distribution",
+     "url": "https://crates.io/crates/log/0.4.35"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/memmap2@0.9.12",
+   "name": "memmap2",
+   "version": "0.9.12",
+   "purl": "pkg:cargo/memmap2@0.9.12",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "6b0ca1155a9ecc25aa12e8313a119f32edf0255fea2f44839c4ac0a12b2ac157"
+    }
+   ],
+   "licenses": [
+    {
+     "expression": "MIT OR Apache-2.0"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "vcs",
+     "url": "https://github.com/RazrFalcon/memmap2-rs"
+    },
+    {
+     "type": "distribution",
+     "url": "https://crates.io/crates/memmap2/0.9.12"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/miniz_oxide@0.8.9",
+   "name": "miniz_oxide",
+   "version": "0.8.9",
+   "purl": "pkg:cargo/miniz_oxide@0.8.9",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "1fa76a2c86f704bdb222d66965fb3d63269ce38518b83cb0575fca855ebb6316"
+    }
+   ],
+   "licenses": [
+    {
+     "expression": "MIT OR Zlib OR Apache-2.0"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "vcs",
+     "url": "https://github.com/Frommi/miniz_oxide/tree/master/miniz_oxide"
+    },
+    {
+     "type": "distribution",
+     "url": "https://crates.io/crates/miniz_oxide/0.8.9"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/miniz_oxide@0.9.1",
+   "name": "miniz_oxide",
+   "version": "0.9.1",
+   "purl": "pkg:cargo/miniz_oxide@0.9.1",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "b63fbc4a50860e98e7b2aa7804ded1db5cbc3aff9193adaff57a6931bf7c4b4c"
+    }
+   ],
+   "licenses": [
+    {
+     "expression": "MIT OR Zlib OR Apache-2.0"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "vcs",
+     "url": "https://github.com/Frommi/miniz_oxide/tree/master/miniz_oxide"
+    },
+    {
+     "type": "distribution",
+     "url": "https://crates.io/crates/miniz_oxide/0.9.1"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/moxcms@0.8.1",
+   "name": "moxcms",
+   "version": "0.8.1",
+   "purl": "pkg:cargo/moxcms@0.8.1",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "bb85c154ba489f01b25c0d36ae69a87e4a1c73a72631fc6c0eb6dde34a73e44b"
+    }
+   ],
+   "licenses": [
+    {
+     "expression": "BSD-3-Clause OR Apache-2.0"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "vcs",
+     "url": "https://github.com/awxkee/moxcms.git"
+    },
+    {
+     "type": "distribution",
+     "url": "https://crates.io/crates/moxcms/0.8.1"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/naga@30.0.2",
+   "name": "naga",
+   "version": "30.0.2",
+   "purl": "pkg:cargo/naga@30.0.2",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "fd0dd362bf26c0ffdd143df6da66a25d287e196eff482f117771010b207ad163"
+    }
+   ],
+   "licenses": [
+    {
+     "expression": "MIT OR Apache-2.0"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "vcs",
+     "url": "https://github.com/gfx-rs/wgpu"
+    },
+    {
+     "type": "distribution",
+     "url": "https://crates.io/crates/naga/30.0.2"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/naga-types@30.0.2",
+   "name": "naga-types",
+   "version": "30.0.2",
+   "purl": "pkg:cargo/naga-types@30.0.2",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "14474170feb673cfb18b3565111a9869797cc1d290fb9ec969c53f5e1e231c6d"
+    }
+   ],
+   "licenses": [
+    {
+     "expression": "MIT OR Apache-2.0"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "vcs",
+     "url": "https://github.com/gfx-rs/wgpu"
+    },
+    {
+     "type": "distribution",
+     "url": "https://crates.io/crates/naga-types/30.0.2"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/nohash-hasher@0.2.0",
+   "name": "nohash-hasher",
+   "version": "0.2.0",
+   "purl": "pkg:cargo/nohash-hasher@0.2.0",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "2bf50223579dc7cdcfb3bfcacf7069ff68243f8c363f62ffa99cf000a6b9c451"
+    }
+   ],
+   "licenses": [
+    {
+     "expression": "Apache-2.0 OR MIT"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "vcs",
+     "url": "https://github.com/paritytech/nohash-hasher"
+    },
+    {
+     "type": "distribution",
+     "url": "https://crates.io/crates/nohash-hasher/0.2.0"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/num-traits@0.2.19",
+   "name": "num-traits",
+   "version": "0.2.19",
+   "purl": "pkg:cargo/num-traits@0.2.19",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "071dfc062690e90b734c0b2273ce72ad0ffa95f0c74596bc250dcfd960262841"
+    }
+   ],
+   "licenses": [
+    {
+     "expression": "MIT OR Apache-2.0"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "vcs",
+     "url": "https://github.com/rust-num/num-traits"
+    },
+    {
+     "type": "distribution",
+     "url": "https://crates.io/crates/num-traits/0.2.19"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/once_cell@1.21.4",
+   "name": "once_cell",
+   "version": "1.21.4",
+   "purl": "pkg:cargo/once_cell@1.21.4",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "9f7c3e4beb33f85d45ae3e3a1792185706c8e16d043238c593331cc7cd313b50"
+    }
+   ],
+   "licenses": [
+    {
+     "expression": "MIT OR Apache-2.0"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "vcs",
+     "url": "https://github.com/matklad/once_cell"
+    },
+    {
+     "type": "distribution",
+     "url": "https://crates.io/crates/once_cell/1.21.4"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/ordered-float@5.5.1",
+   "name": "ordered-float",
+   "version": "5.5.1",
+   "purl": "pkg:cargo/ordered-float@5.5.1",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "7f59006ce1e204c30956638535b74d317bca99477b9356dfaec54c37f6f600ab"
+    }
+   ],
+   "licenses": [
+    {
+     "expression": "MIT"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "vcs",
+     "url": "https://github.com/reem/rust-ordered-float"
+    },
+    {
+     "type": "distribution",
+     "url": "https://crates.io/crates/ordered-float/5.5.1"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/parking_lot@0.12.5",
+   "name": "parking_lot",
+   "version": "0.12.5",
+   "purl": "pkg:cargo/parking_lot@0.12.5",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "93857453250e3077bd71ff98b6a65ea6621a19bb0f559a85248955ac12c45a1a"
+    }
+   ],
+   "licenses": [
+    {
+     "expression": "MIT OR Apache-2.0"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "vcs",
+     "url": "https://github.com/Amanieu/parking_lot"
+    },
+    {
+     "type": "distribution",
+     "url": "https://crates.io/crates/parking_lot/0.12.5"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/parking_lot_core@0.9.12",
+   "name": "parking_lot_core",
+   "version": "0.9.12",
+   "purl": "pkg:cargo/parking_lot_core@0.9.12",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "2621685985a2ebf1c516881c026032ac7deafcda1a2c9b7850dc81e3dfcb64c1"
+    }
+   ],
+   "licenses": [
+    {
+     "expression": "MIT OR Apache-2.0"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "vcs",
+     "url": "https://github.com/Amanieu/parking_lot"
+    },
+    {
+     "type": "distribution",
+     "url": "https://crates.io/crates/parking_lot_core/0.9.12"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/parlance@0.1.1",
+   "name": "parlance",
+   "version": "0.1.1",
+   "purl": "pkg:cargo/parlance@0.1.1",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "73072a9470554c8e794778acece2312661218aaabb635600957d952cf01c716e"
+    }
+   ],
+   "licenses": [
+    {
+     "expression": "Apache-2.0 OR MIT"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "vcs",
+     "url": "https://github.com/linebender/parley"
+    },
+    {
+     "type": "distribution",
+     "url": "https://crates.io/crates/parlance/0.1.1"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/peniko@0.6.1",
+   "name": "peniko",
+   "version": "0.6.1",
+   "purl": "pkg:cargo/peniko@0.6.1",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "839c8299360d2e998bdb106dc0a6cd71dcc5f4df51df1b620361bf50e283cca6"
+    }
+   ],
+   "licenses": [
+    {
+     "expression": "Apache-2.0 OR MIT"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "vcs",
+     "url": "https://github.com/linebender/peniko"
+    },
+    {
+     "type": "distribution",
+     "url": "https://crates.io/crates/peniko/0.6.1"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/pin-project-lite@0.2.19",
+   "name": "pin-project-lite",
+   "version": "0.2.19",
+   "purl": "pkg:cargo/pin-project-lite@0.2.19",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "f120c8d5021b34abd2f2ffd7ee96687cbcd6c54a3e68d86b6169f4a5cd480ffe"
+    }
+   ],
+   "licenses": [
+    {
+     "expression": "Apache-2.0 OR MIT"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "vcs",
+     "url": "https://github.com/taiki-e/pin-project-lite"
+    },
+    {
+     "type": "distribution",
+     "url": "https://crates.io/crates/pin-project-lite/0.2.19"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/png@0.18.1",
+   "name": "png",
+   "version": "0.18.1",
+   "purl": "pkg:cargo/png@0.18.1",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "60769b8b31b2a9f263dae2776c37b1b28ae246943cf719eb6946a1db05128a61"
+    }
+   ],
+   "licenses": [
+    {
+     "expression": "MIT OR Apache-2.0"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "vcs",
+     "url": "https://github.com/image-rs/image-png"
+    },
+    {
+     "type": "distribution",
+     "url": "https://crates.io/crates/png/0.18.1"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/poll-promise@0.3.0",
+   "name": "poll-promise",
+   "version": "0.3.0",
+   "purl": "pkg:cargo/poll-promise@0.3.0",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "5f6a58fecbf9da8965bcdb20ce4fd29788d1acee68ddbb64f0ba1b81bccdb7df"
+    }
+   ],
+   "licenses": [
+    {
+     "expression": "MIT OR Apache-2.0"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "vcs",
+     "url": "https://github.com/EmbarkStudios/poll-promise"
+    },
+    {
+     "type": "distribution",
+     "url": "https://crates.io/crates/poll-promise/0.3.0"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/pollster@1.0.3",
+   "name": "pollster",
+   "version": "1.0.3",
+   "purl": "pkg:cargo/pollster@1.0.3",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "7e9b9cf600136f5b976fbc5727d58c26e1ecab8ee23088d44ef1c7af793550ab"
+    }
+   ],
+   "licenses": [
+    {
+     "expression": "MIT OR Apache-2.0"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "vcs",
+     "url": "https://github.com/zesterer/pollster"
+    },
+    {
+     "type": "distribution",
+     "url": "https://crates.io/crates/pollster/1.0.3"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/polycool@0.4.0",
+   "name": "polycool",
+   "version": "0.4.0",
+   "purl": "pkg:cargo/polycool@0.4.0",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "50596ddc09eb5ad5f75cacd40209568e66df71baf86e1499a0e99c4cff12a5a6"
+    }
+   ],
+   "licenses": [
+    {
+     "expression": "MIT OR Apache-2.0"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "vcs",
+     "url": "https://github.com/linebender/kurbo"
+    },
+    {
+     "type": "distribution",
+     "url": "https://crates.io/crates/polycool/0.4.0"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/presser@0.3.1",
+   "name": "presser",
+   "version": "0.3.1",
+   "purl": "pkg:cargo/presser@0.3.1",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "e8cf8e6a8aa66ce33f63993ffc4ea4271eb5b0530a9002db8455ea6050c77bfa"
+    }
+   ],
+   "licenses": [
+    {
+     "expression": "MIT OR Apache-2.0"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "vcs",
+     "url": "https://github.com/EmbarkStudios/presser"
+    },
+    {
+     "type": "distribution",
+     "url": "https://crates.io/crates/presser/0.3.1"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/proc-macro2@1.0.107",
+   "name": "proc-macro2",
+   "version": "1.0.107",
+   "purl": "pkg:cargo/proc-macro2@1.0.107",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "985e7ec9bb745e6ce6535b544d84d6cd6f7ad8bd711c398938ae983b91a766d9"
+    }
+   ],
+   "licenses": [
+    {
+     "expression": "MIT OR Apache-2.0"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "vcs",
+     "url": "https://github.com/dtolnay/proc-macro2"
+    },
+    {
+     "type": "distribution",
+     "url": "https://crates.io/crates/proc-macro2/1.0.107"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/profiling@1.0.18",
+   "name": "profiling",
+   "version": "1.0.18",
+   "purl": "pkg:cargo/profiling@1.0.18",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "3d595e54a326bc53c1c197b32d295e14b169e3cfeaa8dc82b529f947fba6bcf5"
+    }
+   ],
+   "licenses": [
+    {
+     "expression": "MIT OR Apache-2.0"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "vcs",
+     "url": "https://github.com/aclysma/profiling"
+    },
+    {
+     "type": "distribution",
+     "url": "https://crates.io/crates/profiling/1.0.18"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/pxfm@0.1.30",
+   "name": "pxfm",
+   "version": "0.1.30",
+   "purl": "pkg:cargo/pxfm@0.1.30",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "d55d956fa96f5ec02be2e13af0e20391a5aa83d6a074e3ad368959d0fab299ea"
+    }
+   ],
+   "licenses": [
+    {
+     "expression": "BSD-3-Clause OR Apache-2.0"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "vcs",
+     "url": "https://github.com/awxkee/pxfm"
+    },
+    {
+     "type": "distribution",
+     "url": "https://crates.io/crates/pxfm/0.1.30"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/quote@1.0.47",
+   "name": "quote",
+   "version": "1.0.47",
+   "purl": "pkg:cargo/quote@1.0.47",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "1fbf4db142a473a8d80c26bbf18454ed458bf8d26c8219c331daecfdbd079001"
+    }
+   ],
+   "licenses": [
+    {
+     "expression": "MIT OR Apache-2.0"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "vcs",
+     "url": "https://github.com/dtolnay/quote"
+    },
+    {
+     "type": "distribution",
+     "url": "https://crates.io/crates/quote/1.0.47"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/range-alloc@0.1.5",
+   "name": "range-alloc",
+   "version": "0.1.5",
+   "purl": "pkg:cargo/range-alloc@0.1.5",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "ca45419789ae5a7899559e9512e58ca889e41f04f1f2445e9f4b290ceccd1d08"
+    }
+   ],
+   "licenses": [
+    {
+     "expression": "MIT OR Apache-2.0"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "vcs",
+     "url": "https://github.com/gfx-rs/range-alloc"
+    },
+    {
+     "type": "distribution",
+     "url": "https://crates.io/crates/range-alloc/0.1.5"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/raw-window-handle@0.6.2",
+   "name": "raw-window-handle",
+   "version": "0.6.2",
+   "purl": "pkg:cargo/raw-window-handle@0.6.2",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "20675572f6f24e9e76ef639bc5552774ed45f1c30e2951e1e99c59888861c539"
+    }
+   ],
+   "licenses": [
+    {
+     "expression": "MIT OR Apache-2.0 OR Zlib"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "vcs",
+     "url": "https://github.com/rust-windowing/raw-window-handle"
+    },
+    {
+     "type": "distribution",
+     "url": "https://crates.io/crates/raw-window-handle/0.6.2"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/read-fonts@0.46.0",
+   "name": "read-fonts",
+   "version": "0.46.0",
+   "purl": "pkg:cargo/read-fonts@0.46.0",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "bdaa4fffe9ff3ca2c353fa9729792805b9b3e324695ff5a081f860612e81b330"
+    }
+   ],
+   "licenses": [
+    {
+     "expression": "MIT OR Apache-2.0"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "vcs",
+     "url": "https://github.com/googlefonts/fontations"
+    },
+    {
+     "type": "distribution",
+     "url": "https://crates.io/crates/read-fonts/0.46.0"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/renderdoc-sys@1.1.0",
+   "name": "renderdoc-sys",
+   "version": "1.1.0",
+   "purl": "pkg:cargo/renderdoc-sys@1.1.0",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "19b30a45b0cd0bcca8037f3d0dc3421eaf95327a17cad11964fb8179b4fc4832"
+    }
+   ],
+   "licenses": [
+    {
+     "expression": "MIT OR Apache-2.0"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "vcs",
+     "url": "https://github.com/ebkalderon/renderdoc-rs"
+    },
+    {
+     "type": "distribution",
+     "url": "https://crates.io/crates/renderdoc-sys/1.1.0"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/rustc-hash@1.1.0",
+   "name": "rustc-hash",
+   "version": "1.1.0",
+   "purl": "pkg:cargo/rustc-hash@1.1.0",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "08d43f7aa6b08d49f382cde6a7982047c3426db949b1424bc4b7ec9ae12c6ce2"
+    }
+   ],
+   "licenses": [
+    {
+     "expression": "Apache-2.0 OR MIT"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "vcs",
+     "url": "https://github.com/rust-lang-nursery/rustc-hash"
+    },
+    {
+     "type": "distribution",
+     "url": "https://crates.io/crates/rustc-hash/1.1.0"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/rustc-hash@2.1.4",
+   "name": "rustc-hash",
+   "version": "2.1.4",
+   "purl": "pkg:cargo/rustc-hash@2.1.4",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "ca420ddf5554e546a707e0ecb8bd311d505ee00b40982a7064b8bdc48aa59336"
+    }
+   ],
+   "licenses": [
+    {
+     "expression": "Apache-2.0 OR MIT"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "vcs",
+     "url": "https://github.com/rust-lang/rustc-hash"
+    },
+    {
+     "type": "distribution",
+     "url": "https://crates.io/crates/rustc-hash/2.1.4"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/scopeguard@1.2.0",
+   "name": "scopeguard",
+   "version": "1.2.0",
+   "purl": "pkg:cargo/scopeguard@1.2.0",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "94143f37725109f92c262ed2cf5e59bce7498c01bcc1502d7b9afe439a4e9f49"
+    }
+   ],
+   "licenses": [
+    {
+     "expression": "MIT OR Apache-2.0"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "vcs",
+     "url": "https://github.com/bluss/scopeguard"
+    },
+    {
+     "type": "distribution",
+     "url": "https://crates.io/crates/scopeguard/1.2.0"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/self_cell@1.3.0",
+   "name": "self_cell",
+   "version": "1.3.0",
+   "purl": "pkg:cargo/self_cell@1.3.0",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "2ab42ca02749e120097e328d91d415325bdf43b1c72c4c8badf37375fe40a813"
+    }
+   ],
+   "licenses": [
+    {
+     "expression": "Apache-2.0 OR GPL-2.0-only"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "vcs",
+     "url": "https://github.com/Voultapher/self_cell"
+    },
+    {
+     "type": "distribution",
+     "url": "https://crates.io/crates/self_cell/1.3.0"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/simd-adler32@0.3.10",
+   "name": "simd-adler32",
+   "version": "0.3.10",
+   "purl": "pkg:cargo/simd-adler32@0.3.10",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "3a219298ac11a56ea9a6d2120044824d6f01aeb034955e7af7bc16858527deea"
+    }
+   ],
+   "licenses": [
+    {
+     "expression": "MIT"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "vcs",
+     "url": "https://github.com/mcountryman/simd-adler32"
+    },
+    {
+     "type": "distribution",
+     "url": "https://crates.io/crates/simd-adler32/0.3.10"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/skrifa@0.49.0",
+   "name": "skrifa",
+   "version": "0.49.0",
+   "purl": "pkg:cargo/skrifa@0.49.0",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "a7459fb60888ad9a5f367dd293fa2fb9df142cb451aa6bfd6cd66a7d6a9b739d"
+    }
+   ],
+   "licenses": [
+    {
+     "expression": "MIT OR Apache-2.0"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "vcs",
+     "url": "https://github.com/googlefonts/fontations"
+    },
+    {
+     "type": "distribution",
+     "url": "https://crates.io/crates/skrifa/0.49.0"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/smallvec@1.16.6",
+   "name": "smallvec",
+   "version": "1.16.6",
+   "purl": "pkg:cargo/smallvec@1.16.6",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "3244542535d5de959d90ec55d1b5ff0fd2bb7b1310223907d5f11932847f7b59"
+    }
+   ],
+   "licenses": [
+    {
+     "expression": "MIT OR Apache-2.0"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "vcs",
+     "url": "https://github.com/smallvec/smallvec"
+    },
+    {
+     "type": "distribution",
+     "url": "https://crates.io/crates/smallvec/1.16.6"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/smol_str@0.2.2",
+   "name": "smol_str",
+   "version": "0.2.2",
+   "purl": "pkg:cargo/smol_str@0.2.2",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "dd538fb6910ac1099850255cf94a94df6551fbdd602454387d0adb2d1ca6dead"
+    }
+   ],
+   "licenses": [
+    {
+     "expression": "MIT OR Apache-2.0"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "vcs",
+     "url": "https://github.com/rust-analyzer/smol_str"
+    },
+    {
+     "type": "distribution",
+     "url": "https://crates.io/crates/smol_str/0.2.2"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/stable_deref_trait@1.2.1",
+   "name": "stable_deref_trait",
+   "version": "1.2.1",
+   "purl": "pkg:cargo/stable_deref_trait@1.2.1",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "6ce2be8dc25455e1f91df71bfa12ad37d7af1092ae736f3a6cd0e37bc7810596"
+    }
+   ],
+   "licenses": [
+    {
+     "expression": "MIT OR Apache-2.0"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "vcs",
+     "url": "https://github.com/storyyeller/stable_deref_trait"
+    },
+    {
+     "type": "distribution",
+     "url": "https://crates.io/crates/stable_deref_trait/1.2.1"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/static_assertions@1.1.0",
+   "name": "static_assertions",
+   "version": "1.1.0",
+   "purl": "pkg:cargo/static_assertions@1.1.0",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "a2eb9349b6444b326872e140eb1cf5e7c522154d69e7a0ffb0fb81c06b37543f"
+    }
+   ],
+   "licenses": [
+    {
+     "expression": "MIT OR Apache-2.0"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "vcs",
+     "url": "https://github.com/nvzqz/static-assertions-rs"
+    },
+    {
+     "type": "distribution",
+     "url": "https://crates.io/crates/static_assertions/1.1.0"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/syn@2.0.119",
+   "name": "syn",
+   "version": "2.0.119",
+   "purl": "pkg:cargo/syn@2.0.119",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "872831b642d1a07999a962a351ed35b955ea2cfc8f3862091e2a240a84f17297"
+    }
+   ],
+   "licenses": [
+    {
+     "expression": "MIT OR Apache-2.0"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "vcs",
+     "url": "https://github.com/dtolnay/syn"
+    },
+    {
+     "type": "distribution",
+     "url": "https://crates.io/crates/syn/2.0.119"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/syn@3.0.10",
+   "name": "syn",
+   "version": "3.0.10",
+   "purl": "pkg:cargo/syn@3.0.10",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "4ae9ccbea3a7b0b09443036490c8f34a8b1b760fd345e5c0dae0aac718faea79"
+    }
+   ],
+   "licenses": [
+    {
+     "expression": "MIT OR Apache-2.0"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "vcs",
+     "url": "https://github.com/dtolnay/syn"
+    },
+    {
+     "type": "distribution",
+     "url": "https://crates.io/crates/syn/3.0.10"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/synstructure@0.14.0",
+   "name": "synstructure",
+   "version": "0.14.0",
+   "purl": "pkg:cargo/synstructure@0.14.0",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "901704edd0dfe137f1987838ee4f259e4e063c31371bdb423f7ae38ec6f77f02"
+    }
+   ],
+   "licenses": [
+    {
+     "expression": "MIT"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "vcs",
+     "url": "https://github.com/mystor/synstructure"
+    },
+    {
+     "type": "distribution",
+     "url": "https://crates.io/crates/synstructure/0.14.0"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/sys-locale@0.3.2",
+   "name": "sys-locale",
+   "version": "0.3.2",
+   "purl": "pkg:cargo/sys-locale@0.3.2",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "8eab9a99a024a169fe8a903cf9d4a3b3601109bcc13bd9e3c6fff259138626c4"
+    }
+   ],
+   "licenses": [
+    {
+     "expression": "MIT OR Apache-2.0"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "vcs",
+     "url": "https://github.com/1Password/sys-locale"
+    },
+    {
+     "type": "distribution",
+     "url": "https://crates.io/crates/sys-locale/0.3.2"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/thiserror@2.0.21",
+   "name": "thiserror",
+   "version": "2.0.21",
+   "purl": "pkg:cargo/thiserror@2.0.21",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "09e52cb86a36cede5cb101bf8908837b3e4c6e5e59fe7fd85c23fb56200d189e"
+    }
+   ],
+   "licenses": [
+    {
+     "expression": "MIT OR Apache-2.0"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "vcs",
+     "url": "https://github.com/dtolnay/thiserror"
+    },
+    {
+     "type": "distribution",
+     "url": "https://crates.io/crates/thiserror/2.0.21"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/thiserror-impl@2.0.21",
+   "name": "thiserror-impl",
+   "version": "2.0.21",
+   "purl": "pkg:cargo/thiserror-impl@2.0.21",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "fe5197923287db20a58125f0bc85c062f7f2c892de97b18c356f9efb14b28524"
+    }
+   ],
+   "licenses": [
+    {
+     "expression": "MIT OR Apache-2.0"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "vcs",
+     "url": "https://github.com/dtolnay/thiserror"
+    },
+    {
+     "type": "distribution",
+     "url": "https://crates.io/crates/thiserror-impl/2.0.21"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/tracing@0.1.44",
+   "name": "tracing",
+   "version": "0.1.44",
+   "purl": "pkg:cargo/tracing@0.1.44",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "63e71662fa4b2a2c3a26f570f037eb95bb1f85397f3cd8076caed2f026a6d100"
+    }
+   ],
+   "licenses": [
+    {
+     "expression": "MIT"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "vcs",
+     "url": "https://github.com/tokio-rs/tracing"
+    },
+    {
+     "type": "distribution",
+     "url": "https://crates.io/crates/tracing/0.1.44"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/tracing-core@0.1.36",
+   "name": "tracing-core",
+   "version": "0.1.36",
+   "purl": "pkg:cargo/tracing-core@0.1.36",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "db97caf9d906fbde555dd62fa95ddba9eecfd14cb388e4f491a66d74cd5fb79a"
+    }
+   ],
+   "licenses": [
+    {
+     "expression": "MIT"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "vcs",
+     "url": "https://github.com/tokio-rs/tracing"
+    },
+    {
+     "type": "distribution",
+     "url": "https://crates.io/crates/tracing-core/0.1.36"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/type-map@0.5.1",
+   "name": "type-map",
+   "version": "0.5.1",
+   "purl": "pkg:cargo/type-map@0.5.1",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "cb30dbbd9036155e74adad6812e9898d03ec374946234fbcebd5dfc7b9187b90"
+    }
+   ],
+   "licenses": [
+    {
+     "expression": "MIT OR Apache-2.0"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "vcs",
+     "url": "https://github.com/kardeiz/type-map"
+    },
+    {
+     "type": "distribution",
+     "url": "https://crates.io/crates/type-map/0.5.1"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/unicode-general-category@1.1.0",
+   "name": "unicode-general-category",
+   "version": "1.1.0",
+   "purl": "pkg:cargo/unicode-general-category@1.1.0",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "0b993bddc193ae5bd0d623b49ec06ac3e9312875fdae725a975c51db1cc1677f"
+    }
+   ],
+   "licenses": [
+    {
+     "expression": "Apache-2.0"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "vcs",
+     "url": "https://github.com/yeslogic/unicode-general-category"
+    },
+    {
+     "type": "distribution",
+     "url": "https://crates.io/crates/unicode-general-category/1.1.0"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/unicode-ident@1.0.27",
+   "name": "unicode-ident",
+   "version": "1.0.27",
+   "purl": "pkg:cargo/unicode-ident@1.0.27",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "a2c754d6c33795a1c324727428e5a7dedb5b06195f9890bdbcba760d3e246563"
+    }
+   ],
+   "licenses": [
+    {
+     "expression": "(MIT OR Apache-2.0) AND Unicode-3.0"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "vcs",
+     "url": "https://github.com/dtolnay/unicode-ident"
+    },
+    {
+     "type": "distribution",
+     "url": "https://crates.io/crates/unicode-ident/1.0.27"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/unicode-properties@0.1.5",
+   "name": "unicode-properties",
+   "version": "0.1.5",
+   "purl": "pkg:cargo/unicode-properties@0.1.5",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "993ad287eb20e8ba755312801cfe1413e0f25d604075863acaddca10b04c1833"
+    }
+   ],
+   "licenses": [
+    {
+     "expression": "(MIT OR Apache-2.0) AND Unicode-3.0"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "vcs",
+     "url": "https://github.com/unicode-rs/unicode-properties"
+    },
+    {
+     "type": "distribution",
+     "url": "https://crates.io/crates/unicode-properties/0.1.5"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/unicode-script@0.5.9",
+   "name": "unicode-script",
+   "version": "0.5.9",
+   "purl": "pkg:cargo/unicode-script@0.5.9",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "aa04c955db05429d464c74d495c1ee677e1866e783a4c3747f9c0cef7756cabf"
+    }
+   ],
+   "licenses": [
+    {
+     "expression": "MIT OR Apache-2.0"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "vcs",
+     "url": "https://github.com/unicode-rs/unicode-script"
+    },
+    {
+     "type": "distribution",
+     "url": "https://crates.io/crates/unicode-script/0.5.9"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/unicode-segmentation@1.14.0",
+   "name": "unicode-segmentation",
+   "version": "1.14.0",
+   "purl": "pkg:cargo/unicode-segmentation@1.14.0",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "8d309bcbf7a8c8c9b320728bfe9b8c49c0f177e26fd5bff47528db4cb7df8ddc"
+    }
+   ],
+   "licenses": [
+    {
+     "expression": "MIT OR Apache-2.0"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "vcs",
+     "url": "https://github.com/unicode-rs/unicode-segmentation"
+    },
+    {
+     "type": "distribution",
+     "url": "https://crates.io/crates/unicode-segmentation/1.14.0"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/unicode-width@0.2.3",
+   "name": "unicode-width",
+   "version": "0.2.3",
+   "purl": "pkg:cargo/unicode-width@0.2.3",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "ca718471876992059f251e33aafc334346ada08042b7661dd1fe313a9bced557"
+    }
+   ],
+   "licenses": [
+    {
+     "expression": "MIT OR Apache-2.0"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "vcs",
+     "url": "https://github.com/unicode-rs/unicode-width"
+    },
+    {
+     "type": "distribution",
+     "url": "https://crates.io/crates/unicode-width/0.2.3"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/uuid@1.29.3",
+   "name": "uuid",
+   "version": "1.29.3",
+   "purl": "pkg:cargo/uuid@1.29.3",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "3c14b15dffa2f4bd712103e857140aa04a4f2ff6e955c77d7eb8e53ee02a3b64"
+    }
+   ],
+   "licenses": [
+    {
+     "expression": "Apache-2.0 OR MIT"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "vcs",
+     "url": "https://github.com/uuid-rs/uuid"
+    },
+    {
+     "type": "distribution",
+     "url": "https://crates.io/crates/uuid/1.29.3"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/vello_common@0.4.0",
+   "name": "vello_common",
+   "version": "0.4.0",
+   "purl": "pkg:cargo/vello_common@0.4.0",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "6d9447018538224861c1bd825471dcc67ffa973c97de666bf6296b72dbb2f166"
+    }
+   ],
+   "licenses": [
+    {
+     "expression": "Apache-2.0 OR MIT"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "vcs",
+     "url": "https://github.com/linebender/vello"
+    },
+    {
+     "type": "distribution",
+     "url": "https://crates.io/crates/vello_common/0.4.0"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/vello_cpu@0.4.0",
+   "name": "vello_cpu",
+   "version": "0.4.0",
+   "purl": "pkg:cargo/vello_cpu@0.4.0",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "5d6b3db720c5d3aa8783cb1c042d8a77142df70bd0f742dc9005f6d6efe33ebf"
+    }
+   ],
+   "licenses": [
+    {
+     "expression": "Apache-2.0 OR MIT"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "vcs",
+     "url": "https://github.com/linebender/vello"
+    },
+    {
+     "type": "distribution",
+     "url": "https://crates.io/crates/vello_cpu/0.4.0"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/version_check@0.9.5",
+   "name": "version_check",
+   "version": "0.9.5",
+   "purl": "pkg:cargo/version_check@0.9.5",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "0b928f33d975fc6ad9f86c8f283853ad26bdd5b10b7f1542aa2fa15e2289105a"
+    }
+   ],
+   "licenses": [
+    {
+     "expression": "MIT OR Apache-2.0"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "vcs",
+     "url": "https://github.com/SergioBenitez/version_check"
+    },
+    {
+     "type": "distribution",
+     "url": "https://crates.io/crates/version_check/0.9.5"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/web-time@1.1.0",
+   "name": "web-time",
+   "version": "1.1.0",
+   "purl": "pkg:cargo/web-time@1.1.0",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "5a6580f308b1fad9207618087a65c04e7a10bc77e02c8e84e9b00dd4b12fa0bb"
+    }
+   ],
+   "licenses": [
+    {
+     "expression": "MIT OR Apache-2.0"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "vcs",
+     "url": "https://github.com/daxpedda/web-time"
+    },
+    {
+     "type": "distribution",
+     "url": "https://crates.io/crates/web-time/1.1.0"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/wgpu@30.0.0",
+   "name": "wgpu",
+   "version": "30.0.0",
+   "purl": "pkg:cargo/wgpu@30.0.0",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "6d8f4bd44d92da5270f03409dba9f952dab24f128e05d6a554926101d1bf9114"
+    }
+   ],
+   "licenses": [
+    {
+     "expression": "MIT OR Apache-2.0"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "vcs",
+     "url": "https://github.com/gfx-rs/wgpu"
+    },
+    {
+     "type": "distribution",
+     "url": "https://crates.io/crates/wgpu/30.0.0"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/wgpu-core@30.0.2",
+   "name": "wgpu-core",
+   "version": "30.0.2",
+   "purl": "pkg:cargo/wgpu-core@30.0.2",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "ad661da2ee99f208c30090b585284b2ab5b8bf2358ddf2d2215592808ec62f1a"
+    }
+   ],
+   "licenses": [
+    {
+     "expression": "MIT OR Apache-2.0"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "vcs",
+     "url": "https://github.com/gfx-rs/wgpu"
+    },
+    {
+     "type": "distribution",
+     "url": "https://crates.io/crates/wgpu-core/30.0.2"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/wgpu-core-deps-windows-linux-android@30.0.2",
+   "name": "wgpu-core-deps-windows-linux-android",
+   "version": "30.0.2",
+   "purl": "pkg:cargo/wgpu-core-deps-windows-linux-android@30.0.2",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "1331b08fa2362c5d454eccc4448e6e4f01eccfea569a00e310adbfc4415f2bdc"
+    }
+   ],
+   "licenses": [
+    {
+     "expression": "MIT OR Apache-2.0"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "vcs",
+     "url": "https://github.com/gfx-rs/wgpu"
+    },
+    {
+     "type": "distribution",
+     "url": "https://crates.io/crates/wgpu-core-deps-windows-linux-android/30.0.2"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/wgpu-hal@30.0.2",
+   "name": "wgpu-hal",
+   "version": "30.0.2",
+   "purl": "pkg:cargo/wgpu-hal@30.0.2",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "a57452fe453658e141aafdb09de1028afa498805fab518238ddf372a518813ff"
+    }
+   ],
+   "licenses": [
+    {
+     "expression": "MIT OR Apache-2.0"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "vcs",
+     "url": "https://github.com/gfx-rs/wgpu"
+    },
+    {
+     "type": "distribution",
+     "url": "https://crates.io/crates/wgpu-hal/30.0.2"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/wgpu-naga-bridge@30.0.2",
+   "name": "wgpu-naga-bridge",
+   "version": "30.0.2",
+   "purl": "pkg:cargo/wgpu-naga-bridge@30.0.2",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "44a62ead68aad7cd40ac9e2cd2b8ec64f32dfbad2765f429b9fb74b8b735869f"
+    }
+   ],
+   "licenses": [
+    {
+     "expression": "MIT OR Apache-2.0"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "vcs",
+     "url": "https://github.com/gfx-rs/wgpu"
+    },
+    {
+     "type": "distribution",
+     "url": "https://crates.io/crates/wgpu-naga-bridge/30.0.2"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/wgpu-types@30.0.2",
+   "name": "wgpu-types",
+   "version": "30.0.2",
+   "purl": "pkg:cargo/wgpu-types@30.0.2",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "a9f6ee0bd50f5ab79fb8c25e3f33afb27126f034af4ba5909c7a0967058659e6"
+    }
+   ],
+   "licenses": [
+    {
+     "expression": "MIT OR Apache-2.0"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "vcs",
+     "url": "https://github.com/gfx-rs/wgpu"
+    },
+    {
+     "type": "distribution",
+     "url": "https://crates.io/crates/wgpu-types/30.0.2"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/windows@0.62.2",
+   "name": "windows",
+   "version": "0.62.2",
+   "purl": "pkg:cargo/windows@0.62.2",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "527fadee13e0c05939a6a05d5bd6eec6cd2e3dbd648b9f8e447c6518133d8580"
+    }
+   ],
+   "licenses": [
+    {
+     "expression": "MIT OR Apache-2.0"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "vcs",
+     "url": "https://github.com/microsoft/windows-rs"
+    },
+    {
+     "type": "distribution",
+     "url": "https://crates.io/crates/windows/0.62.2"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/windows-collections@0.3.2",
+   "name": "windows-collections",
+   "version": "0.3.2",
+   "purl": "pkg:cargo/windows-collections@0.3.2",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "23b2d95af1a8a14a3c7367e1ed4fc9c20e0a26e79551b1454d72583c97cc6610"
+    }
+   ],
+   "licenses": [
+    {
+     "expression": "MIT OR Apache-2.0"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "vcs",
+     "url": "https://github.com/microsoft/windows-rs"
+    },
+    {
+     "type": "distribution",
+     "url": "https://crates.io/crates/windows-collections/0.3.2"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/windows-core@0.62.2",
+   "name": "windows-core",
+   "version": "0.62.2",
+   "purl": "pkg:cargo/windows-core@0.62.2",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "b8e83a14d34d0623b51dce9581199302a221863196a1dde71a7663a4c2be9deb"
+    }
+   ],
+   "licenses": [
+    {
+     "expression": "MIT OR Apache-2.0"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "vcs",
+     "url": "https://github.com/microsoft/windows-rs"
+    },
+    {
+     "type": "distribution",
+     "url": "https://crates.io/crates/windows-core/0.62.2"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/windows-future@0.3.2",
+   "name": "windows-future",
+   "version": "0.3.2",
+   "purl": "pkg:cargo/windows-future@0.3.2",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "e1d6f90251fe18a279739e78025bd6ddc52a7e22f921070ccdc67dde84c605cb"
+    }
+   ],
+   "licenses": [
+    {
+     "expression": "MIT OR Apache-2.0"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "vcs",
+     "url": "https://github.com/microsoft/windows-rs"
+    },
+    {
+     "type": "distribution",
+     "url": "https://crates.io/crates/windows-future/0.3.2"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/windows-implement@0.60.2",
+   "name": "windows-implement",
+   "version": "0.60.2",
+   "purl": "pkg:cargo/windows-implement@0.60.2",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "053e2e040ab57b9dc951b72c264860db7eb3b0200ba345b4e4c3b14f67855ddf"
+    }
+   ],
+   "licenses": [
+    {
+     "expression": "MIT OR Apache-2.0"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "vcs",
+     "url": "https://github.com/microsoft/windows-rs"
+    },
+    {
+     "type": "distribution",
+     "url": "https://crates.io/crates/windows-implement/0.60.2"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/windows-interface@0.59.3",
+   "name": "windows-interface",
+   "version": "0.59.3",
+   "purl": "pkg:cargo/windows-interface@0.59.3",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "3f316c4a2570ba26bbec722032c4099d8c8bc095efccdc15688708623367e358"
+    }
+   ],
+   "licenses": [
+    {
+     "expression": "MIT OR Apache-2.0"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "vcs",
+     "url": "https://github.com/microsoft/windows-rs"
+    },
+    {
+     "type": "distribution",
+     "url": "https://crates.io/crates/windows-interface/0.59.3"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/windows-link@0.2.1",
+   "name": "windows-link",
+   "version": "0.2.1",
+   "purl": "pkg:cargo/windows-link@0.2.1",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "f0805222e57f7521d6a62e36fa9163bc891acd422f971defe97d64e70d0a4fe5"
+    }
+   ],
+   "licenses": [
+    {
+     "expression": "MIT OR Apache-2.0"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "vcs",
+     "url": "https://github.com/microsoft/windows-rs"
+    },
+    {
+     "type": "distribution",
+     "url": "https://crates.io/crates/windows-link/0.2.1"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/windows-numerics@0.3.1",
+   "name": "windows-numerics",
+   "version": "0.3.1",
+   "purl": "pkg:cargo/windows-numerics@0.3.1",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "6e2e40844ac143cdb44aead537bbf727de9b044e107a0f1220392177d15b0f26"
+    }
+   ],
+   "licenses": [
+    {
+     "expression": "MIT OR Apache-2.0"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "vcs",
+     "url": "https://github.com/microsoft/windows-rs"
+    },
+    {
+     "type": "distribution",
+     "url": "https://crates.io/crates/windows-numerics/0.3.1"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/windows-result@0.4.1",
+   "name": "windows-result",
+   "version": "0.4.1",
+   "purl": "pkg:cargo/windows-result@0.4.1",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "7781fa89eaf60850ac3d2da7af8e5242a5ea78d1a11c49bf2910bb5a73853eb5"
+    }
+   ],
+   "licenses": [
+    {
+     "expression": "MIT OR Apache-2.0"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "vcs",
+     "url": "https://github.com/microsoft/windows-rs"
+    },
+    {
+     "type": "distribution",
+     "url": "https://crates.io/crates/windows-result/0.4.1"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/windows-strings@0.5.1",
+   "name": "windows-strings",
+   "version": "0.5.1",
+   "purl": "pkg:cargo/windows-strings@0.5.1",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "7837d08f69c77cf6b07689544538e017c1bfcf57e34b4c0ff58e6c2cd3b37091"
+    }
+   ],
+   "licenses": [
+    {
+     "expression": "MIT OR Apache-2.0"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "vcs",
+     "url": "https://github.com/microsoft/windows-rs"
+    },
+    {
+     "type": "distribution",
+     "url": "https://crates.io/crates/windows-strings/0.5.1"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/windows-sys@0.52.0",
+   "name": "windows-sys",
+   "version": "0.52.0",
+   "purl": "pkg:cargo/windows-sys@0.52.0",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "282be5f36a8ce781fad8c8ae18fa3f9beff57ec1b52cb3de0789201425d9a33d"
+    }
+   ],
+   "licenses": [
+    {
+     "expression": "MIT OR Apache-2.0"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "vcs",
+     "url": "https://github.com/microsoft/windows-rs"
+    },
+    {
+     "type": "distribution",
+     "url": "https://crates.io/crates/windows-sys/0.52.0"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/windows-sys@0.61.2",
+   "name": "windows-sys",
+   "version": "0.61.2",
+   "purl": "pkg:cargo/windows-sys@0.61.2",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "ae137229bcbd6cdf0f7b80a31df61766145077ddf49416a728b02cb3921ff3fc"
+    }
+   ],
+   "licenses": [
+    {
+     "expression": "MIT OR Apache-2.0"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "vcs",
+     "url": "https://github.com/microsoft/windows-rs"
+    },
+    {
+     "type": "distribution",
+     "url": "https://crates.io/crates/windows-sys/0.61.2"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/windows-targets@0.52.6",
+   "name": "windows-targets",
+   "version": "0.52.6",
+   "purl": "pkg:cargo/windows-targets@0.52.6",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "9b724f72796e036ab90c1021d4780d4d3d648aca59e491e6b98e725b84e99973"
+    }
+   ],
+   "licenses": [
+    {
+     "expression": "MIT OR Apache-2.0"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "vcs",
+     "url": "https://github.com/microsoft/windows-rs"
+    },
+    {
+     "type": "distribution",
+     "url": "https://crates.io/crates/windows-targets/0.52.6"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/windows-threading@0.2.1",
+   "name": "windows-threading",
+   "version": "0.2.1",
+   "purl": "pkg:cargo/windows-threading@0.2.1",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "3949bd5b99cafdf1c7ca86b43ca564028dfe27d66958f2470940f73d86d75b37"
+    }
+   ],
+   "licenses": [
+    {
+     "expression": "MIT OR Apache-2.0"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "vcs",
+     "url": "https://github.com/microsoft/windows-rs"
+    },
+    {
+     "type": "distribution",
+     "url": "https://crates.io/crates/windows-threading/0.2.1"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/windows_x86_64_msvc@0.52.6",
+   "name": "windows_x86_64_msvc",
+   "version": "0.52.6",
+   "purl": "pkg:cargo/windows_x86_64_msvc@0.52.6",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "589f6da84c646204747d1270a2a5661ea66ed1cced2631d546fdfb155959f9ec"
+    }
+   ],
+   "licenses": [
+    {
+     "expression": "MIT OR Apache-2.0"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "vcs",
+     "url": "https://github.com/microsoft/windows-rs"
+    },
+    {
+     "type": "distribution",
+     "url": "https://crates.io/crates/windows_x86_64_msvc/0.52.6"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/winit@0.30.13",
+   "name": "winit",
+   "version": "0.30.13",
+   "purl": "pkg:cargo/winit@0.30.13",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "a6755fa58a9f8350bd1e472d4c3fcc25f824ec358933bba33306d0b63df5978d"
+    }
+   ],
+   "licenses": [
+    {
+     "expression": "Apache-2.0"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "vcs",
+     "url": "https://github.com/rust-windowing/winit"
+    },
+    {
+     "type": "distribution",
+     "url": "https://crates.io/crates/winit/0.30.13"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/yoke@0.8.4",
+   "name": "yoke",
+   "version": "0.8.4",
+   "purl": "pkg:cargo/yoke@0.8.4",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "417ef3fcf6c300b7dbd25c85531a746931c02ad536f3cf4786ed1e88223340b3"
+    }
+   ],
+   "licenses": [
+    {
+     "expression": "Unicode-3.0"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "vcs",
+     "url": "https://github.com/unicode-org/icu4x"
+    },
+    {
+     "type": "distribution",
+     "url": "https://crates.io/crates/yoke/0.8.4"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/yoke-derive@0.8.4",
+   "name": "yoke-derive",
+   "version": "0.8.4",
+   "purl": "pkg:cargo/yoke-derive@0.8.4",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "ec8ebde2db3681e8c9980cc27822030e68752690ddfa9473e739aeb4dbde6d71"
+    }
+   ],
+   "licenses": [
+    {
+     "expression": "Unicode-3.0"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "vcs",
+     "url": "https://github.com/unicode-org/icu4x"
+    },
+    {
+     "type": "distribution",
+     "url": "https://crates.io/crates/yoke-derive/0.8.4"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/zerocopy@0.8.66",
+   "name": "zerocopy",
+   "version": "0.8.66",
+   "purl": "pkg:cargo/zerocopy@0.8.66",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "cba8a86aee14fc8cc6c208af60854b3d4ab7185a9a369a12c648faa2716ff42a"
+    }
+   ],
+   "licenses": [
+    {
+     "expression": "BSD-2-Clause OR Apache-2.0 OR MIT"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "vcs",
+     "url": "https://github.com/google/zerocopy"
+    },
+    {
+     "type": "distribution",
+     "url": "https://crates.io/crates/zerocopy/0.8.66"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/zerocopy-derive@0.8.66",
+   "name": "zerocopy-derive",
+   "version": "0.8.66",
+   "purl": "pkg:cargo/zerocopy-derive@0.8.66",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "f89bca3b96ceb3cfcb4572790402f977442270d252b9a8504ebc258760c55f94"
+    }
+   ],
+   "licenses": [
+    {
+     "expression": "BSD-2-Clause OR Apache-2.0 OR MIT"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "vcs",
+     "url": "https://github.com/google/zerocopy"
+    },
+    {
+     "type": "distribution",
+     "url": "https://crates.io/crates/zerocopy-derive/0.8.66"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/zerofrom@0.1.8",
+   "name": "zerofrom",
+   "version": "0.1.8",
+   "purl": "pkg:cargo/zerofrom@0.1.8",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "0ec05a11813ea801ff6d75110ad09cd0824ddba17dfe17128ea0d5f68e6c5272"
+    }
+   ],
+   "licenses": [
+    {
+     "expression": "Unicode-3.0"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "vcs",
+     "url": "https://github.com/unicode-org/icu4x"
+    },
+    {
+     "type": "distribution",
+     "url": "https://crates.io/crates/zerofrom/0.1.8"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/zerofrom-derive@0.1.8",
+   "name": "zerofrom-derive",
+   "version": "0.1.8",
+   "purl": "pkg:cargo/zerofrom-derive@0.1.8",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "f75b4683f6c7f45248d4d64056a24298c6281e0993356d7d1b4a1a962ef10d4a"
+    }
+   ],
+   "licenses": [
+    {
+     "expression": "Unicode-3.0"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "vcs",
+     "url": "https://github.com/unicode-org/icu4x"
+    },
+    {
+     "type": "distribution",
+     "url": "https://crates.io/crates/zerofrom-derive/0.1.8"
+    }
+   ]
+  }
+ ]
+}
