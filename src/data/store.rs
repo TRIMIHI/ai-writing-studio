@@ -186,6 +186,31 @@ pub enum SaveError {
     EmptyTitle,
     IdSpaceExhausted,
     Commit(CommitError),
+    /// An earlier commit has an unknown outcome; call `reconcile` first.
+    NeedsReconcile,
+}
+
+/// Result of reading back after an unknown outcome (F04-04).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Reconciled {
+    NothingPending,
+    /// The commit is durable; `revision` is the revision it created, if any.
+    Committed { revision: Option<RevisionId> },
+    /// The commit is not durable; one retry is safe.
+    NotCommitted,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ReconcileError {
+    Load(LoadError),
+    /// The medium holds a different record under the same ID.
+    Mismatch,
+}
+
+#[derive(Debug)]
+struct Pending {
+    changes: Vec<Change>,
+    revision: Option<RevisionId>,
 }
 
 /// One open project.
@@ -193,6 +218,7 @@ pub enum SaveError {
 pub struct Store<B: Backend> {
     backend: B,
     image: Image,
+    pending: Option<Pending>,
 }
 
 impl<B: Backend> Store<B> {
@@ -208,13 +234,13 @@ impl<B: Backend> Store<B> {
         let changes = [Change::PutProject(record)];
         backend.commit(&changes).map_err(OpenError::Commit)?;
         let image = Image::applied(None, &changes).ok_or(OpenError::Commit(CommitError::Failed(Failure::Invalid)))?;
-        Ok(Self { backend, image })
+        Ok(Self { backend, image, pending: None })
     }
 
     /// Open an existing project.
     pub fn open(backend: B) -> Result<Self, OpenError> {
         let image = backend.load().map_err(OpenError::Load)?.ok_or(OpenError::NoProject)?;
-        Ok(Self { backend, image })
+        Ok(Self { backend, image, pending: None })
     }
 
     pub fn project_id(&self) -> ProjectId {
@@ -249,7 +275,7 @@ impl<B: Backend> Store<B> {
         let mut ids = self.allocator();
         let id = ids.allocate().ok_or(SaveError::IdSpaceExhausted)?;
         let chapter = ChapterRecord { id, title: title.to_owned(), head: None };
-        self.commit(vec![self.project_change(&ids), Change::PutChapter(chapter)])?;
+        self.commit(vec![self.project_change(&ids), Change::PutChapter(chapter)], None)?;
         Ok(id)
     }
 
@@ -267,7 +293,7 @@ impl<B: Backend> Store<B> {
             schema_version: SCHEMA_VERSION,
         };
         let head = ChapterRecord { head: Some(id), ..record };
-        self.commit(vec![self.project_change(&ids), Change::PutRevision(revision), Change::PutChapter(head)])?;
+        self.commit(vec![self.project_change(&ids), Change::PutRevision(revision), Change::PutChapter(head)], Some(id))?;
         Ok(id)
     }
 
@@ -280,11 +306,56 @@ impl<B: Backend> Store<B> {
     }
 
     /// Commit, and change the in-memory view only after a durable acknowledgement.
-    fn commit(&mut self, changes: Vec<Change>) -> Result<(), SaveError> {
+    /// An unknown outcome is remembered; no further commit runs until `reconcile`.
+    fn commit(&mut self, changes: Vec<Change>, revision: Option<RevisionId>) -> Result<(), SaveError> {
+        if self.pending.is_some() {
+            return Err(SaveError::NeedsReconcile);
+        }
         let next = Image::applied(Some(&self.image), &changes).ok_or(SaveError::Commit(CommitError::Failed(Failure::Invalid)))?;
-        self.backend.commit(&changes).map_err(SaveError::Commit)?;
-        self.image = next;
-        Ok(())
+        match self.backend.commit(&changes) {
+            Ok(()) => {
+                self.image = next;
+                Ok(())
+            }
+            Err(CommitError::Unknown) => {
+                self.pending = Some(Pending { changes, revision });
+                Err(SaveError::Commit(CommitError::Unknown))
+            }
+            Err(e) => Err(SaveError::Commit(e)),
+        }
+    }
+
+    /// Read the medium back and decide whether the pending commit is durable,
+    /// comparing every record it wrote (IDs and full content), never retrying blindly.
+    pub fn reconcile(&mut self) -> Result<Reconciled, ReconcileError> {
+        let Some(pending) = self.pending.take() else {
+            return Ok(Reconciled::NothingPending);
+        };
+        let loaded = match self.backend.load() {
+            Ok(Some(image)) => image,
+            Ok(None) => {
+                self.pending = Some(pending);
+                return Err(ReconcileError::Load(LoadError::Corrupt));
+            }
+            Err(e) => {
+                self.pending = Some(pending);
+                return Err(ReconcileError::Load(e));
+            }
+        };
+        match Image::applied(Some(&loaded), &pending.changes) {
+            Some(after) if after == loaded => {
+                self.image = loaded;
+                Ok(Reconciled::Committed { revision: pending.revision })
+            }
+            Some(_) => {
+                self.image = loaded;
+                Ok(Reconciled::NotCommitted)
+            }
+            None => {
+                self.pending = Some(pending);
+                Err(ReconcileError::Mismatch)
+            }
+        }
     }
 }
 

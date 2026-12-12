@@ -5,7 +5,7 @@
 //! can offer a retry or a safe copy; an unknown outcome needs reconciliation
 //! before any retry (W1 §5.3).
 use super::id::{ChapterId, RevisionId};
-use super::store::{Backend, CommitError, Failure, SaveError, Store};
+use super::store::{Backend, CommitError, Failure, Reconciled, SaveError, Store};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SaveState {
@@ -105,8 +105,26 @@ impl ChapterEditor {
             }
             Err(SaveError::Commit(CommitError::Unknown)) => SaveState::OutcomeUnknown,
             Err(SaveError::Commit(CommitError::Failed(failure))) => SaveState::Failed(failure),
+            Err(SaveError::NeedsReconcile) => SaveState::OutcomeUnknown,
             Err(_) => SaveState::Failed(Failure::Invalid),
         };
+        self.state
+    }
+
+    /// After an unknown outcome: read back, then mark saved or allow one retry.
+    /// On a read error the state stays `OutcomeUnknown`.
+    pub fn reconcile<B: Backend>(&mut self, store: &mut Store<B>) -> SaveState {
+        match store.reconcile() {
+            Ok(Reconciled::Committed { revision: Some(revision) })
+                if store.revision(revision).is_some_and(|r| r.chapter() == self.chapter) =>
+            {
+                let saved = store.revision(revision).is_some_and(|r| r.text() == self.buffer);
+                self.base = Some(revision);
+                self.state = if saved { SaveState::Saved } else { SaveState::Dirty };
+            }
+            Ok(Reconciled::NotCommitted) if self.state == SaveState::OutcomeUnknown => self.state = SaveState::Dirty,
+            Ok(_) | Err(_) => {}
+        }
         self.state
     }
 }
@@ -220,5 +238,106 @@ mod tests {
         assert_eq!(editor.finish_save(ticket, &mut store), SaveState::Failed(Failure::PermissionDenied));
         assert_eq!(editor.buffer(), "x");
         assert_eq!(editor.offers(), &[Offer::Retry, Offer::SaveCopy]);
+    }
+}
+
+#[cfg(test)]
+mod reconcile_tests {
+    use super::*;
+    use crate::data::fake::{Fault, FaultyBackend};
+    use crate::data::store::{Backend, Reconciled, Store};
+
+    fn setup() -> (FaultyBackend, Store<FaultyBackend>, ChapterEditor) {
+        let medium = FaultyBackend::new();
+        let mut store = Store::create(medium.clone()).unwrap();
+        let chapter = store.add_chapter("Chương 1").unwrap();
+        let editor = ChapterEditor::open(&store, chapter).unwrap();
+        (medium, store, editor)
+    }
+
+    fn revisions(medium: &FaultyBackend) -> usize {
+        medium.load().unwrap().unwrap().revisions.len()
+    }
+
+    fn save_with(fault: Fault) -> (FaultyBackend, Store<FaultyBackend>, ChapterEditor) {
+        let (medium, mut store, mut editor) = setup();
+        editor.edit("Lâm Phong mở mắt.");
+        medium.inject(fault);
+        let ticket = editor.begin_save().unwrap();
+        assert_eq!(editor.finish_save(ticket, &mut store), SaveState::OutcomeUnknown);
+        (medium, store, editor)
+    }
+
+    // W1-A05: unknown outcome that did commit: reconcile marks saved, no retry.
+    #[test]
+    fn w1_a05_unknown_outcome_committed_means_no_retry() {
+        let (medium, mut store, mut editor) = save_with(Fault::UnknownApplied);
+        assert!(editor.begin_save().is_none(), "no blind retry before reconciliation");
+        assert_eq!(editor.reconcile(&mut store), SaveState::Saved);
+        assert!(editor.begin_save().is_none());
+        assert_eq!(revisions(&medium), 1);
+        let head = store.head(editor.chapter()).unwrap();
+        assert_eq!(editor.base(), Some(head));
+        assert_eq!(store.revision(head).unwrap().text(), "Lâm Phong mở mắt.");
+    }
+
+    // W1-A05: unknown outcome that did not commit: reconcile allows one retry.
+    #[test]
+    fn w1_a05_unknown_outcome_not_committed_allows_one_retry() {
+        let (medium, mut store, mut editor) = save_with(Fault::UnknownNotApplied);
+        assert_eq!(editor.reconcile(&mut store), SaveState::Dirty);
+        assert_eq!(revisions(&medium), 0);
+        let ticket = editor.begin_save().unwrap();
+        assert_eq!(editor.finish_save(ticket, &mut store), SaveState::Saved);
+        assert_eq!(revisions(&medium), 1);
+    }
+
+    // W1-A05: each injection point, ten times: never a duplicate revision.
+    #[test]
+    fn w1_a05_never_duplicate_revision() {
+        for fault in [Fault::UnknownApplied, Fault::UnknownNotApplied] {
+            for _ in 0..10 {
+                let (medium, mut store, mut editor) = save_with(fault);
+                if editor.reconcile(&mut store) == SaveState::Dirty {
+                    let ticket = editor.begin_save().unwrap();
+                    editor.finish_save(ticket, &mut store);
+                }
+                assert_eq!(editor.state(), SaveState::Saved);
+                assert_eq!(revisions(&medium), 1, "{fault:?}");
+                let reopened = Store::open(medium.clone()).unwrap();
+                let head = reopened.head(editor.chapter()).unwrap();
+                assert_eq!(reopened.revision(head).unwrap().text(), "Lâm Phong mở mắt.");
+            }
+        }
+    }
+
+    // The store itself refuses any commit until the unknown outcome is reconciled.
+    #[test]
+    fn w1_a05_store_refuses_commit_until_reconciled() {
+        let (_medium, mut store, editor) = save_with(Fault::UnknownApplied);
+        assert_eq!(store.add_chapter("Chương 2"), Err(SaveError::NeedsReconcile));
+        assert_eq!(store.save_revision(editor.chapter(), None, "x"), Err(SaveError::NeedsReconcile));
+        assert!(matches!(store.reconcile(), Ok(Reconciled::Committed { revision: Some(_) })));
+        assert!(store.add_chapter("Chương 2").is_ok());
+    }
+
+    // An unknown outcome on adding a chapter reconciles the same way.
+    #[test]
+    fn w1_a05_unknown_add_chapter_reconciles() {
+        let medium = FaultyBackend::new();
+        let mut store = Store::create(medium.clone()).unwrap();
+        medium.inject(Fault::UnknownNotApplied);
+        assert_eq!(store.add_chapter("Chương 1"), Err(SaveError::Commit(CommitError::Unknown)));
+        assert_eq!(store.reconcile(), Ok(Reconciled::NotCommitted));
+        let chapter = store.add_chapter("Chương 1").unwrap();
+        assert_eq!(store.chapters_titled("Chương 1"), vec![chapter]);
+    }
+
+    // Reconciling with nothing pending is a no-op.
+    #[test]
+    fn w1_a05_reconcile_without_pending_is_noop() {
+        let (_medium, mut store, mut editor) = setup();
+        assert_eq!(store.reconcile(), Ok(Reconciled::NothingPending));
+        assert_eq!(editor.reconcile(&mut store), SaveState::Saved);
     }
 }
