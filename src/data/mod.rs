@@ -4,3 +4,4 @@
 //! Plan: `docs/superpowers/plans/2026-12-11-w1-durable-project.md`.
 //! Core RC1 is called, never edited. Standard library only.
 pub mod id;
+pub mod store;

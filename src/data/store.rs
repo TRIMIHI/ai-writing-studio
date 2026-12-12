@@ -1,0 +1,385 @@
+//! The durable project store over a pluggable backend (W1 §4–§5).
+//!
+//! The backend is the durability seam: production code will use an on-disk backend,
+//! tests use [`MemoryBackend`] and fault-injecting fakes. A commit either returns
+//! `Ok` (durably acknowledged), `Failed` (known not committed) or `Unknown`.
+//! The store only changes its own view after `Ok`.
+use super::id::{BranchId, ChapterId, IdAllocator, ProjectId, RevisionId};
+use std::collections::BTreeMap;
+use std::sync::{Arc, Mutex};
+
+/// Schema version recorded in every revision and in the project record.
+pub const SCHEMA_VERSION: u32 = 1;
+
+/// The project-level record: identity and the next ID serial.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ProjectRecord {
+    pub project: ProjectId,
+    pub branch: BranchId,
+    pub next_serial: u64,
+    pub schema_version: u32,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ChapterRecord {
+    pub id: ChapterId,
+    pub title: String,
+    pub head: Option<RevisionId>,
+}
+
+/// An immutable committed revision of one chapter.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Revision {
+    id: RevisionId,
+    chapter: ChapterId,
+    branch: BranchId,
+    parent: Option<RevisionId>,
+    text: String,
+    created_unix_ms: u64,
+    schema_version: u32,
+}
+
+impl Revision {
+    pub fn id(&self) -> RevisionId {
+        self.id
+    }
+    pub fn chapter(&self) -> ChapterId {
+        self.chapter
+    }
+    pub fn branch(&self) -> BranchId {
+        self.branch
+    }
+    pub fn parent(&self) -> Option<RevisionId> {
+        self.parent
+    }
+    pub fn text(&self) -> &str {
+        &self.text
+    }
+    pub fn created_unix_ms(&self) -> u64 {
+        self.created_unix_ms
+    }
+    pub fn schema_version(&self) -> u32 {
+        self.schema_version
+    }
+}
+
+/// One record change inside an atomic commit.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Change {
+    PutProject(ProjectRecord),
+    PutChapter(ChapterRecord),
+    PutRevision(Revision),
+}
+
+/// Everything a backend holds for one project.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Image {
+    pub project: ProjectRecord,
+    pub chapters: BTreeMap<ChapterId, ChapterRecord>,
+    pub revisions: BTreeMap<RevisionId, Revision>,
+}
+
+impl Image {
+    /// Apply a change set to a copy and return it; `None` if the set is invalid
+    /// (no project record, or it would rewrite a committed revision).
+    pub fn applied(base: Option<&Image>, changes: &[Change]) -> Option<Image> {
+        let mut image = base.cloned();
+        for change in changes {
+            match change {
+                Change::PutProject(record) => match &mut image {
+                    Some(image) => image.project = record.clone(),
+                    None => {
+                        image = Some(Image { project: record.clone(), chapters: BTreeMap::new(), revisions: BTreeMap::new() })
+                    }
+                },
+                Change::PutChapter(record) => {
+                    image.as_mut()?.chapters.insert(record.id, record.clone());
+                }
+                Change::PutRevision(revision) => {
+                    let image = image.as_mut()?;
+                    if let Some(existing) = image.revisions.get(&revision.id) {
+                        if existing != revision {
+                            return None;
+                        }
+                    }
+                    image.revisions.insert(revision.id, revision.clone());
+                }
+            }
+        }
+        image
+    }
+}
+
+/// Why a commit did not get a durable acknowledgement.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CommitError {
+    /// Known not committed.
+    Failed(Failure),
+    /// May or may not be committed: reconcile before any retry (F04-04).
+    Unknown,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Failure {
+    Io,
+    DiskFull,
+    PermissionDenied,
+    Invalid,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LoadError {
+    Io,
+    Corrupt,
+}
+
+/// The durability seam.
+pub trait Backend {
+    /// Read the durable state back, as after a reopen.
+    fn load(&self) -> Result<Option<Image>, LoadError>;
+    /// Apply all changes atomically. `Ok` means durably acknowledged.
+    fn commit(&mut self, changes: &[Change]) -> Result<(), CommitError>;
+}
+
+/// An in-memory medium. Clones share the same medium, so dropping a store and
+/// opening another on a clone behaves like close and reopen.
+#[derive(Debug, Clone, Default)]
+pub struct MemoryBackend {
+    medium: Arc<Mutex<Option<Image>>>,
+}
+
+impl MemoryBackend {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    fn lock(&self) -> std::sync::MutexGuard<'_, Option<Image>> {
+        self.medium.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+}
+
+impl Backend for MemoryBackend {
+    fn load(&self) -> Result<Option<Image>, LoadError> {
+        Ok(self.lock().clone())
+    }
+
+    fn commit(&mut self, changes: &[Change]) -> Result<(), CommitError> {
+        let mut medium = self.lock();
+        let next = Image::applied(medium.as_ref(), changes).ok_or(CommitError::Failed(Failure::Invalid))?;
+        *medium = Some(next);
+        Ok(())
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum OpenError {
+    NoProject,
+    AlreadyExists,
+    Load(LoadError),
+    Commit(CommitError),
+    IdSpaceExhausted,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SaveError {
+    UnknownChapter,
+    EmptyTitle,
+    IdSpaceExhausted,
+    Commit(CommitError),
+}
+
+/// One open project.
+#[derive(Debug)]
+pub struct Store<B: Backend> {
+    backend: B,
+    image: Image,
+}
+
+impl<B: Backend> Store<B> {
+    /// Create a new project on an empty medium.
+    pub fn create(mut backend: B) -> Result<Self, OpenError> {
+        if backend.load().map_err(OpenError::Load)?.is_some() {
+            return Err(OpenError::AlreadyExists);
+        }
+        let project = ProjectId::generate();
+        let mut ids = IdAllocator::new(project);
+        let branch = ids.allocate().ok_or(OpenError::IdSpaceExhausted)?;
+        let record = ProjectRecord { project, branch, next_serial: ids.next_serial(), schema_version: SCHEMA_VERSION };
+        let changes = [Change::PutProject(record)];
+        backend.commit(&changes).map_err(OpenError::Commit)?;
+        let image = Image::applied(None, &changes).ok_or(OpenError::Commit(CommitError::Failed(Failure::Invalid)))?;
+        Ok(Self { backend, image })
+    }
+
+    /// Open an existing project.
+    pub fn open(backend: B) -> Result<Self, OpenError> {
+        let image = backend.load().map_err(OpenError::Load)?.ok_or(OpenError::NoProject)?;
+        Ok(Self { backend, image })
+    }
+
+    pub fn project_id(&self) -> ProjectId {
+        self.image.project.project
+    }
+
+    pub fn branch_id(&self) -> BranchId {
+        self.image.project.branch
+    }
+
+    pub fn head(&self, chapter: ChapterId) -> Option<RevisionId> {
+        self.image.chapters.get(&chapter)?.head
+    }
+
+    pub fn revision(&self, id: RevisionId) -> Option<&Revision> {
+        self.image.revisions.get(&id)
+    }
+
+    /// Chapters in this project with exactly this title.
+    pub fn chapters_titled(&self, title: &str) -> Vec<ChapterId> {
+        self.image.chapters.values().filter(|c| c.title == title).map(|c| c.id).collect()
+    }
+
+    pub fn add_chapter(&mut self, title: &str) -> Result<ChapterId, SaveError> {
+        if title.trim().is_empty() {
+            return Err(SaveError::EmptyTitle);
+        }
+        let mut ids = self.allocator();
+        let id = ids.allocate().ok_or(SaveError::IdSpaceExhausted)?;
+        let chapter = ChapterRecord { id, title: title.to_owned(), head: None };
+        self.commit(vec![self.project_change(&ids), Change::PutChapter(chapter)])?;
+        Ok(id)
+    }
+
+    pub fn save_revision(&mut self, chapter: ChapterId, base: Option<RevisionId>, text: &str) -> Result<RevisionId, SaveError> {
+        let record = self.image.chapters.get(&chapter).ok_or(SaveError::UnknownChapter)?.clone();
+        let mut ids = self.allocator();
+        let id = ids.allocate().ok_or(SaveError::IdSpaceExhausted)?;
+        let revision = Revision {
+            id,
+            chapter,
+            branch: self.branch_id(),
+            parent: base,
+            text: text.to_owned(),
+            created_unix_ms: now_unix_ms(),
+            schema_version: SCHEMA_VERSION,
+        };
+        let head = ChapterRecord { head: Some(id), ..record };
+        self.commit(vec![self.project_change(&ids), Change::PutRevision(revision), Change::PutChapter(head)])?;
+        Ok(id)
+    }
+
+    fn allocator(&self) -> IdAllocator {
+        IdAllocator::resume(self.project_id(), self.image.project.next_serial)
+    }
+
+    fn project_change(&self, ids: &IdAllocator) -> Change {
+        Change::PutProject(ProjectRecord { next_serial: ids.next_serial(), ..self.image.project.clone() })
+    }
+
+    /// Commit, and change the in-memory view only after a durable acknowledgement.
+    fn commit(&mut self, changes: Vec<Change>) -> Result<(), SaveError> {
+        let next = Image::applied(Some(&self.image), &changes).ok_or(SaveError::Commit(CommitError::Failed(Failure::Invalid)))?;
+        self.backend.commit(&changes).map_err(SaveError::Commit)?;
+        self.image = next;
+        Ok(())
+    }
+}
+
+fn now_unix_ms() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| u64::try_from(d.as_millis()).unwrap_or(u64::MAX))
+        .unwrap_or(0)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const SAMPLES: [&str; 3] = [
+        "Chương một: Trời vừa hửng sáng, Lâm Phong bước ra khỏi động phủ.",
+        "Chapter one: the morning fog lifted over the valley.",
+        "第一章：晨雾散去，山谷里传来钟声。🙂",
+    ];
+
+    // W1-A01: create, save, close, reopen: same IDs and exact text.
+    #[test]
+    fn w1_a01_save_close_reopen_keeps_ids_text_and_revision() {
+        let medium = MemoryBackend::new();
+        let (project, branch, chapters, revisions) = {
+            let mut store = Store::create(medium.clone()).unwrap();
+            let mut chapters = Vec::new();
+            let mut revisions = Vec::new();
+            for (i, text) in SAMPLES.iter().enumerate() {
+                let chapter = store.add_chapter(&format!("Chương {}", i + 1)).unwrap();
+                let rev = store.save_revision(chapter, None, text).unwrap();
+                chapters.push(chapter);
+                revisions.push(rev);
+            }
+            (store.project_id(), store.branch_id(), chapters, revisions)
+        }; // store dropped = closed
+        let store = Store::open(medium).unwrap();
+        assert_eq!(store.project_id(), project);
+        assert_eq!(store.branch_id(), branch);
+        for ((chapter, rev), text) in chapters.iter().zip(&revisions).zip(SAMPLES) {
+            assert_eq!(store.head(*chapter), Some(*rev));
+            let r = store.revision(*rev).unwrap();
+            assert_eq!(r.text(), text);
+            assert_eq!(r.chapter(), *chapter);
+            assert_eq!(r.branch(), branch);
+            assert_eq!(r.schema_version(), SCHEMA_VERSION);
+        }
+    }
+
+    // W1-A01: a committed revision never changes; a new save makes a new revision.
+    #[test]
+    fn w1_a01_revision_is_immutable_after_commit() {
+        let medium = MemoryBackend::new();
+        let mut store = Store::create(medium.clone()).unwrap();
+        let chapter = store.add_chapter("Mở đầu").unwrap();
+        let first = store.save_revision(chapter, None, SAMPLES[0]).unwrap();
+        let second = store.save_revision(chapter, Some(first), SAMPLES[1]).unwrap();
+        assert_ne!(first, second);
+        drop(store);
+        let store = Store::open(medium).unwrap();
+        assert_eq!(store.revision(first).unwrap().text(), SAMPLES[0]);
+        assert_eq!(store.revision(second).unwrap().text(), SAMPLES[1]);
+        assert_eq!(store.revision(second).unwrap().parent(), Some(first));
+        assert_eq!(store.head(chapter), Some(second));
+    }
+
+    // W1-A01: the one MVP branch has a persistent ID that every revision records.
+    #[test]
+    fn w1_a01_default_branch_has_persistent_id() {
+        let medium = MemoryBackend::new();
+        let branch = Store::create(medium.clone()).unwrap().branch_id();
+        let store = Store::open(medium).unwrap();
+        assert_eq!(store.branch_id(), branch);
+        assert_eq!(branch.project(), store.project_id());
+    }
+
+    // W1-A02: lookup by title stays inside one project.
+    #[test]
+    fn w1_a02_lookup_by_name_never_crosses_project() {
+        let mut a = Store::create(MemoryBackend::new()).unwrap();
+        let mut b = Store::create(MemoryBackend::new()).unwrap();
+        let ca = a.add_chapter("Chương 1").unwrap();
+        let cb = b.add_chapter("Chương 1").unwrap();
+        assert_ne!(ca, cb);
+        assert_eq!(a.chapters_titled("Chương 1"), vec![ca]);
+        assert_eq!(b.chapters_titled("Chương 1"), vec![cb]);
+        // An ID from another project is unknown here, never resolved.
+        assert!(a.head(cb).is_none());
+        assert_eq!(a.save_revision(cb, None, "x"), Err(SaveError::UnknownChapter));
+    }
+
+    #[test]
+    fn w1_a01_open_empty_medium_is_refused() {
+        assert_eq!(Store::open(MemoryBackend::new()).err(), Some(OpenError::NoProject));
+    }
+
+    #[test]
+    fn w1_a01_empty_chapter_title_is_refused() {
+        let mut store = Store::create(MemoryBackend::new()).unwrap();
+        assert_eq!(store.add_chapter("  "), Err(SaveError::EmptyTitle));
+    }
+}

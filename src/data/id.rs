@@ -153,7 +153,7 @@ impl IdAllocator {
     }
 
     /// The next ID, or `None` once the serial space is used up (state unchanged).
-    pub fn next<K: Kind>(&mut self) -> Option<Id<K>> {
+    pub fn allocate<K: Kind>(&mut self) -> Option<Id<K>> {
         let serial = self.next;
         self.next = serial.checked_add(1)?;
         Some(Id { project: self.project, serial, kind: PhantomData })
@@ -177,8 +177,8 @@ mod tests {
     fn w1_a01_ids_round_trip_through_text() {
         let project = ProjectId::generate();
         let mut ids = IdAllocator::new(project);
-        let chapter: ChapterId = ids.next().unwrap();
-        let revision: RevisionId = ids.next().unwrap();
+        let chapter: ChapterId = ids.allocate().unwrap();
+        let revision: RevisionId = ids.allocate().unwrap();
         assert_eq!(ProjectId::parse(&project.to_string()), Some(project));
         assert_eq!(ChapterId::parse(&chapter.to_string()), Some(chapter));
         assert_eq!(RevisionId::parse(&revision.to_string()), Some(revision));
@@ -188,7 +188,7 @@ mod tests {
     #[test]
     fn w1_a01_id_text_keeps_its_kind() {
         let mut ids = IdAllocator::new(ProjectId::generate());
-        let chapter: ChapterId = ids.next().unwrap();
+        let chapter: ChapterId = ids.allocate().unwrap();
         assert_eq!(RevisionId::parse(&chapter.to_string()), None);
         assert_eq!(ChapterId::parse("not an id"), None);
         assert_eq!(ChapterId::parse(""), None);
@@ -199,8 +199,8 @@ mod tests {
     fn w1_a02_same_name_in_two_projects_gives_different_ids() {
         let mut a = IdAllocator::new(ProjectId::generate());
         let mut b = IdAllocator::new(ProjectId::generate());
-        let ca: ChapterId = a.next().unwrap();
-        let cb: ChapterId = b.next().unwrap();
+        let ca: ChapterId = a.allocate().unwrap();
+        let cb: ChapterId = b.allocate().unwrap();
         assert_ne!(ca, cb);
         assert_ne!(ca.project(), cb.project());
     }
@@ -216,11 +216,11 @@ mod tests {
     fn w1_a01_allocator_never_repeats_and_resumes() {
         let project = ProjectId::generate();
         let mut ids = IdAllocator::new(project);
-        let first: ChapterId = ids.next().unwrap();
-        let second: ChapterId = ids.next().unwrap();
+        let first: ChapterId = ids.allocate().unwrap();
+        let second: ChapterId = ids.allocate().unwrap();
         assert_ne!(first, second);
         let mut resumed = IdAllocator::resume(project, ids.next_serial());
-        let third: ChapterId = resumed.next().unwrap();
+        let third: ChapterId = resumed.allocate().unwrap();
         assert_ne!(third, first);
         assert_ne!(third, second);
     }
@@ -228,6 +228,6 @@ mod tests {
     #[test]
     fn w1_a01_allocator_overflow_is_refused() {
         let mut ids = IdAllocator::resume(ProjectId::generate(), u64::MAX);
-        assert_eq!(ids.next::<ChapterKind>(), None);
+        assert_eq!(ids.allocate::<ChapterKind>(), None);
     }
 }
