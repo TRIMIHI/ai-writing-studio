@@ -7,7 +7,7 @@
 //! durable. A failed `commit()` is reported as an unknown outcome; the next load
 //! reopens the database (redb repairs it) and reads back. Every open checks the
 //! whole file's integrity, so a damaged file fails closed instead of being trusted.
-use super::store::{Backend, Change, ChapterRecord, CommitError, Failure, Image, LoadError, ProjectRecord, Revision, Snapshot};
+use super::store::{Backend, Change, ChapterRecord, CommitError, Failure, Image, LoadError, ProjectRecord, Revision, Snapshot, SourceRecord};
 use redb::{ConcurrencyMode, Database, ReadOnlyDatabase, ReadableDatabase, ReadableTable, TableDefinition};
 use std::fs::{File, OpenOptions};
 use std::path::{Path, PathBuf};
@@ -19,6 +19,7 @@ const META: TableDefinition<&str, &[u8]> = TableDefinition::new("meta");
 const CHAPTERS: TableDefinition<u64, &[u8]> = TableDefinition::new("chapters");
 const REVISIONS: TableDefinition<u64, &[u8]> = TableDefinition::new("revisions");
 const SNAPSHOTS: TableDefinition<u64, &[u8]> = TableDefinition::new("snapshots");
+const SOURCES: TableDefinition<u64, &[u8]> = TableDefinition::new("sources");
 const PROJECT_KEY: &str = "project";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -167,11 +168,13 @@ impl DiskBackend {
         let chapters = read_table(txn, CHAPTERS, |b| ChapterRecord::decode(b, pid), |c| c.id.serial())?;
         let revisions = read_table(txn, REVISIONS, |b| Revision::decode(b, pid), |r| r.id().serial())?;
         let snapshots = read_table(txn, SNAPSHOTS, |b| Snapshot::decode(b, pid), |s| s.id().serial())?;
+        let sources = read_table(txn, SOURCES, |b| SourceRecord::decode(b, pid), |s| s.id().serial())?;
         Ok(Some(Image {
             project,
             chapters: chapters.into_iter().map(|c| (c.id, c)).collect(),
             revisions: revisions.into_iter().map(|r| (r.id(), r)).collect(),
             snapshots: snapshots.into_iter().map(|s| (s.id(), s)).collect(),
+            sources: sources.into_iter().map(|s| (s.id(), s)).collect(),
         }))
     }
 }
@@ -242,12 +245,14 @@ impl Backend for DiskBackend {
             let mut chapters = txn.open_table(CHAPTERS).map_err(table_error)?;
             let mut revisions = txn.open_table(REVISIONS).map_err(table_error)?;
             let mut snapshots = txn.open_table(SNAPSHOTS).map_err(table_error)?;
+            let mut sources = txn.open_table(SOURCES).map_err(table_error)?;
             for change in changes {
                 let result = match change {
                     Change::PutProject(p) => meta.insert(PROJECT_KEY, p.encode().as_slice()).map(drop),
                     Change::PutChapter(c) => chapters.insert(c.id.serial(), c.encode().as_slice()).map(drop),
                     Change::PutRevision(r) => revisions.insert(r.id().serial(), r.encode().as_slice()).map(drop),
                     Change::PutSnapshot(s) => snapshots.insert(s.id().serial(), s.encode().as_slice()).map(drop),
+                    Change::PutSource(s) => sources.insert(s.id().serial(), s.encode().as_slice()).map(drop),
                 };
                 result.map_err(|e| fail(&e))?;
             }

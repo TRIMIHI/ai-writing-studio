@@ -34,6 +34,9 @@ impl Writer {
         self.u64(v.len() as u64);
         self.0.extend_from_slice(v.as_bytes());
     }
+    pub(crate) fn bytes32(&mut self, v: &[u8; 32]) {
+        self.0.extend_from_slice(v);
+    }
     pub(crate) fn finish(self) -> Vec<u8> {
         self.0
     }
@@ -79,6 +82,9 @@ impl<'a> Reader<'a> {
     pub(crate) fn str(&mut self) -> Option<String> {
         let len = usize::try_from(self.u64()?).ok()?;
         String::from_utf8(self.take(len)?.to_vec()).ok()
+    }
+    pub(crate) fn bytes32(&mut self) -> Option<[u8; 32]> {
+        self.array()
     }
     /// True when every byte was read.
     pub(crate) fn end(&self) -> bool {

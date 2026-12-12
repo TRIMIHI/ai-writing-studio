@@ -5,7 +5,7 @@
 //! `Ok` (durably acknowledged), `Failed` (known not committed) or `Unknown`.
 //! The store only changes its own view after `Ok`.
 use super::codec::{Reader, Writer};
-use super::id::{BranchId, ChapterId, Id, IdAllocator, Kind, ProjectId, RevisionId, SnapshotId};
+use super::id::{BranchId, ChapterId, Id, IdAllocator, Kind, ProjectId, RevisionId, SnapshotId, SourceId};
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
 
@@ -81,6 +81,60 @@ impl Snapshot {
     }
     pub fn created_unix_ms(&self) -> u64 {
         self.created_unix_ms
+    }
+}
+
+/// An imported external file: its content lives in `sources/<sha256 hex>` inside
+/// the project folder; this record is the only visible reference to it (W1 §5).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SourceRecord {
+    id: SourceId,
+    name: String,
+    sha256: [u8; 32],
+    size: u64,
+    created_unix_ms: u64,
+}
+
+impl SourceRecord {
+    pub fn id(&self) -> SourceId {
+        self.id
+    }
+    /// The file name the user imported, for display only.
+    pub fn name(&self) -> &str {
+        &self.name
+    }
+    pub fn sha256(&self) -> &[u8; 32] {
+        &self.sha256
+    }
+    pub fn size(&self) -> u64 {
+        self.size
+    }
+    pub fn created_unix_ms(&self) -> u64 {
+        self.created_unix_ms
+    }
+
+    pub(crate) fn encode(&self) -> Vec<u8> {
+        let mut w = Writer::new();
+        w.u8(RECORD_FORMAT);
+        w.u64(self.id.serial());
+        w.str(&self.name);
+        w.bytes32(&self.sha256);
+        w.u64(self.size);
+        w.u64(self.created_unix_ms);
+        w.finish()
+    }
+
+    pub(crate) fn decode(bytes: &[u8], project: ProjectId) -> Option<Self> {
+        let mut r = Reader::new(bytes);
+        start(&mut r)?;
+        let record = SourceRecord {
+            id: read_id(&mut r, project)?,
+            name: r.str()?,
+            sha256: r.bytes32()?,
+            size: r.u64()?,
+            created_unix_ms: r.u64()?,
+        };
+        done(&r, record)
     }
 }
 
@@ -208,6 +262,7 @@ pub enum Change {
     PutChapter(ChapterRecord),
     PutRevision(Revision),
     PutSnapshot(Snapshot),
+    PutSource(SourceRecord),
 }
 
 /// Everything a backend holds for one project.
@@ -217,6 +272,7 @@ pub struct Image {
     pub chapters: BTreeMap<ChapterId, ChapterRecord>,
     pub revisions: BTreeMap<RevisionId, Revision>,
     pub snapshots: BTreeMap<SnapshotId, Snapshot>,
+    pub sources: BTreeMap<SourceId, SourceRecord>,
 }
 
 impl Image {
@@ -234,6 +290,7 @@ impl Image {
                             chapters: BTreeMap::new(),
                             revisions: BTreeMap::new(),
                             snapshots: BTreeMap::new(),
+                            sources: BTreeMap::new(),
                         })
                     }
                 },
@@ -253,6 +310,13 @@ impl Image {
                         return None;
                     }
                     image.snapshots.insert(snapshot.id, snapshot.clone());
+                }
+                Change::PutSource(source) => {
+                    let image = image.as_mut()?;
+                    if image.sources.get(&source.id).is_some_and(|existing| existing != source) {
+                        return None;
+                    }
+                    image.sources.insert(source.id, source.clone());
                 }
             }
         }
@@ -459,6 +523,11 @@ impl<B: Backend> Store<B> {
         self.access
     }
 
+    /// True while an earlier commit has an unknown outcome (see `reconcile`).
+    pub fn needs_reconcile(&self) -> bool {
+        self.pending.is_some()
+    }
+
     pub fn project_id(&self) -> ProjectId {
         self.image.project.project
     }
@@ -517,6 +586,28 @@ impl<B: Backend> Store<B> {
     }
 
     /// Record the current head revision of each chapter, in the given order.
+    /// Record an imported file whose content is already published under
+    /// `sources/<sha256 hex>`. Use `stage::import_source`, which publishes first.
+    pub fn add_source(&mut self, name: &str, sha256: [u8; 32], size: u64) -> Result<SourceId, SaveError> {
+        if name.trim().is_empty() {
+            return Err(SaveError::EmptyTitle);
+        }
+        let mut ids = self.allocator();
+        let id = ids.allocate().ok_or(SaveError::IdSpaceExhausted)?;
+        let source = SourceRecord { id, name: name.to_owned(), sha256, size, created_unix_ms: now_unix_ms() };
+        self.commit(vec![self.project_change(&ids), Change::PutSource(source)], None)?;
+        Ok(id)
+    }
+
+    pub fn source(&self, id: SourceId) -> Option<&SourceRecord> {
+        self.image.sources.get(&id)
+    }
+
+    /// Every imported file, in import order.
+    pub fn sources(&self) -> impl Iterator<Item = &SourceRecord> {
+        self.image.sources.values()
+    }
+
     pub fn create_snapshot(&mut self, chapters: &[ChapterId]) -> Result<SnapshotId, SaveError> {
         if chapters.is_empty() {
             return Err(SaveError::EmptySnapshot);
@@ -855,5 +946,18 @@ mod record_tests {
         snap[9] = 0xff; // entry count far beyond the bytes present
         assert_eq!(Snapshot::decode(&snap, pid), None);
         assert_eq!(ProjectRecord::decode(&p.encode()[..20]), None);
+    }
+
+    #[test]
+    fn w1_a14_source_record_round_trips_and_rejects_trailing_bytes() {
+        let project = ProjectId::generate();
+        let mut ids = IdAllocator::new(project);
+        let source =
+            SourceRecord { id: ids.allocate().unwrap(), name: "Ghi chép.txt".into(), sha256: [7; 32], size: 42, created_unix_ms: 9 };
+        let bytes = source.encode();
+        assert_eq!(SourceRecord::decode(&bytes, project), Some(source));
+        let mut longer = bytes;
+        longer.push(0);
+        assert_eq!(SourceRecord::decode(&longer, project), None);
     }
 }
