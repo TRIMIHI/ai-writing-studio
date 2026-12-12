@@ -229,6 +229,16 @@ id = "C07-R08"
 plan = "docs/superpowers/plans/2026-12-09-core-c07.md"
 text = "Debug output redacts Project, Chapter, Source, Registry and Proposal contents."
 
+[[requirement]]
+id = "W1-A01"
+plan = "docs/superpowers/plans/2026-12-11-w1-durable-project.md"
+text = "Project, branch, chapter and revision IDs and exact text survive save, close and reopen; persistent IDs are never Core Scope."
+
+[[requirement]]
+id = "W1-A02"
+plan = "docs/superpowers/plans/2026-12-11-w1-durable-project.md"
+text = "Same names in two projects give different IDs; nothing resolves across projects by name."
+
 [tests]
 "proposal::tests::foreign_project_and_registry" = ["C06-R01", "C06-R04"]
 "proposal::tests::invalid_unicode_and_size" = ["C06-R02", "C06-R06"]
@@ -284,3 +294,10 @@ text = "Debug output redacts Project, Chapter, Source, Registry and Proposal con
 "writing::tests::undo_redo_exact_unicode_and_monotonic_revision" = ["C03-R05"]
 "writing::tests::unicode_exact_and_noop" = ["C01-R03", "C01-R07"]
 "writing::tests::unknown_chapter_rejected" = ["C01-R04"]
+"data::id::tests::w1_a01_ids_are_not_core_scope" = ["W1-A01"]
+"data::id::tests::w1_a01_ids_round_trip_through_text" = ["W1-A01"]
+"data::id::tests::w1_a01_id_text_keeps_its_kind" = ["W1-A01"]
+"data::id::tests::w1_a02_same_name_in_two_projects_gives_different_ids" = ["W1-A02"]
+"data::id::tests::w1_a02_generated_project_ids_are_distinct" = ["W1-A02"]
+"data::id::tests::w1_a01_allocator_never_repeats_and_resumes" = ["W1-A01"]
+"data::id::tests::w1_a01_allocator_overflow_is_refused" = ["W1-A01"]
