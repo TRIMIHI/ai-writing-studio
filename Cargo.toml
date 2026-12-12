@@ -6,3 +6,5 @@ rust-version = "1.95"
 publish = false
 
 [dependencies]
+# W1 durable store (owner chose redb, 2026-12-12). Exact pin; vendored in vendor/ so CI stays offline.
+redb = { version = "=5.0.1", default-features = false, features = ["std"] }

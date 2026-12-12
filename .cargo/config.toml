@@ -1,0 +1,7 @@
+# Build only from the vendored copies in vendor/ (no network), so the
+# zero-cost CI can stay offline. Refresh with: cargo vendor --locked vendor
+[source.crates-io]
+replace-with = "vendored-sources"
+
+[source.vendored-sources]
+directory = "vendor"
