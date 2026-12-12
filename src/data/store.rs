@@ -4,7 +4,7 @@
 //! tests use [`MemoryBackend`] and fault-injecting fakes. A commit either returns
 //! `Ok` (durably acknowledged), `Failed` (known not committed) or `Unknown`.
 //! The store only changes its own view after `Ok`.
-use super::id::{BranchId, ChapterId, IdAllocator, ProjectId, RevisionId};
+use super::id::{BranchId, ChapterId, IdAllocator, ProjectId, RevisionId, SnapshotId};
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
 
@@ -63,12 +63,33 @@ impl Revision {
     }
 }
 
+/// An immutable record naming exact chapter revisions in order (W1 §4.3).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Snapshot {
+    id: SnapshotId,
+    entries: Vec<(ChapterId, RevisionId)>,
+    created_unix_ms: u64,
+}
+
+impl Snapshot {
+    pub fn id(&self) -> SnapshotId {
+        self.id
+    }
+    pub fn entries(&self) -> &[(ChapterId, RevisionId)] {
+        &self.entries
+    }
+    pub fn created_unix_ms(&self) -> u64 {
+        self.created_unix_ms
+    }
+}
+
 /// One record change inside an atomic commit.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Change {
     PutProject(ProjectRecord),
     PutChapter(ChapterRecord),
     PutRevision(Revision),
+    PutSnapshot(Snapshot),
 }
 
 /// Everything a backend holds for one project.
@@ -77,6 +98,7 @@ pub struct Image {
     pub project: ProjectRecord,
     pub chapters: BTreeMap<ChapterId, ChapterRecord>,
     pub revisions: BTreeMap<RevisionId, Revision>,
+    pub snapshots: BTreeMap<SnapshotId, Snapshot>,
 }
 
 impl Image {
@@ -89,7 +111,12 @@ impl Image {
                 Change::PutProject(record) => match &mut image {
                     Some(image) => image.project = record.clone(),
                     None => {
-                        image = Some(Image { project: record.clone(), chapters: BTreeMap::new(), revisions: BTreeMap::new() })
+                        image = Some(Image {
+                            project: record.clone(),
+                            chapters: BTreeMap::new(),
+                            revisions: BTreeMap::new(),
+                            snapshots: BTreeMap::new(),
+                        })
                     }
                 },
                 Change::PutChapter(record) => {
@@ -101,6 +128,13 @@ impl Image {
                         return None;
                     }
                     image.revisions.insert(revision.id, revision.clone());
+                }
+                Change::PutSnapshot(snapshot) => {
+                    let image = image.as_mut()?;
+                    if image.snapshots.get(&snapshot.id).is_some_and(|existing| existing != snapshot) {
+                        return None;
+                    }
+                    image.snapshots.insert(snapshot.id, snapshot.clone());
                 }
             }
         }
@@ -197,6 +231,8 @@ pub enum OpenError {
     Load(LoadError),
     Commit(CommitError),
     IdSpaceExhausted,
+    /// Written by an older version: back up, then migrate with explicit approval.
+    NeedsMigration { found: u32 },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -211,6 +247,10 @@ pub enum SaveError {
     Conflict,
     /// This handle opened the project read-only.
     ReadOnly,
+    EmptySnapshot,
+    /// A chapter named in a snapshot has no saved revision yet.
+    NoRevision,
+    DuplicateChapter,
 }
 
 /// Whether this handle may write (W1 §5.4: one writer per project).
@@ -288,7 +328,12 @@ impl<B: Backend> Store<B> {
     /// Open an existing project: writable if the writer lock is free, otherwise read-only.
     pub fn open(mut backend: B) -> Result<Self, OpenError> {
         let image = backend.load().map_err(OpenError::Load)?.ok_or(OpenError::NoProject)?;
-        let access = if backend.try_lock_writer() { Access::Write } else { Access::ReadOnly };
+        let found = image.project.schema_version;
+        if found < SCHEMA_VERSION {
+            return Err(OpenError::NeedsMigration { found });
+        }
+        let newer = found > SCHEMA_VERSION;
+        let access = if !newer && backend.try_lock_writer() { Access::Write } else { Access::ReadOnly };
         Ok(Self { backend, image, pending: None, access })
     }
 
@@ -351,6 +396,35 @@ impl<B: Backend> Store<B> {
         let head = ChapterRecord { head: Some(id), ..record };
         self.commit(vec![self.project_change(&ids), Change::PutRevision(revision), Change::PutChapter(head)], Some(id))?;
         Ok(id)
+    }
+
+    /// Record the current head revision of each chapter, in the given order.
+    pub fn create_snapshot(&mut self, chapters: &[ChapterId]) -> Result<SnapshotId, SaveError> {
+        if chapters.is_empty() {
+            return Err(SaveError::EmptySnapshot);
+        }
+        let mut entries = Vec::with_capacity(chapters.len());
+        for chapter in chapters {
+            let record = self.image.chapters.get(chapter).ok_or(SaveError::UnknownChapter)?;
+            if entries.iter().any(|(c, _)| c == chapter) {
+                return Err(SaveError::DuplicateChapter);
+            }
+            entries.push((*chapter, record.head.ok_or(SaveError::NoRevision)?));
+        }
+        let mut ids = self.allocator();
+        let id = ids.allocate().ok_or(SaveError::IdSpaceExhausted)?;
+        let snapshot = Snapshot { id, entries, created_unix_ms: now_unix_ms() };
+        self.commit(vec![self.project_change(&ids), Change::PutSnapshot(snapshot)], None)?;
+        Ok(id)
+    }
+
+    pub fn snapshot(&self, id: SnapshotId) -> Option<&Snapshot> {
+        self.image.snapshots.get(&id)
+    }
+
+    /// The exact texts a snapshot names, in its order; `None` if any revision is missing.
+    pub fn snapshot_texts(&self, id: SnapshotId) -> Option<Vec<&str>> {
+        self.snapshot(id)?.entries.iter().map(|(_, rev)| self.revision(*rev).map(Revision::text)).collect()
     }
 
     fn allocator(&self) -> IdAllocator {
@@ -515,5 +589,94 @@ mod tests {
     fn w1_a01_empty_chapter_title_is_refused() {
         let mut store = Store::create(MemoryBackend::new()).unwrap();
         assert_eq!(store.add_chapter("  "), Err(SaveError::EmptyTitle));
+    }
+}
+
+#[cfg(test)]
+mod schema_tests {
+    use super::*;
+
+    fn medium_with_schema(version: u32) -> MemoryBackend {
+        let mut medium = MemoryBackend::new();
+        let project = ProjectId::generate();
+        let mut ids = IdAllocator::new(project);
+        let branch = ids.allocate().unwrap();
+        let record = ProjectRecord { project, branch, next_serial: ids.next_serial(), schema_version: version };
+        medium.commit(&[Change::PutProject(record)]).unwrap();
+        medium
+    }
+
+    // W1-A12: a project written by a newer version is never written by this one.
+    #[test]
+    fn w1_a12_newer_schema_refused_for_write() {
+        let medium = medium_with_schema(SCHEMA_VERSION + 1);
+        let mut store = Store::open(medium.clone()).unwrap();
+        assert_eq!(store.access(), Access::ReadOnly);
+        assert_eq!(store.add_chapter("Chương 1"), Err(SaveError::ReadOnly));
+        assert_eq!(medium.load().unwrap().unwrap().project.schema_version, SCHEMA_VERSION + 1);
+        // It did not take the writer lock either.
+        let mut other = medium.clone();
+        assert!(other.try_lock_writer());
+    }
+
+    // W1-A12: an older schema is not opened until it is backed up and migrated with approval.
+    #[test]
+    fn w1_a12_older_schema_needs_backup_and_approval() {
+        let medium = medium_with_schema(SCHEMA_VERSION - 1);
+        assert_eq!(Store::open(medium.clone()).err(), Some(OpenError::NeedsMigration { found: SCHEMA_VERSION - 1 }));
+        assert_eq!(medium.load().unwrap().unwrap().project.schema_version, SCHEMA_VERSION - 1);
+    }
+}
+
+#[cfg(test)]
+mod snapshot_tests {
+    use super::*;
+
+    // W1-A14: a snapshot reads back the exact revisions it names, in order, after reopen.
+    #[test]
+    fn w1_a14_snapshot_reads_back_exact_revisions_after_reopen() {
+        let medium = MemoryBackend::new();
+        let mut store = Store::create(medium.clone()).unwrap();
+        let one = store.add_chapter("Chương 1").unwrap();
+        let two = store.add_chapter("Chương 2").unwrap();
+        let r1 = store.save_revision(one, None, "một").unwrap();
+        let r2 = store.save_revision(two, None, "hai").unwrap();
+        let snap = store.create_snapshot(&[two, one]).unwrap();
+        store.save_revision(one, Some(r1), "một (sửa sau)").unwrap();
+        drop(store);
+        let store = Store::open(medium).unwrap();
+        let snapshot = store.snapshot(snap).unwrap();
+        assert_eq!(snapshot.entries(), &[(two, r2), (one, r1)]);
+        assert_eq!(store.snapshot_texts(snap).unwrap(), vec!["hai", "một"]);
+    }
+
+    // W1-A14: a stored snapshot record cannot be rewritten.
+    #[test]
+    fn w1_a14_snapshot_record_is_immutable() {
+        let medium = MemoryBackend::new();
+        let mut store = Store::create(medium.clone()).unwrap();
+        let one = store.add_chapter("Chương 1").unwrap();
+        let r1 = store.save_revision(one, None, "một").unwrap();
+        let snap = store.create_snapshot(&[one]).unwrap();
+        let mut forged = store.snapshot(snap).unwrap().clone();
+        forged.entries.clear();
+        let mut writer = medium.clone();
+        assert_eq!(writer.commit(&[Change::PutSnapshot(forged)]), Err(CommitError::Failed(Failure::Invalid)));
+        drop(store);
+        let store = Store::open(medium).unwrap();
+        assert_eq!(store.snapshot(snap).unwrap().entries(), &[(one, r1)]);
+    }
+
+    #[test]
+    fn w1_a14_snapshot_needs_saved_known_distinct_chapters() {
+        let mut store = Store::create(MemoryBackend::new()).unwrap();
+        let one = store.add_chapter("Chương 1").unwrap();
+        assert_eq!(store.create_snapshot(&[]), Err(SaveError::EmptySnapshot));
+        assert_eq!(store.create_snapshot(&[one]), Err(SaveError::NoRevision));
+        store.save_revision(one, None, "một").unwrap();
+        assert_eq!(store.create_snapshot(&[one, one]), Err(SaveError::DuplicateChapter));
+        let mut other = Store::create(MemoryBackend::new()).unwrap();
+        let foreign = other.add_chapter("Chương 1").unwrap();
+        assert_eq!(store.create_snapshot(&[foreign]), Err(SaveError::UnknownChapter));
     }
 }
