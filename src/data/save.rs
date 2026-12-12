@@ -14,6 +14,10 @@ pub enum SaveState {
     Saving,
     Failed(Failure),
     OutcomeUnknown,
+    /// The chapter changed under this editor; nothing was overwritten.
+    Conflict,
+    /// The project is open read-only here.
+    ReadOnly,
 }
 
 /// Actions the UI may offer after a failed save.
@@ -72,6 +76,7 @@ impl ChapterEditor {
     pub fn offers(&self) -> &'static [Offer] {
         match self.state {
             SaveState::Failed(_) => &[Offer::Retry, Offer::SaveCopy],
+            SaveState::Conflict | SaveState::ReadOnly => &[Offer::SaveCopy],
             _ => &[],
         }
     }
@@ -92,7 +97,11 @@ impl ChapterEditor {
                 self.state = SaveState::Saving;
                 Some(SaveTicket { text: self.buffer.clone(), base: self.base })
             }
-            SaveState::Saved | SaveState::Saving | SaveState::OutcomeUnknown => None,
+            SaveState::Saved
+            | SaveState::Saving
+            | SaveState::OutcomeUnknown
+            | SaveState::Conflict
+            | SaveState::ReadOnly => None,
         }
     }
 
@@ -106,6 +115,8 @@ impl ChapterEditor {
             Err(SaveError::Commit(CommitError::Unknown)) => SaveState::OutcomeUnknown,
             Err(SaveError::Commit(CommitError::Failed(failure))) => SaveState::Failed(failure),
             Err(SaveError::NeedsReconcile) => SaveState::OutcomeUnknown,
+            Err(SaveError::Conflict) => SaveState::Conflict,
+            Err(SaveError::ReadOnly) => SaveState::ReadOnly,
             Err(_) => SaveState::Failed(Failure::Invalid),
         };
         self.state
@@ -339,5 +350,67 @@ mod reconcile_tests {
         let (_medium, mut store, mut editor) = setup();
         assert_eq!(store.reconcile(), Ok(Reconciled::NothingPending));
         assert_eq!(editor.reconcile(&mut store), SaveState::Saved);
+    }
+}
+
+#[cfg(test)]
+mod writer_tests {
+    use super::*;
+    use crate::data::store::{Access, MemoryBackend, OpenError, Store};
+
+    // W1-A06: a save against a stale base revision is a conflict, never an overwrite.
+    #[test]
+    fn w1_a06_stale_base_revision_is_conflict_not_overwrite() {
+        let medium = MemoryBackend::new();
+        let mut store = Store::create(medium.clone()).unwrap();
+        let chapter = store.add_chapter("Chương 1").unwrap();
+        let first = store.save_revision(chapter, None, "gốc").unwrap();
+        let mut a = ChapterEditor::open(&store, chapter).unwrap();
+        let mut b = ChapterEditor::open(&store, chapter).unwrap();
+        a.edit("bản của A");
+        let ticket = a.begin_save().unwrap();
+        assert_eq!(a.finish_save(ticket, &mut store), SaveState::Saved);
+        b.edit("bản của B");
+        let ticket = b.begin_save().unwrap();
+        assert_eq!(b.finish_save(ticket, &mut store), SaveState::Conflict);
+        assert_eq!(b.buffer(), "bản của B");
+        assert_eq!(b.offers(), &[Offer::SaveCopy]);
+        assert!(b.begin_save().is_none());
+        let head = store.head(chapter).unwrap();
+        assert_eq!(store.revision(head).unwrap().text(), "bản của A");
+        assert_eq!(store.save_revision(chapter, Some(first), "x"), Err(SaveError::Conflict));
+        assert_eq!(store.save_revision(chapter, None, "x"), Err(SaveError::Conflict));
+        let reopened = { drop(store); Store::open(medium).unwrap() };
+        assert_eq!(reopened.revision(reopened.head(chapter).unwrap()).unwrap().text(), "bản của A");
+    }
+
+    // W1-A07: a second opener is read-only; the first writer is unaffected.
+    #[test]
+    fn w1_a07_second_opener_is_read_only() {
+        let medium = MemoryBackend::new();
+        let mut writer = Store::create(medium.clone()).unwrap();
+        assert_eq!(writer.access(), Access::Write);
+        let chapter = writer.add_chapter("Chương 1").unwrap();
+        let mut reader = Store::open(medium.clone()).unwrap();
+        assert_eq!(reader.access(), Access::ReadOnly);
+        assert_eq!(reader.add_chapter("Chương 2"), Err(SaveError::ReadOnly));
+        let mut editor = ChapterEditor::open(&reader, chapter).unwrap();
+        editor.edit("x");
+        let ticket = editor.begin_save().unwrap();
+        assert_eq!(editor.finish_save(ticket, &mut reader), SaveState::ReadOnly);
+        assert_eq!(editor.buffer(), "x");
+        let rev = writer.save_revision(chapter, None, "của người ghi").unwrap();
+        assert_eq!(writer.head(chapter), Some(rev));
+        // Closing the writer frees the lock for the next opener.
+        drop(writer);
+        drop(reader);
+        assert_eq!(Store::open(medium.clone()).unwrap().access(), Access::Write);
+    }
+
+    #[test]
+    fn w1_a07_create_on_locked_medium_is_refused() {
+        let medium = MemoryBackend::new();
+        let _writer = Store::create(medium.clone()).unwrap();
+        assert_eq!(Store::create(medium).err(), Some(OpenError::AlreadyExists));
     }
 }

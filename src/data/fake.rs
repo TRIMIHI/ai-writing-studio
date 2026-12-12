@@ -48,4 +48,12 @@ impl Backend for FaultyBackend {
             }
         }
     }
+
+    fn try_lock_writer(&mut self) -> bool {
+        self.inner.try_lock_writer()
+    }
+
+    fn unlock_writer(&mut self) {
+        self.inner.unlock_writer()
+    }
 }

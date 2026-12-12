@@ -97,10 +97,8 @@ impl Image {
                 }
                 Change::PutRevision(revision) => {
                     let image = image.as_mut()?;
-                    if let Some(existing) = image.revisions.get(&revision.id) {
-                        if existing != revision {
-                            return None;
-                        }
+                    if image.revisions.get(&revision.id).is_some_and(|existing| existing != revision) {
+                        return None;
                     }
                     image.revisions.insert(revision.id, revision.clone());
                 }
@@ -139,13 +137,23 @@ pub trait Backend {
     fn load(&self) -> Result<Option<Image>, LoadError>;
     /// Apply all changes atomically. `Ok` means durably acknowledged.
     fn commit(&mut self, changes: &[Change]) -> Result<(), CommitError>;
+    /// Take the one writer lock for this project; `false` if someone holds it.
+    fn try_lock_writer(&mut self) -> bool;
+    /// Release a lock this handle took.
+    fn unlock_writer(&mut self);
 }
 
 /// An in-memory medium. Clones share the same medium, so dropping a store and
 /// opening another on a clone behaves like close and reopen.
 #[derive(Debug, Clone, Default)]
 pub struct MemoryBackend {
-    medium: Arc<Mutex<Option<Image>>>,
+    medium: Arc<Mutex<Medium>>,
+}
+
+#[derive(Debug, Default)]
+struct Medium {
+    image: Option<Image>,
+    writer: bool,
 }
 
 impl MemoryBackend {
@@ -153,21 +161,30 @@ impl MemoryBackend {
         Self::default()
     }
 
-    fn lock(&self) -> std::sync::MutexGuard<'_, Option<Image>> {
+    fn lock(&self) -> std::sync::MutexGuard<'_, Medium> {
         self.medium.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
     }
 }
 
 impl Backend for MemoryBackend {
     fn load(&self) -> Result<Option<Image>, LoadError> {
-        Ok(self.lock().clone())
+        Ok(self.lock().image.clone())
     }
 
     fn commit(&mut self, changes: &[Change]) -> Result<(), CommitError> {
         let mut medium = self.lock();
-        let next = Image::applied(medium.as_ref(), changes).ok_or(CommitError::Failed(Failure::Invalid))?;
-        *medium = Some(next);
+        let next = Image::applied(medium.image.as_ref(), changes).ok_or(CommitError::Failed(Failure::Invalid))?;
+        medium.image = Some(next);
         Ok(())
+    }
+
+    fn try_lock_writer(&mut self) -> bool {
+        let mut medium = self.lock();
+        !std::mem::replace(&mut medium.writer, true)
+    }
+
+    fn unlock_writer(&mut self) {
+        self.lock().writer = false;
     }
 }
 
@@ -175,6 +192,8 @@ impl Backend for MemoryBackend {
 pub enum OpenError {
     NoProject,
     AlreadyExists,
+    /// Another writer holds the project, so a new project cannot be created here.
+    Locked,
     Load(LoadError),
     Commit(CommitError),
     IdSpaceExhausted,
@@ -188,6 +207,17 @@ pub enum SaveError {
     Commit(CommitError),
     /// An earlier commit has an unknown outcome; call `reconcile` first.
     NeedsReconcile,
+    /// The base revision is not the chapter's current head.
+    Conflict,
+    /// This handle opened the project read-only.
+    ReadOnly,
+}
+
+/// Whether this handle may write (W1 §5.4: one writer per project).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Access {
+    Write,
+    ReadOnly,
 }
 
 /// Result of reading back after an unknown outcome (F04-04).
@@ -219,6 +249,15 @@ pub struct Store<B: Backend> {
     backend: B,
     image: Image,
     pending: Option<Pending>,
+    access: Access,
+}
+
+impl<B: Backend> Drop for Store<B> {
+    fn drop(&mut self) {
+        if self.access == Access::Write {
+            self.backend.unlock_writer();
+        }
+    }
 }
 
 impl<B: Backend> Store<B> {
@@ -227,20 +266,34 @@ impl<B: Backend> Store<B> {
         if backend.load().map_err(OpenError::Load)?.is_some() {
             return Err(OpenError::AlreadyExists);
         }
+        if !backend.try_lock_writer() {
+            return Err(OpenError::Locked);
+        }
         let project = ProjectId::generate();
         let mut ids = IdAllocator::new(project);
         let branch = ids.allocate().ok_or(OpenError::IdSpaceExhausted)?;
         let record = ProjectRecord { project, branch, next_serial: ids.next_serial(), schema_version: SCHEMA_VERSION };
         let changes = [Change::PutProject(record)];
-        backend.commit(&changes).map_err(OpenError::Commit)?;
-        let image = Image::applied(None, &changes).ok_or(OpenError::Commit(CommitError::Failed(Failure::Invalid)))?;
-        Ok(Self { backend, image, pending: None })
+        let image = Image::applied(None, &changes).ok_or(OpenError::Commit(CommitError::Failed(Failure::Invalid)));
+        let committed = image.and_then(|image| backend.commit(&changes).map(|()| image).map_err(OpenError::Commit));
+        match committed {
+            Ok(image) => Ok(Self { backend, image, pending: None, access: Access::Write }),
+            Err(e) => {
+                backend.unlock_writer();
+                Err(e)
+            }
+        }
     }
 
-    /// Open an existing project.
-    pub fn open(backend: B) -> Result<Self, OpenError> {
+    /// Open an existing project: writable if the writer lock is free, otherwise read-only.
+    pub fn open(mut backend: B) -> Result<Self, OpenError> {
         let image = backend.load().map_err(OpenError::Load)?.ok_or(OpenError::NoProject)?;
-        Ok(Self { backend, image, pending: None })
+        let access = if backend.try_lock_writer() { Access::Write } else { Access::ReadOnly };
+        Ok(Self { backend, image, pending: None, access })
+    }
+
+    pub fn access(&self) -> Access {
+        self.access
     }
 
     pub fn project_id(&self) -> ProjectId {
@@ -281,6 +334,9 @@ impl<B: Backend> Store<B> {
 
     pub fn save_revision(&mut self, chapter: ChapterId, base: Option<RevisionId>, text: &str) -> Result<RevisionId, SaveError> {
         let record = self.image.chapters.get(&chapter).ok_or(SaveError::UnknownChapter)?.clone();
+        if record.head != base {
+            return Err(SaveError::Conflict);
+        }
         let mut ids = self.allocator();
         let id = ids.allocate().ok_or(SaveError::IdSpaceExhausted)?;
         let revision = Revision {
@@ -308,6 +364,9 @@ impl<B: Backend> Store<B> {
     /// Commit, and change the in-memory view only after a durable acknowledgement.
     /// An unknown outcome is remembered; no further commit runs until `reconcile`.
     fn commit(&mut self, changes: Vec<Change>, revision: Option<RevisionId>) -> Result<(), SaveError> {
+        if self.access == Access::ReadOnly {
+            return Err(SaveError::ReadOnly);
+        }
         if self.pending.is_some() {
             return Err(SaveError::NeedsReconcile);
         }
