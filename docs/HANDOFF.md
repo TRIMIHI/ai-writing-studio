@@ -23,7 +23,7 @@ Chủ dự án đã duyệt: Specification v0.2, kiến trúc modular monolith, 
 
 ## 3. Trạng thái các nhánh (kiểm tra 2026-12-11 khoảng 20:10 UTC)
 - `main` (`d48fc20`): chỉ chứa workflow chạy tay, tất cả đã khoá lại. Gần nhất: Q3 v0.9 khoá lại ở `95a1ecd`; thăm dò F01 S01 thêm ở `34852a2`, khoá lại ở `c7403bd` (run `48853573426`); thăm dò G1 F01 đến F03 thêm ở `2a015b5`, khoá lại ở `e436e0d` (run `48858886196`); thăm dò phông chữ G1 F04 thêm ở `6a13e37`, khoá lại ở `d48fc20` (run `48861773782`).
-- `dev/core-c01`: mã lõi Core RC1 (không đổi so với `bf0c727`) và tài liệu. Workflow "Dev check" (`.github/workflows/dev-ci.yml`, commit `429d46f` và `bbee1e4`) tự chạy build và 54 test (debug và release) trên `windows-2025` miễn phí mỗi lần push lên nhánh này; cảnh báo biên dịch, rustfmt và clippy chỉ báo cáo, không làm hỏng lần chạy.
+- `dev/core-c01`: mã lõi Core RC1 (hành vi không đổi so với `bf0c727`), phần W1 mới trong `src/data/` và tài liệu. Workflow "Dev check" (`.github/workflows/dev-ci.yml`, commit `429d46f` và `bbee1e4`) tự chạy build và toàn bộ test (88 test từ 2026-12-12) (debug và release) trên `windows-2025` miễn phí mỗi lần push lên nhánh này; cảnh báo biên dịch, rustfmt và clippy chỉ báo cáo, không làm hỏng lần chạy.
 - `experiment/f01-s01` (`ac0b187`): thăm dò giao diện egui/eframe F01 S01 (build khoảng 4 phút, cửa sổ chạy 120 khung hình trên WARP, 0 đồng). Chưa gộp vào `dev`.
 - `experiment/s00-smoke` (`aefe16d`): bài thử Rust rất nhỏ (S00).
 - Không có issue và pull request nào đang mở.
@@ -32,6 +32,7 @@ Chủ dự án đã duyệt: Specification v0.2, kiến trúc modular monolith, 
 - Core RC1 đóng băng tại commit `bf0c727`: Rust edition 2024, chỉ thư viện chuẩn, không dependency ngoài.
 - Module: `src/writing.rs` (dự án, chương, sửa, hoàn tác, tìm kiếm: 25 test), `src/text.rs` (Unicode: 6 test), `src/rights.rs` (quyền nguồn: 10 test), `src/proposal.rs` (đề xuất AI: 13 test), cùng `src/scope.rs` và `src/lib.rs`.
 - Kế hoạch từng bước: `docs/superpowers/plans/2026-12-09-core-c01.md` đến `...-c07.md`.
+- **W1 (lưu dự án, 2026-12-12):** `src/data/` gồm `id.rs` (mã cố định theo dự án), `store.rs` (kho lưu qua giao diện `Backend`, bản sửa bất biến, đối chiếu khi không rõ kết quả, khoá một người ghi, kiểm phiên bản dữ liệu, ảnh chụp chương), `save.rs` (trạng thái lưu của một chương), `fake.rs` (chỉ cho test: giả lỗi). Chỉ dùng thư viện chuẩn; `src/lib.rs` thêm đúng một dòng `pub mod data;`. 34 test W1 (W1-A01 đến A07, A12, A13, A14). Chưa có kho ghi xuống đĩa thật: test dùng `MemoryBackend`.
 - Bảng nối yêu cầu với test: [`validation/REQUIREMENT_TRACE.md`](validation/REQUIREMENT_TRACE.md) (mỗi test gắn mã yêu cầu `C0n-Rmm`; script `tools/req_trace.py` liệt kê yêu cầu nào đã có test đạt).
 
 ## 5. Các cổng
@@ -55,6 +56,7 @@ Chủ dự án đã duyệt: Specification v0.2, kiến trúc modular monolith, 
 - **Nối yêu cầu với test:** đã thêm (xem mục 4). Khi viết test mới, thêm dòng vào `docs/validation/requirement-trace.toml`.
 - **Dọn repo đợt 2:** xong ngày 2026-12-12 (bản nháp và thiết kế Q3 cũ v0.1 đến v0.8 chuyển nguyên vẹn vào `archive/q3-drafts/` và `archive/q3-specs/`; hồ sơ C07 chia vào `gates/c07-core-rc1/q1/`, `q2/`, `q3/`; mọi đường link trong tài liệu đã sửa và kiểm, 0 link hỏng).
 - **Chờ chủ dự án quyết:** duyệt phần F13 ở mục 5. File `LICENSE` (GPL-3.0-or-later) đã có trên `dev/core-c01` từ commit 8ae4d7f; trường license trong `Cargo.toml` sẽ thêm ở lần sửa Core tới.
+- **W1 còn lại:** bước 6 (tệp nguồn qua vùng tạm), 9 (sao lưu có kiểm), 10 (khôi phục ra bản sao) và kho ghi xuống đĩa thật. Cần chủ dự án chọn cách lưu xuống đĩa: (A, Claude đề xuất) dùng redb 5.0.1 (bản mới nhất trên crates.io ngày 2026-12-12, trên Windows không kéo thêm thư viện nào) và chép sẵn mã nguồn của nó vào repo (`vendor/`) để CI vẫn chạy không cần mạng; hoặc (B) tự viết tệp lưu chỉ bằng thư viện chuẩn. Mục di chuyển dữ liệu khi lỗi (W1-A12 phần cuối) chờ khi có phiên bản dữ liệu thứ 2. Khoá tệp thật trên Windows và đĩa đầy thật chỉ thử được khi có kho ghi đĩa.
 - **Việc tiếp theo có thể làm:** thăm dò F02 và F03, văn bản giấy phép và SBOM cho ứng viên giao diện, kế hoạch tích hợp giao diện C08.
 
 ## 8. Nhật ký bàn giao
@@ -69,3 +71,4 @@ Nhật ký chi tiết đến hết ngày 2026-12-11 nằm ở [`archive/HANDOFF_
 | 2026-12-12 | Claude | Thêm kế hoạch việc và test trước cho W3 đến W7. | `b55b27d` |
 | 2026-12-12 | Claude và Gemini | Rút gọn file này (bản đầy đủ chuyển vào `archive/`); sửa dòng trạng thái cũ trong SPECIFICATION và DEVELOPMENT; thêm bảng nối yêu cầu với test và `tools/req_trace.py`. | commit chứa dòng này |
 | 2026-12-12 | Claude | Thăm dò phông chữ F04 trên máy miễn phí (đạt) rồi khoá lại; dọn repo đợt 2 (lưu trữ Q3 cũ, chia hồ sơ C07, sửa link). | `d48fc20` (main), commit chứa dòng này |
+| 2026-12-12 | Claude | W1 bước 1 đến 5, 7, 8: mã cố định, kho lưu, trạng thái lưu, đối chiếu, xung đột và một người ghi, kiểm phiên bản, ảnh chụp chương (88/88 test, CI Windows xanh). | `3d4f609` đến `ca46b9f` |

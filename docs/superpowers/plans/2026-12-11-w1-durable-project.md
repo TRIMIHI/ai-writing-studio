@@ -1,6 +1,6 @@
 # W1 Durable Project — Work Plan
 
-2026-12-11 | PLANNING ONLY | NOT RUN | ZERO-COST | Author: Claude
+2026-12-11 | Author: Claude | Status 2026-12-12: Tasks 1–5, 7 (open checks), 8 DONE over an in-memory backend (`src/data/`); Tasks 6, 9, 10 and the on-disk backend wait for the database choice
 
 > **For agentic workers:** use superpowers:executing-plans or superpowers:subagent-driven-development, one task at a time, test first. Steps use checkbox (`- [ ]`) syntax.
 
@@ -18,34 +18,34 @@
 
 ### Task 1: Persistent IDs and qualified names
 **Files (proposal):** `src/data/id.rs`, tests in the same file.
-- [ ] Write tests: `w1_a01_ids_are_not_core_scope` (type-level: a `Scope` cannot be passed where a persistent ID is needed); `w1_a02_same_name_in_two_projects_gives_different_ids`; `w1_a02_lookup_by_name_never_crosses_project`.
-- [ ] Run, see them fail (types missing).
-- [ ] Implement project-qualified ID types for project, branch, chapter, revision, source, entity, snapshot.
-- [ ] Full suite green; commit.
+- [x] Write tests: `w1_a01_ids_are_not_core_scope` (type-level: a `Scope` cannot be passed where a persistent ID is needed); `w1_a02_same_name_in_two_projects_gives_different_ids`; `w1_a02_lookup_by_name_never_crosses_project`.
+- [x] Run, see them fail (types missing).
+- [x] Implement project-qualified ID types for project, branch, chapter, revision, source, entity, snapshot.
+- [x] Full suite green; commit.
 
 ### Task 2: Store, revisions and reopen
 **Files:** `src/data/store.rs`.
-- [ ] Tests: `w1_a01_save_close_reopen_keeps_ids_text_and_revision` (Vietnamese, English and CJK sample text); `w1_a01_revision_is_immutable_after_commit`; `w1_a01_default_branch_has_persistent_id`.
-- [ ] Implement create/open/save/read over the chosen database with a temp directory per test.
-- [ ] Green; commit.
+- [x] Tests: `w1_a01_save_close_reopen_keeps_ids_text_and_revision` (Vietnamese, English and CJK sample text); `w1_a01_revision_is_immutable_after_commit`; `w1_a01_default_branch_has_persistent_id`.
+- [x] Implement create/open/save/read over a `Backend` trait with an in-memory backend (2026-12-12). The on-disk backend (chosen database, temp directory per test) is still open.
+- [x] Green; commit.
 
 ### Task 3: Save states and durable acknowledgement
 **Files:** `src/data/save.rs`.
-- [ ] Tests: `w1_a03_saved_only_after_durable_ack`; `w1_a04_fault_before_commit_keeps_buffer_and_no_revision`; `w1_a13_disk_full_keeps_buffer_and_offers_retry_or_copy` (fake reports "no space").
-- [ ] Implement the save state machine (dirty → saving → saved / failed / outcome unknown) over the fault seam.
-- [ ] Green; commit.
+- [x] Tests: `w1_a03_saved_only_after_durable_ack`; `w1_a04_fault_before_commit_keeps_buffer_and_no_revision`; `w1_a13_disk_full_keeps_buffer_and_offers_retry_or_copy` (fake reports "no space").
+- [x] Implement the save state machine (dirty → saving → saved / failed / outcome unknown) over the fault seam.
+- [x] Green; commit.
 
 ### Task 4: Outcome unknown and reconciliation (F04-04)
 **Files:** `src/data/reconcile.rs`.
-- [ ] Tests: `w1_a05_unknown_outcome_committed_means_no_retry`; `w1_a05_unknown_outcome_not_committed_allows_one_retry`; `w1_a05_never_duplicate_revision` (repeat each injection point 10 times).
-- [ ] Implement readback by revision ID and hash before any retry.
-- [ ] Green; commit.
+- [x] Tests: `w1_a05_unknown_outcome_committed_means_no_retry`; `w1_a05_unknown_outcome_not_committed_allows_one_retry`; `w1_a05_never_duplicate_revision` (repeat each injection point 10 times).
+- [x] Implement readback before any retry: compares every record the commit wrote (IDs and full content), which covers the hash check.
+- [x] Green; commit.
 
 ### Task 5: Optimistic check and one writer
 **Files:** `src/data/lock.rs`, `src/data/save.rs`.
-- [ ] Tests: `w1_a06_stale_base_revision_is_conflict_not_overwrite`; `w1_a07_second_opener_is_read_only`. Real Windows file locking: **runner-limited**, repeat on the free Windows runner.
-- [ ] Implement writer lock and base-revision check.
-- [ ] Green; commit.
+- [x] Tests: `w1_a06_stale_base_revision_is_conflict_not_overwrite`; `w1_a07_second_opener_is_read_only`. Real Windows file locking: **runner-limited**, repeat on the free Windows runner.
+- [x] Implement writer lock and base-revision check.
+- [x] Green; commit.
 
 ### Task 6: Staged publication of external files
 **Files:** `src/data/stage.rs`.
@@ -55,15 +55,15 @@
 
 ### Task 7: Schema and open checks
 **Files:** `src/data/schema.rs`.
-- [ ] Tests: `w1_a12_newer_schema_refused_for_write`; `w1_a12_older_schema_needs_backup_and_approval`; `w1_a12_failed_migration_keeps_original`.
+- [x] Tests: `w1_a12_newer_schema_refused_for_write`; `w1_a12_older_schema_needs_backup_and_approval` (done 2026-12-12, schema in the project record). `w1_a12_failed_migration_keeps_original` waits for a schema v2 and the on-disk backend.
 - [ ] Implement schema version in `project.toml` and database; migration only behind an explicit approval value.
 - [ ] Green; commit.
 
 ### Task 8: Snapshots
 **Files:** `src/data/snapshot.rs`.
-- [ ] Tests: `w1_a14_snapshot_reads_back_exact_revisions_after_reopen`; `w1_a14_snapshot_record_is_immutable`.
-- [ ] Implement snapshot records naming chapter revisions and order.
-- [ ] Green; commit.
+- [x] Tests: `w1_a14_snapshot_reads_back_exact_revisions_after_reopen`; `w1_a14_snapshot_record_is_immutable`.
+- [x] Implement snapshot records naming chapter revisions and order.
+- [x] Green; commit.
 
 ### Task 9: Manual backup and verification
 **Files:** `src/data/backup.rs`.
