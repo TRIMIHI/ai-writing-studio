@@ -2,9 +2,20 @@
 
 *English: how work is split between Claude and ChatGPT/Codex, the handoff template, and when to switch sides because of usage limits.*
 
-Chủ dự án duyệt ngày 2026-12-12 (giờ Việt Nam). Quy tắc này bổ sung, không thay thế, mục 1 của [`HANDOFF.md`](../HANDOFF.md) và phần phân công Claude / Codex / Gemini trong hướng dẫn dự án trên Claude. Nếu có chỗ khác nhau, phê duyệt của chủ dự án và `HANDOFF.md` thắng.
+Chủ dự án duyệt ngày 2026-12-12 (giờ Việt Nam); đổi vai ngày 2026-12-12, xem dưới đây. Quy tắc này bổ sung, không thay thế, mục 1 của [`HANDOFF.md`](../HANDOFF.md) và phần phân công Claude / Codex / Gemini trong hướng dẫn dự án trên Claude. Nếu có chỗ khác nhau, phê duyệt của chủ dự án và `HANDOFF.md` thắng.
 
-## 1. Việc nào giao cho bên nào
+## 0. Vai mỗi bên (chủ dự án đổi ngày 2026-12-12, thay cho phần chia việc cũ ở mục 1)
+
+Để tiết kiệm hạn mức của Claude, chủ dự án đặt lại vai:
+
+- **Codex (nhân viên chính):** viết code của dự án, kể cả phần lớn, theo thiết kế và kế hoạch đã chốt.
+- **Gemini (nhân viên hỗ trợ):** soạn nháp tài liệu, bảng nối, tra cứu, việc phụ.
+- **Claude (trưởng bộ phận giao việc và kiểm tra):** lập kế hoạch, chia việc, viết lệnh giao việc, đọc lại mọi thay đổi, chạy toàn bộ test, gộp và đẩy lên `dev/core-c01`. Claude chỉ tự viết code khi Codex và Gemini không làm được, và ghi rõ lý do.
+- **Chủ dự án:** giữ mọi việc cần duyệt, như trước.
+
+Cách giao Codex: Codex không đăng nhập được từ máy đám mây của Claude, nên Claude soạn sẵn lệnh (tiếng Anh), chủ dự án dán vào Codex trong ChatGPT. Mỗi lần giao gom nhiều việc để Codex làm liền một mạch. Codex làm trên nhánh `codex/...`, không ghi thẳng lên `dev/core-c01`; Claude kiểm và gộp. Các quy tắc khác trong file này vẫn giữ.
+
+## 1. Việc nào giao cho bên nào (bản cũ, chỉ còn giá trị ở phần không trái mục 0)
 
 Nguyên tắc chung: việc cần suy nghĩ, thiết kế hoặc quyết định thì Claude làm. Việc nhỏ, phạm vi rõ, kiểm được kết quả thì giao ChatGPT hoặc Codex. Chủ dự án giữ mọi việc cần duyệt.
 
@@ -29,7 +40,7 @@ Không giao cho ChatGPT hoặc Codex:
 - Mở hay chạy bất kỳ cổng nào.
 - Mật khẩu, token, khoá bí mật.
 
-Mỗi lần Claude giao việc cho Codex, phải ghi đủ 4 điều: mục tiêu, nhánh và file được sửa, thế nào là xong, lệnh kiểm tra. Claude kiểm lại kết quả trước khi dùng. Mọi việc giao Codex đi qua luồng "Claude giao việc cho Codex" đã đăng nhập sẵn trong dự án trên Claude.
+Mỗi lần Claude giao việc cho Codex, phải ghi đủ 4 điều: mục tiêu, nhánh và file được sửa, thế nào là xong, lệnh kiểm tra. Claude kiểm lại kết quả trước khi dùng. Từ 2026-12-12, việc giao Codex đi qua lệnh soạn sẵn mà chủ dự án dán vào Codex trong ChatGPT (xem mục 0).
 
 ## 2. Mẫu bàn giao qua bộ nhớ chung
 

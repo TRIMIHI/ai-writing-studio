@@ -49,7 +49,7 @@ Chủ dự án đã duyệt: Specification v0.2, kiến trúc modular monolith, 
 - Graphify: chỉ lập chỉ mục nhánh `main`, chưa thấy code Rust trên `dev/core-c01`.
 - Context7: tra tài liệu thư viện trước khi viết code; phiên bản trả về có thể khác bản yêu cầu, phải ghi rõ.
 - Kiểm tĩnh workflow: PowerShell 7.6.10 và actionlint v1.7.12.
-- Việc nhỏ giao Gemini; Codex tạm không dùng (không đăng nhập được từ máy đám mây). Claude đọc lại thay đổi và chạy lại test trước khi đẩy lên.
+- Từ 2026-12-12: Codex là người viết code chính (chủ dự án dán lệnh Claude soạn vào Codex trong ChatGPT, Codex làm trên nhánh `codex/...`), Gemini hỗ trợ, Claude giao việc, đọc lại mọi thay đổi, chạy toàn bộ test rồi mới gộp và đẩy lên. Chi tiết: mục 0 của [`process/CLAUDE_CHATGPT_WORK_SPLIT.md`](process/CLAUDE_CHATGPT_WORK_SPLIT.md).
 
 ## 7. Việc đang làm và tiếp theo
 - **Thiết kế MVP W1 đến W7:** hợp đồng W3 đến W7 và B2 tracker v0.2 đã đăng ở `docs/design/mvp/` (`50e1727`); kế hoạch việc và test trước cho W3 đến W7 ở `docs/superpowers/plans/2026-12-11-w*.md` (`b55b27d`). B2: 16/20 phát hiện đã đóng; còn mở AA03, AA04, AA05 (cần code và kiểm thử thật) và AA08 (bộ dữ liệu đánh giá độc lập, ngoài MVP).
