@@ -225,6 +225,10 @@ impl<B: Backend> Store<B> {
         self.image.project.branch
     }
 
+    pub fn chapter_exists(&self, chapter: ChapterId) -> bool {
+        self.image.chapters.contains_key(&chapter)
+    }
+
     pub fn head(&self, chapter: ChapterId) -> Option<RevisionId> {
         self.image.chapters.get(&chapter)?.head
     }

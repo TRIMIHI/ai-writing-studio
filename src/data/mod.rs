@@ -5,3 +5,6 @@
 //! Core RC1 is called, never edited. Standard library only.
 pub mod id;
 pub mod store;
+pub mod save;
+#[cfg(test)]
+pub(crate) mod fake;
