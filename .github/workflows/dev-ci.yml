@@ -1,7 +1,9 @@
 # Dev branch check: runs on every push to dev/core-c01 (owner-approved 2026-12-11).
 # Zero-cost guard: one standard public windows-2025 job, 20-minute cap, no cache,
 # no artifacts, no third-party actions, no downloads, preinstalled toolchain only.
-# Strict: build and the full test suite (debug and release).
+# Strict: build and the full test suite (debug and release), then the requirement
+# trace (tools/req_trace.py with the preinstalled Python: every unit test must be
+# mapped in docs/validation/requirement-trace.toml and pass).
 # Report-only (never fails the run): compiler warnings, rustfmt and clippy.
 # Frozen Core RC1 is not rustfmt-formatted, one test uses an intentional empty
 # range, and newer stable Rust deprecates `fetch_update` (src/scope.rs) while the
@@ -59,6 +61,21 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Debug tests failed' }
           rustup run $toolchain cargo test --locked --offline --all-targets --release
           if ($LASTEXITCODE -ne 0) { throw 'Release tests failed' }
+      - name: Requirement trace (strict)
+        shell: pwsh
+        env:
+          RUSTUP_AUTO_INSTALL: '0'
+          CARGO_NET_OFFLINE: 'true'
+          PYTHONIOENCODING: 'utf-8'
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $toolchain = 'stable-x86_64-pc-windows-msvc'
+          python --version
+          if ($LASTEXITCODE -ne 0) { throw 'Preinstalled Python absent' }
+          rustup run $toolchain cargo test --locked --offline --lib > trace-results.txt
+          if ($LASTEXITCODE -ne 0) { throw 'Tests failed before trace' }
+          python -I tools/req_trace.py --results trace-results.txt
+          if ($LASTEXITCODE -ne 0) { throw 'Requirement trace failed: a test failed, a test is not in docs/validation/requirement-trace.toml, or the file names a missing test or unknown requirement' }
       - name: Format and lint (report only)
         shell: pwsh
         continue-on-error: true

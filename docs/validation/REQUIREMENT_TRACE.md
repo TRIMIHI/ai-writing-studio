@@ -15,6 +15,8 @@ python3 tools/req_trace.py --results out.txt  # đọc kết quả cargo test đ
 ```
 Script trả lỗi (mã thoát 1) khi có test hỏng, test chưa có trong bảng nối, bảng nối ghi tên test không tồn tại, hoặc dùng mã yêu cầu chưa định nghĩa.
 
+Từ 2026-12-12, bước **Requirement trace (strict)** của Dev check chạy script này trên Windows sau mỗi lần đẩy lên `dev/core-c01`; lần chạy báo lỗi nếu script báo lỗi.
+
 ## Quy tắc khi thêm test
 Mỗi test mới phải có một dòng trong `[tests]` của `requirement-trace.toml`. Yêu cầu mới thêm một khối `[[requirement]]` với mã, file kế hoạch và một câu mô tả.
 
