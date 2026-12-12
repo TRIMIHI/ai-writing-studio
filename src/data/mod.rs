@@ -5,6 +5,7 @@
 //! Core RC1 is called, never edited. Standard library only.
 pub mod id;
 pub(crate) mod codec;
+pub mod sha256;
 pub mod store;
 pub mod save;
 pub mod disk;

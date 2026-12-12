@@ -284,6 +284,11 @@ id = "W1-A11"
 plan = "docs/superpowers/plans/2026-12-11-w1-durable-project.md"
 text = "Corrupt backup or damaged data fails closed; the current project is unchanged."
 
+[[requirement]]
+id = "W1-A10"
+plan = "docs/superpowers/plans/2026-12-11-w1-durable-project.md"
+text = "Interrupted backup is not verified; a completed backup verifies against its manifest."
+
 [tests]
 "proposal::tests::foreign_project_and_registry" = ["C06-R01", "C06-R04"]
 "proposal::tests::invalid_unicode_and_size" = ["C06-R02", "C06-R06"]
@@ -382,3 +387,5 @@ text = "Corrupt backup or damaged data fails closed; the current project is unch
 "data::disk::tests::w1_a07_disk_lock_released_on_close" = ["W1-A07"]
 "data::disk::tests::w1_a01_disk_create_refuses_existing_project" = ["W1-A01"]
 "data::disk::tests::w1_a11_disk_garbage_file_fails_closed" = ["W1-A11"]
+"data::sha256::tests::w1_a10_sha256_matches_nist_vectors" = ["W1-A10"]
+"data::sha256::tests::w1_a10_sha256_is_chunking_independent" = ["W1-A10"]
