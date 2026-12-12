@@ -36,6 +36,14 @@ impl ProjectId {
     pub fn parse(text: &str) -> Option<Self> {
         parse_hex128(text.strip_prefix("p-")?).map(Self)
     }
+
+    pub(crate) fn to_u128(self) -> u128 {
+        self.0
+    }
+
+    pub(crate) fn from_u128(raw: u128) -> Self {
+        Self(raw)
+    }
 }
 
 impl fmt::Display for ProjectId {
@@ -97,6 +105,11 @@ impl<K: Kind> Id<K> {
 
     pub fn serial(&self) -> u64 {
         self.serial
+    }
+
+    /// Rebuild a stored ID inside its project.
+    pub(crate) fn from_parts(project: ProjectId, serial: u64) -> Self {
+        Self { project, serial, kind: PhantomData }
     }
 
     pub fn parse(text: &str) -> Option<Self> {

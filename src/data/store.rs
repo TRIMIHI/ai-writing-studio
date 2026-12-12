@@ -4,7 +4,8 @@
 //! tests use [`MemoryBackend`] and fault-injecting fakes. A commit either returns
 //! `Ok` (durably acknowledged), `Failed` (known not committed) or `Unknown`.
 //! The store only changes its own view after `Ok`.
-use super::id::{BranchId, ChapterId, IdAllocator, ProjectId, RevisionId, SnapshotId};
+use super::codec::{Reader, Writer};
+use super::id::{BranchId, ChapterId, Id, IdAllocator, Kind, ProjectId, RevisionId, SnapshotId};
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
 
@@ -80,6 +81,123 @@ impl Snapshot {
     }
     pub fn created_unix_ms(&self) -> u64 {
         self.created_unix_ms
+    }
+}
+
+/// Record encoding for on-disk backends. Each record starts with format version 1;
+/// IDs are stored as serials inside the project, which `decode` checks.
+const RECORD_FORMAT: u8 = 1;
+
+fn read_id<K: Kind>(r: &mut Reader<'_>, project: ProjectId) -> Option<Id<K>> {
+    r.u64().map(|serial| Id::from_parts(project, serial))
+}
+
+fn read_opt_id<K: Kind>(r: &mut Reader<'_>, project: ProjectId) -> Option<Option<Id<K>>> {
+    r.opt_u64().map(|o| o.map(|serial| Id::from_parts(project, serial)))
+}
+
+fn start(r: &mut Reader<'_>) -> Option<()> {
+    (r.u8()? == RECORD_FORMAT).then_some(())
+}
+
+fn done<T>(r: &Reader<'_>, value: T) -> Option<T> {
+    r.end().then_some(value)
+}
+
+impl ProjectRecord {
+    pub(crate) fn encode(&self) -> Vec<u8> {
+        let mut w = Writer::new();
+        w.u8(RECORD_FORMAT);
+        w.u128(self.project.to_u128());
+        w.u64(self.branch.serial());
+        w.u64(self.next_serial);
+        w.u32(self.schema_version);
+        w.finish()
+    }
+
+    pub(crate) fn decode(bytes: &[u8]) -> Option<Self> {
+        let mut r = Reader::new(bytes);
+        start(&mut r)?;
+        let project = ProjectId::from_u128(r.u128()?);
+        let branch = read_id(&mut r, project)?;
+        let record = ProjectRecord { project, branch, next_serial: r.u64()?, schema_version: r.u32()? };
+        done(&r, record)
+    }
+}
+
+impl ChapterRecord {
+    pub(crate) fn encode(&self) -> Vec<u8> {
+        let mut w = Writer::new();
+        w.u8(RECORD_FORMAT);
+        w.u64(self.id.serial());
+        w.str(&self.title);
+        w.opt_u64(self.head.map(|h| h.serial()));
+        w.finish()
+    }
+
+    pub(crate) fn decode(bytes: &[u8], project: ProjectId) -> Option<Self> {
+        let mut r = Reader::new(bytes);
+        start(&mut r)?;
+        let record = ChapterRecord { id: read_id(&mut r, project)?, title: r.str()?, head: read_opt_id(&mut r, project)? };
+        done(&r, record)
+    }
+}
+
+impl Revision {
+    pub(crate) fn encode(&self) -> Vec<u8> {
+        let mut w = Writer::new();
+        w.u8(RECORD_FORMAT);
+        w.u64(self.id.serial());
+        w.u64(self.chapter.serial());
+        w.u64(self.branch.serial());
+        w.opt_u64(self.parent.map(|p| p.serial()));
+        w.str(&self.text);
+        w.u64(self.created_unix_ms);
+        w.u32(self.schema_version);
+        w.finish()
+    }
+
+    pub(crate) fn decode(bytes: &[u8], project: ProjectId) -> Option<Self> {
+        let mut r = Reader::new(bytes);
+        start(&mut r)?;
+        let revision = Revision {
+            id: read_id(&mut r, project)?,
+            chapter: read_id(&mut r, project)?,
+            branch: read_id(&mut r, project)?,
+            parent: read_opt_id(&mut r, project)?,
+            text: r.str()?,
+            created_unix_ms: r.u64()?,
+            schema_version: r.u32()?,
+        };
+        done(&r, revision)
+    }
+}
+
+impl Snapshot {
+    pub(crate) fn encode(&self) -> Vec<u8> {
+        let mut w = Writer::new();
+        w.u8(RECORD_FORMAT);
+        w.u64(self.id.serial());
+        w.u64(self.entries.len() as u64);
+        for (chapter, revision) in &self.entries {
+            w.u64(chapter.serial());
+            w.u64(revision.serial());
+        }
+        w.u64(self.created_unix_ms);
+        w.finish()
+    }
+
+    pub(crate) fn decode(bytes: &[u8], project: ProjectId) -> Option<Self> {
+        let mut r = Reader::new(bytes);
+        start(&mut r)?;
+        let id = read_id(&mut r, project)?;
+        let count = r.u64()?;
+        let mut entries = Vec::new();
+        for _ in 0..count {
+            entries.push((read_id(&mut r, project)?, read_id(&mut r, project)?));
+        }
+        let snapshot = Snapshot { id, entries, created_unix_ms: r.u64()? };
+        done(&r, snapshot)
     }
 }
 
@@ -678,5 +796,64 @@ mod snapshot_tests {
         let mut other = Store::create(MemoryBackend::new()).unwrap();
         let foreign = other.add_chapter("Chương 1").unwrap();
         assert_eq!(store.create_snapshot(&[foreign]), Err(SaveError::UnknownChapter));
+    }
+}
+
+#[cfg(test)]
+mod record_tests {
+    use super::*;
+
+    fn sample() -> (ProjectRecord, ChapterRecord, Revision, Snapshot) {
+        let project = ProjectId::generate();
+        let mut ids = IdAllocator::new(project);
+        let branch = ids.allocate().unwrap();
+        let chapter = ids.allocate().unwrap();
+        let rev = ids.allocate().unwrap();
+        let snap = ids.allocate().unwrap();
+        let p = ProjectRecord { project, branch, next_serial: ids.next_serial(), schema_version: SCHEMA_VERSION };
+        let c = ChapterRecord { id: chapter, title: "Chương 1 第一章".into(), head: Some(rev) };
+        let r = Revision {
+            id: rev,
+            chapter,
+            branch,
+            parent: None,
+            text: "Lâm Phong 🙂".into(),
+            created_unix_ms: 1,
+            schema_version: SCHEMA_VERSION,
+        };
+        let s = Snapshot { id: snap, entries: vec![(chapter, rev)], created_unix_ms: 2 };
+        (p, c, r, s)
+    }
+
+    // W1-A01: records written to disk read back exactly, inside the same project.
+    #[test]
+    fn w1_a01_records_round_trip() {
+        let (p, c, r, s) = sample();
+        let pid = p.project;
+        assert_eq!(ProjectRecord::decode(&p.encode()), Some(p));
+        assert_eq!(ChapterRecord::decode(&c.encode(), pid), Some(c));
+        assert_eq!(Revision::decode(&r.encode(), pid), Some(r));
+        assert_eq!(Snapshot::decode(&s.encode(), pid), Some(s));
+    }
+
+    // W1-A11: a damaged or unknown-format record is refused, never half-read.
+    #[test]
+    fn w1_a11_damaged_records_are_refused() {
+        let (p, _c, r, s) = sample();
+        let pid = p.project;
+        let bytes = r.encode();
+        for cut in 0..bytes.len() {
+            assert_eq!(Revision::decode(&bytes[..cut], pid), None);
+        }
+        let mut longer = bytes.clone();
+        longer.push(0);
+        assert_eq!(Revision::decode(&longer, pid), None);
+        let mut other_format = bytes;
+        other_format[0] = RECORD_FORMAT + 1;
+        assert_eq!(Revision::decode(&other_format, pid), None);
+        let mut snap = s.encode();
+        snap[9] = 0xff; // entry count far beyond the bytes present
+        assert_eq!(Snapshot::decode(&snap, pid), None);
+        assert_eq!(ProjectRecord::decode(&p.encode()[..20]), None);
     }
 }
