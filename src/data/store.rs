@@ -324,6 +324,58 @@ impl Image {
     }
 }
 
+impl Image {
+    /// The whole image as one change set, for writing it to a fresh backend.
+    pub(crate) fn as_changes(&self) -> Vec<Change> {
+        let mut changes = vec![Change::PutProject(self.project.clone())];
+        changes.extend(self.revisions.values().cloned().map(Change::PutRevision));
+        changes.extend(self.chapters.values().cloned().map(Change::PutChapter));
+        changes.extend(self.snapshots.values().cloned().map(Change::PutSnapshot));
+        changes.extend(self.sources.values().cloned().map(Change::PutSource));
+        changes
+    }
+
+    /// The same records under another project ID. Serials, texts and links stay;
+    /// used when a restored copy must not share the original's identity.
+    #[allow(dead_code)] // used by restore (W1 Task 10)
+    pub(crate) fn reidentified(&self, to: ProjectId) -> Image {
+        fn re<K: Kind>(id: Id<K>, to: ProjectId) -> Id<K> {
+            Id::from_parts(to, id.serial())
+        }
+        let project = ProjectRecord { project: to, branch: re(self.project.branch, to), ..self.project.clone() };
+        let chapters = self
+            .chapters
+            .values()
+            .map(|c| ChapterRecord { id: re(c.id, to), title: c.title.clone(), head: c.head.map(|h| re(h, to)) })
+            .map(|c| (c.id, c))
+            .collect();
+        let revisions = self
+            .revisions
+            .values()
+            .map(|r| Revision {
+                id: re(r.id, to),
+                chapter: re(r.chapter, to),
+                branch: re(r.branch, to),
+                parent: r.parent.map(|p| re(p, to)),
+                ..r.clone()
+            })
+            .map(|r| (r.id, r))
+            .collect();
+        let snapshots = self
+            .snapshots
+            .values()
+            .map(|s| Snapshot {
+                id: re(s.id, to),
+                entries: s.entries.iter().map(|(c, r)| (re(*c, to), re(*r, to))).collect(),
+                created_unix_ms: s.created_unix_ms,
+            })
+            .map(|s| (s.id, s))
+            .collect();
+        let sources = self.sources.values().map(|s| SourceRecord { id: re(s.id, to), ..s.clone() }).map(|s| (s.id, s)).collect();
+        Image { project, chapters, revisions, snapshots, sources }
+    }
+}
+
 /// Why a commit did not get a durable acknowledgement.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CommitError {
@@ -521,6 +573,11 @@ impl<B: Backend> Store<B> {
 
     pub fn access(&self) -> Access {
         self.access
+    }
+
+    /// A fresh, consistent read of what the backend durably holds (for backups).
+    pub(crate) fn durable_image(&self) -> Result<Option<Image>, LoadError> {
+        self.backend.load()
     }
 
     /// True while an earlier commit has an unknown outcome (see `reconcile`).

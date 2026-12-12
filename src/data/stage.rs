@@ -131,7 +131,7 @@ pub(crate) fn import_with_stage_name<B: Backend>(
 }
 
 /// Stream `input` into `out`, hashing on the way. The error says which side failed.
-fn copy_hashing(input: &mut File, out: &mut File) -> Result<([u8; 32], u64), (bool, io::Error)> {
+pub(crate) fn copy_hashing(input: &mut File, out: &mut File) -> Result<([u8; 32], u64), (bool, io::Error)> {
     let mut hasher = Sha256::new();
     let mut size = 0u64;
     let mut buf = vec![0u8; 64 * 1024];
@@ -149,7 +149,7 @@ fn copy_hashing(input: &mut File, out: &mut File) -> Result<([u8; 32], u64), (bo
     Ok((hasher.finish(), size))
 }
 
-fn hash_file(path: &Path) -> io::Result<([u8; 32], u64)> {
+pub(crate) fn hash_file(path: &Path) -> io::Result<([u8; 32], u64)> {
     let mut file = File::open(path)?;
     let mut hasher = Sha256::new();
     let mut size = 0u64;
@@ -168,7 +168,7 @@ fn hash_file(path: &Path) -> io::Result<([u8; 32], u64)> {
 }
 
 /// Make a rename durable where the platform allows syncing a folder.
-fn sync_dir(dir: &Path) {
+pub(crate) fn sync_dir(dir: &Path) {
     #[cfg(unix)]
     if let Ok(d) = File::open(dir) {
         let _ = d.sync_all();

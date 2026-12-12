@@ -11,5 +11,6 @@ pub mod store;
 pub mod save;
 pub mod disk;
 pub mod stage;
+pub mod backup;
 #[cfg(test)]
 pub(crate) mod fake;

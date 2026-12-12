@@ -49,9 +49,9 @@
 
 ### Task 6: Staged publication of external files
 **Files:** `src/data/stage.rs`.
-- [ ] Tests: `w1_a08_commit_failure_leaves_no_visible_reference`; `w1_a08_orphan_staging_recovered_on_open`; `w1_a08_user_original_never_modified_or_removed`; `w1_a08_staging_collision_leaves_project_unchanged`.
-- [ ] Implement stage → hash → validate → publish in one transaction; clean only files W1 staged.
-- [ ] Green; commit.
+- [x] Tests: `w1_a08_commit_failure_leaves_no_visible_reference`; `w1_a08_orphan_staging_recovered_on_open`; `w1_a08_user_original_never_modified_or_removed`; `w1_a08_staging_collision_leaves_project_unchanged`.
+- [x] Implement stage → hash → validate → publish in one transaction; clean only files W1 staged.
+- [x] Green; commit.
 
 ### Task 7: Schema and open checks
 **Files:** `src/data/schema.rs`.
@@ -67,13 +67,13 @@
 
 ### Task 9: Manual backup and verification
 **Files:** `src/data/backup.rs`.
-- [ ] Tests: `w1_a10_completed_backup_verifies_against_manifest`; `w1_a10_interrupted_backup_is_not_verified`.
-- [ ] Implement consistent snapshot → manifest with checksums → verify → state (verified/unverified/failed).
-- [ ] Green; commit.
+- [x] Tests: `w1_a10_completed_backup_verifies_against_manifest`; `w1_a10_interrupted_backup_is_not_verified`.
+- [x] Implement consistent snapshot → manifest with checksums → verify → state (verified/unverified/failed).
+- [x] Green; commit.
 
 ### Task 10: Restore to a copy
 **Files:** `src/data/restore.rs`.
-- [ ] Tests: `w1_a09_restore_to_copy_keeps_ids_and_content`; `w1_a09_project_id_conflict_handled_before_activation`; `w1_a09_current_project_untouched`; `w1_a11_corrupt_backup_fails_closed`; `w1_a11_wrong_key_fails_closed` (only if encryption is qualified under F13-02; otherwise mark NOT IN MVP).
+- [ ] Tests: `w1_a09_restore_to_copy_keeps_ids_and_content`; `w1_a09_project_id_conflict_handled_before_activation`; `w1_a09_current_project_untouched`; `w1_a11_corrupt_backup_fails_closed`; `w1_a11_wrong_key_fails_closed` (only if encryption is qualified under F13-02; otherwise mark NOT IN MVP). **Status: NOT IN MVP — no encryption in v0.1 (F13-02 not qualified).** Handed to Codex (branch codex/w1-restore) under the Dec 12 split: Codex codes, Claude reviews and merges.
 - [ ] Implement restore to staging, verify, then activate as a new copy.
 - [ ] Green; commit.
 

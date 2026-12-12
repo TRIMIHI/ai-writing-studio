@@ -121,6 +121,25 @@ impl DiskBackend {
         Ok(Self { folder: folder.to_owned(), handle: Some(handle), lock, needs_reopen: false })
     }
 
+    /// Read the database in `folder` without taking or creating the lock file,
+    /// so nothing is written there. Used to check backups.
+    pub(crate) fn inspect(folder: &Path) -> Result<Option<Image>, DiskError> {
+        let db_path = folder.join(DB_FILE);
+        if !db_path.is_file() {
+            return Err(DiskError::NotFound);
+        }
+        let backend = Self {
+            folder: folder.to_owned(),
+            handle: Some(Handle::Read(builder().open_read_only(&db_path).map_err(db_error)?)),
+            lock: None,
+            needs_reopen: false,
+        };
+        backend.load().map_err(|e| match e {
+            LoadError::Corrupt => DiskError::Corrupt,
+            LoadError::Io => DiskError::Io,
+        })
+    }
+
     pub fn folder(&self) -> &Path {
         &self.folder
     }
